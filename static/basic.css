@@ -219,6 +219,7 @@ body {
 .ctrl-btn {
   background: var(--surface-alt);
   border-color: var(--border-strong);
+  text-decoration: none;
 }
 
 .icon-text-btn:hover,

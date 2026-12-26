@@ -104,6 +104,8 @@
       afMsg: document.getElementById("af-msg"),
 
       deliveryTgInput: document.getElementById("delivery-tg-input"),
+      deliveryTgBotWrap: document.getElementById("delivery-tg-bot-wrap"),
+      deliveryTgBotLink: document.getElementById("delivery-tg-bot-link"),
       deliveryTgSave: document.getElementById("delivery-tg-save"),
       deliveryTgMsg: document.getElementById("delivery-tg-msg"),
       deliveryPushBadge: document.getElementById("delivery-push-badge"),
@@ -410,6 +412,16 @@
     function renderDeliveryState() {
       const t = tr();
       const prof = cloud.profile;
+      const botUser = String(cloud.telegramBotUsername || "").replace(/[^A-Za-z0-9_]/g, "");
+      if (el.deliveryTgBotWrap && el.deliveryTgBotLink) {
+        if (botUser) {
+          el.deliveryTgBotWrap.classList.remove("hidden");
+          el.deliveryTgBotLink.href = "https://t.me/" + botUser + "?start=alerts";
+          el.deliveryTgBotLink.textContent = (t.tgOpenBotBtn || "Telegram Bot") + " (@" + botUser + ")";
+        } else {
+          el.deliveryTgBotWrap.classList.add("hidden");
+        }
+      }
       if (el.deliveryTgInput && prof && typeof prof.telegramChatId === "string") {
         el.deliveryTgInput.value = prof.telegramChatId;
       }

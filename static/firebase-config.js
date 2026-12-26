@@ -1,8 +1,9 @@
 (function () {
   "use strict";
 
-  // Public Firebase Web App config (safe to expose client-side; all data access
-  // is strictly enforced by Cloud Firestore Security Rules and Firebase Auth).
+  // Public Firebase Web App config & public Web Push VAPID key (safe client-side;
+  // all data access is enforced by Cloud Firestore Security Rules & Firebase Auth,
+  // and private VAPID / Telegram keys stay strictly in private GitHub Secrets).
   window.ZEROGREED_CONFIG = {
     firebase: {
       apiKey: "AIzaSyBNCfTSo-_DO4-ZOxfOgdsrEtwJPqVloOg",
@@ -12,9 +13,7 @@
       messagingSenderId: "611621028182",
       appId: "1:611621028182:web:cfbbd4612158c3246d56f7",
     },
-    // Public VAPID key (Base64URL) for standard W3C Web Push notifications (private key stays ONLY in GitHub Secrets).
-    webPushPublicKey: "",
-    // Optional public Telegram bot username (without @) for 1-click deep-link setup.
-    telegramBotUsername: "",
+    webPushPublicKey: "BFsEgCUTaxiA_uV6hvOMozcNn_7YzcFByb1QoRpg-Z2qBSct7Oau33-Y6ZXmCalb_1T7ifzeRCdZ_A1ycxL08ZA",
+    telegramBotUsername: "oFinancial_bot",
   };
 })();

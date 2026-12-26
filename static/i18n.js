@@ -189,7 +189,8 @@
       // Delivery settings (Telegram + PWA Push)
       tgTitle: "إشعارات تليجرام (Telegram Bot)",
       tgDesc: "أسرع طريقة لوصول التنبيهات لجوالك (آيفون وأندرويد). أدخل رقم المعرّف (Chat ID) بعد بدء المحادثة مع البوت:",
-      tgStep1: "1. افتح البوت في تليجرام واضغط Start، أو احصل على رقم حسابك من @userinfobot.",
+      tgStep1: "1. افتح البوت في تليجرام واضغط Start، ثم احصل على رقم حسابك من @userinfobot.",
+      tgOpenBotBtn: "فتح بوت التنبيهات في تليجرام",
       tgStep2: "2. الصق رقم Chat ID هنا واضغط حفظ.",
       tgPlaceholder: "مثال: 123456789",
       tgSavedOk: "تم حفظ معرّف تليجرام بنجاح.",
@@ -441,7 +442,8 @@
       // Delivery settings
       tgTitle: "Telegram Mobile Alerts",
       tgDesc: "Fastest delivery on iPhone & Android. Enter your numeric Chat ID after messaging the bot:",
-      tgStep1: "1. Start the project bot in Telegram, or look up your numeric Chat ID via @userinfobot.",
+      tgStep1: "1. Open the Telegram bot and press Start, then get your Chat ID from @userinfobot.",
+      tgOpenBotBtn: "Open Alerts Bot in Telegram",
       tgStep2: "2. Paste your Chat ID below and click Save.",
       tgPlaceholder: "e.g. 123456789",
       tgSavedOk: "Telegram Chat ID saved.",
