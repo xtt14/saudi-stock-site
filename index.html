@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="static/icon.svg">
   <link rel="apple-touch-icon" href="static/icon-192.png">
-  <link rel="stylesheet" href="static/basic.css?v=15">
+  <link rel="stylesheet" href="static/basic.css?v=16">
 </head>
 <body>
   <!-- Official Clean Entry / Welcome Screen (Sign Up / Sign In / Continue Directly as Guest) -->
@@ -436,6 +436,10 @@
               <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/></svg><span data-i18n="journalBtn">دفتر الصفقات</span></span>
               <span class="dd-check"></span>
             </button>
+            <button id="dd-shortcuts-btn" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.5"/><path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h0.5M6 12h8"/></svg><span data-i18n="shortcutsMenu">اختصارات لوحة المفاتيح (?)</span></span>
+              <span class="dd-check"></span>
+            </button>
             <div class="dd-divider"></div>
             <div class="dd-section" data-i18n="toolsMenuExport">التصدير والمشاركة</div>
             <button id="btn-export-png" type="button" class="dd-item">
@@ -672,16 +676,26 @@
               <span id="draw-tool-label" class="draw-tool-label">—</span>
               <span class="sep" aria-hidden="true"></span>
               <div id="draw-colors" class="color-swatches" role="group"></div>
+              <input id="draw-custom-color" type="color" class="mini-color-input" value="#2962ff" title="لون مخصّص" aria-label="Custom color">
               <select id="draw-width" class="mini-select" aria-label="Width">
                 <option value="1">1px</option>
                 <option value="2" selected>2px</option>
                 <option value="3">3px</option>
+                <option value="4">4px</option>
+                <option value="5">5px</option>
               </select>
               <select id="draw-linestyle" class="mini-select" aria-label="Style">
                 <option value="solid" selected>───</option>
                 <option value="dashed">- - -</option>
                 <option value="dotted">····</option>
               </select>
+              <span id="draw-sel-actions" class="draw-sel-actions hidden">
+                <button id="draw-ext-right" type="button" class="mini-btn" title="امتداد لليمين" data-i18n="dsBtnExtR">→ يمين</button>
+                <button id="draw-ext-left" type="button" class="mini-btn" title="امتداد لليسار" data-i18n="dsBtnExtL">يسار ←</button>
+                <button id="draw-lock-one" type="button" class="mini-btn" title="قفل / فتح هذا الرسم">🔒</button>
+                <button id="draw-clone-sel" type="button" class="mini-btn" title="تكرار (Alt+D)" data-i18n="dsBtnClone">تكرار</button>
+                <button id="draw-settings-open" type="button" class="mini-btn accent-mini-btn" title="إعدادات الرسم الكاملة (دبل كلك على الرسم)">⚙ <span data-i18n="dsBtnSettings">إعدادات</span></button>
+              </span>
               <span id="draw-risk-wrap" class="draw-risk-wrap hidden">
                 <span class="sep" aria-hidden="true"></span>
                 <label class="risk-field"><span data-i18n="riskCapLbl">رأس المال</span><input id="draw-risk-capital" type="number" min="100" max="100000000" step="1000" value="100000" class="mini-num-input"></label>
@@ -777,9 +791,16 @@
         </div>
       </main>
 
-      <!-- Far-Left Vertical Drawing Toolbar + Floating Tool Group Flyout -->
+      <!-- Far-Left Vertical Drawing Toolbar + Floating Tool Group Flyout + Object Tree -->
       <aside id="draw-toolbar" class="draw-toolbar" aria-label="Drawing Tools"></aside>
       <div id="draw-flyout" class="draw-flyout hidden" role="menu" aria-label="Drawing Tool Group"></div>
+      <div id="obj-tree-popover" class="draw-flyout obj-tree-popover hidden" role="dialog" aria-label="Chart Objects">
+        <div class="dd-head-row">
+          <span class="dd-section-bare" data-i18n="objTreeTitle">رسومات هذا الشارت</span>
+          <button id="obj-tree-close" type="button" class="link-btn">×</button>
+        </div>
+        <div id="obj-tree-list" class="obj-tree-list"></div>
+      </div>
     </div>
   </div>
 
@@ -1289,15 +1310,158 @@
     </div>
   </div>
 
+  <!-- Per-Drawing Full Settings Modal (Style, Opacity, Extend, Midline, Label, Coordinates) -->
+  <div id="draw-settings-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Drawing Settings">
+    <div class="compact-modal settings-modal">
+      <div class="pm-head">
+        <div>
+          <h2 id="ds-modal-title" class="pm-title" data-i18n="dsTitle">إعدادات الرسم</h2>
+          <p class="pm-sub" data-i18n="dsSub">تحكم كامل بالألوان، الشفافية، الامتداد، التسمية، والإحداثيات الدقيقة</p>
+        </div>
+        <button id="ds-close-btn" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-ds-tab="style" data-i18n="dsTabStyle">المظهر والامتداد</button>
+        <button type="button" class="auth-tab" data-ds-tab="coords" data-i18n="dsTabCoords">الإحداثيات والأرقام</button>
+      </div>
+
+      <div class="cs-body">
+        <!-- Tab 1: Style, Opacity, Fill, Extend & Label -->
+        <div id="ds-panel-style" class="cs-panel">
+          <div class="cs-row">
+            <span class="cs-label" data-i18n="dsStrokeColor">لون الخط</span>
+            <div class="ds-inline-ctrls">
+              <input id="ds-color" type="color" class="color-input" value="#2962ff" aria-label="Stroke color">
+              <select id="ds-width" class="field-input ds-mini-sel" aria-label="Stroke width">
+                <option value="1">1px</option>
+                <option value="2">2px</option>
+                <option value="3">3px</option>
+                <option value="4">4px</option>
+                <option value="5">5px</option>
+              </select>
+              <select id="ds-linestyle" class="field-input ds-mini-sel" aria-label="Line style">
+                <option value="solid">───</option>
+                <option value="dashed">- - -</option>
+                <option value="dotted">····</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="cs-slider-row">
+            <div class="cs-slider-head">
+              <label for="ds-opacity" class="cs-label" data-i18n="dsStrokeOpacity">شفافية الخط</label>
+              <strong id="ds-opacity-val" class="num">100%</strong>
+            </div>
+            <input id="ds-opacity" type="range" min="10" max="100" step="5" value="100" class="cs-range">
+          </div>
+
+          <div id="ds-fill-section">
+            <div class="cs-row">
+              <label class="cs-check-label">
+                <input id="ds-fill-enabled" type="checkbox" checked>
+                <span data-i18n="dsFillToggle">تعبئة داخلية (لون وشفافية الخلفية)</span>
+              </label>
+              <input id="ds-fill-color" type="color" class="color-input" value="#2962ff" aria-label="Fill color">
+            </div>
+            <div class="cs-slider-row">
+              <div class="cs-slider-head">
+                <label for="ds-fill-opacity" class="cs-label" data-i18n="dsFillOpacity">شفافية التعبئة</label>
+                <strong id="ds-fill-opacity-val" class="num">14%</strong>
+              </div>
+              <input id="ds-fill-opacity" type="range" min="0" max="85" step="2" value="14" class="cs-range">
+            </div>
+          </div>
+
+          <div id="ds-extend-section" class="ds-checks-grid">
+            <label class="cs-check-label"><input id="ds-extend-right" type="checkbox"><span data-i18n="dsExtendRight">امتداد لليمين (Extend Right)</span></label>
+            <label class="cs-check-label"><input id="ds-extend-left" type="checkbox"><span data-i18n="dsExtendLeft">امتداد لليسار (Extend Left)</span></label>
+          </div>
+
+          <div id="ds-midline-row" class="cs-row">
+            <label class="cs-check-label"><input id="ds-show-midline" type="checkbox"><span data-i18n="dsShowMidline">إظهار خط المنتصف 50% (Midline)</span></label>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label"><input id="ds-show-label" type="checkbox" checked><span data-i18n="dsShowLabel">إظهار التسميات والأسعار على الرسم</span></label>
+          </div>
+
+          <div class="ds-text-row">
+            <label for="ds-label-text" class="cs-label" data-i18n="dsCustomText">نص / تسمية مخصّصة على الرسم</label>
+            <div class="inline-form-row">
+              <input id="ds-label-text" type="text" class="field-input" maxlength="80" placeholder="مثال: منطقة طلب أسبوعية / مقاومة رئيسية...">
+              <select id="ds-font-size" class="field-input ds-mini-sel" aria-label="Font size">
+                <option value="10">10px</option>
+                <option value="11">11px</option>
+                <option value="12" selected>12px</option>
+                <option value="14">14px</option>
+                <option value="16">16px</option>
+                <option value="18">18px</option>
+                <option value="20">20px</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="ds-fib-section" class="ds-fib-section hidden">
+            <div class="cs-row">
+              <label class="cs-check-label"><input id="ds-fib-reverse" type="checkbox"><span data-i18n="dsReverseFib">عكس مستويات فيبوناتشي</span></label>
+            </div>
+            <div class="cs-label" data-i18n="dsFibLevels">مستويات فيبوناتشي الظاهرة</div>
+            <div id="ds-fib-levels-grid" class="ds-fib-grid"></div>
+          </div>
+
+          <div class="ds-checks-grid ds-lock-row">
+            <label class="cs-check-label"><input id="ds-lock-one" type="checkbox"><span data-i18n="dsLockOne">قفل هذا الرسم (منع التحريك)</span></label>
+            <label class="cs-check-label"><input id="ds-hide-one" type="checkbox"><span data-i18n="dsHideOne">إخفاء هذا الرسم مؤقتاً</span></label>
+          </div>
+        </div>
+
+        <!-- Tab 2: Exact Price Coordinates & Risk Inputs -->
+        <div id="ds-panel-coords" class="cs-panel hidden">
+          <div id="ds-coords-list" class="ds-coords-list"></div>
+          <div id="ds-pos-risk-box" class="ds-coords-list hidden">
+            <div class="cs-row">
+              <label for="ds-risk-cap" class="cs-label" data-i18n="riskCapLbl">رأس المال</label>
+              <input id="ds-risk-cap" type="number" min="100" max="100000000" step="1000" class="field-input ds-num-field" dir="ltr">
+            </div>
+            <div class="cs-row">
+              <label for="ds-risk-pct" class="cs-label" data-i18n="riskPctLbl">المخاطرة %</label>
+              <input id="ds-risk-pct" type="number" min="0.1" max="50" step="0.25" class="field-input ds-num-field" dir="ltr">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cs-foot">
+        <button id="ds-delete-btn" type="button" class="mini-btn danger" data-i18n="deleteBtn">حذف</button>
+        <button id="ds-done-btn" type="button" class="primary-btn compact-btn" data-i18n="csDone">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Guide Modal (?) -->
+  <div id="shortcuts-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts">
+    <div class="patterns-modal shortcuts-modal">
+      <div class="pm-head">
+        <div>
+          <h2 class="pm-title" data-i18n="shortcutsTitle">اختصارات الرسم والتحكم السريع</h2>
+          <p class="pm-sub" data-i18n="shortcutsSub">تحليل أسرع بدون لمس القوائم — تعمل في أي وقت خارج حقول الكتابة</p>
+        </div>
+        <button id="shortcuts-close-btn" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+      <div id="shortcuts-grid" class="shortcuts-grid"></div>
+    </div>
+  </div>
+
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=15"></script>
+  <script src="static/i18n.js?v=16"></script>
   <script src="static/indicators.js?v=2"></script>
   <script src="static/live_crypto.js?v=3"></script>
-  <script src="static/drawings.js?v=8"></script>
+  <script src="static/drawings.js?v=9"></script>
   <script src="static/cloud.js?v=7"></script>
   <script src="static/auth_ui.js?v=8"></script>
-  <script src="static/app.js?v=18"></script>
+  <script src="static/app.js?v=19"></script>
 </body>
 </html>

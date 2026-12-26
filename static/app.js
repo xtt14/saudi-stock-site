@@ -126,6 +126,7 @@
     { kind: "action", id: "magnet", paths: ["M6 4v7a4.5 4.5 0 0 0 9 0V4", "M4.5 4h3", "M13.5 4h3"] },
     { kind: "action", id: "lock", paths: ["M5.5 10h10v7h-10z", "M7.5 10V7a3 3 0 0 1 6 0v3"] },
     { kind: "action", id: "hide", paths: ["M2.5 10.5S5.5 5 10.5 5s8 5.5 8 5.5-3 5.5-8 5.5-8-5.5-8-5.5z"], circles: [[10.5, 10.5, 2.2]] },
+    { kind: "action", id: "objects", paths: ["M4 6h13", "M4 10.5h13", "M4 15h9"] },
     { kind: "action", id: "undo", paths: ["M7 7H4v3", "M4 10a6.5 6.5 0 1 1 2 5"] },
     { kind: "action", id: "clear", paths: ["M4 6h13", "M8 6V4h5v2", "M6 6l1 12h7l1-12"] },
   ];
@@ -157,6 +158,7 @@
       trade: "long_pos",
     },
     activeFlyoutGroup: null,
+    editingDrawingId: null,
     activeRange: "",
     catalog: [],
     catalogCounts: {},
@@ -342,7 +344,55 @@
     qsList: document.getElementById("qs-list"),
     journalOpenBtn: document.getElementById("journal-open-btn"),
     ddJournalBtn: document.getElementById("dd-journal-btn"),
+    ddShortcutsBtn: document.getElementById("dd-shortcuts-btn"),
     drawLogTrade: document.getElementById("draw-log-trade"),
+    drawCustomColor: document.getElementById("draw-custom-color"),
+    drawSelActions: document.getElementById("draw-sel-actions"),
+    drawExtRight: document.getElementById("draw-ext-right"),
+    drawExtLeft: document.getElementById("draw-ext-left"),
+    drawLockOne: document.getElementById("draw-lock-one"),
+    drawCloneSel: document.getElementById("draw-clone-sel"),
+    drawSettingsOpen: document.getElementById("draw-settings-open"),
+    objTreePopover: document.getElementById("obj-tree-popover"),
+    objTreeClose: document.getElementById("obj-tree-close"),
+    objTreeList: document.getElementById("obj-tree-list"),
+    dsBackdrop: document.getElementById("draw-settings-backdrop"),
+    dsModalTitle: document.getElementById("ds-modal-title"),
+    dsCloseBtn: document.getElementById("ds-close-btn"),
+    dsDoneBtn: document.getElementById("ds-done-btn"),
+    dsDeleteBtn: document.getElementById("ds-delete-btn"),
+    dsPanelStyle: document.getElementById("ds-panel-style"),
+    dsPanelCoords: document.getElementById("ds-panel-coords"),
+    dsColor: document.getElementById("ds-color"),
+    dsWidth: document.getElementById("ds-width"),
+    dsLineStyle: document.getElementById("ds-linestyle"),
+    dsOpacity: document.getElementById("ds-opacity"),
+    dsOpacityVal: document.getElementById("ds-opacity-val"),
+    dsFillSection: document.getElementById("ds-fill-section"),
+    dsFillEnabled: document.getElementById("ds-fill-enabled"),
+    dsFillColor: document.getElementById("ds-fill-color"),
+    dsFillOpacity: document.getElementById("ds-fill-opacity"),
+    dsFillOpacityVal: document.getElementById("ds-fill-opacity-val"),
+    dsExtendSection: document.getElementById("ds-extend-section"),
+    dsExtendRight: document.getElementById("ds-extend-right"),
+    dsExtendLeft: document.getElementById("ds-extend-left"),
+    dsMidlineRow: document.getElementById("ds-midline-row"),
+    dsShowMidline: document.getElementById("ds-show-midline"),
+    dsShowLabel: document.getElementById("ds-show-label"),
+    dsLabelText: document.getElementById("ds-label-text"),
+    dsFontSize: document.getElementById("ds-font-size"),
+    dsFibSection: document.getElementById("ds-fib-section"),
+    dsFibReverse: document.getElementById("ds-fib-reverse"),
+    dsFibLevelsGrid: document.getElementById("ds-fib-levels-grid"),
+    dsLockOne: document.getElementById("ds-lock-one"),
+    dsHideOne: document.getElementById("ds-hide-one"),
+    dsCoordsList: document.getElementById("ds-coords-list"),
+    dsPosRiskBox: document.getElementById("ds-pos-risk-box"),
+    dsRiskCap: document.getElementById("ds-risk-cap"),
+    dsRiskPct: document.getElementById("ds-risk-pct"),
+    shortcutsBackdrop: document.getElementById("shortcuts-modal-backdrop"),
+    shortcutsCloseBtn: document.getElementById("shortcuts-close-btn"),
+    shortcutsGrid: document.getElementById("shortcuts-grid"),
     journalModalBackdrop: document.getElementById("journal-modal-backdrop"),
     journalModalClose: document.getElementById("journal-modal-close"),
     journalExportCsv: document.getElementById("journal-export-csv"),
@@ -1213,6 +1263,7 @@
       els.marketDdMenu,
       els.dtWlAddMenu,
       els.drawFlyout,
+      els.objTreePopover,
     ];
     for (let i = 0; i < menus.length; i += 1) {
       const m = menus[i];
@@ -1431,6 +1482,7 @@
     if (els.indTplName) els.indTplName.placeholder = t.indTemplateNamePh || "";
     if (els.qsInput) els.qsInput.placeholder = t.quickSearchPh || "";
     if (els.jfNote) els.jfNote.placeholder = t.journalNotePh || "";
+    if (els.dsLabelText) els.dsLabelText.placeholder = t.dsCustomTextPh || "";
     updateHistorySpan(state.currentCandles);
 
     if (rerender) {
@@ -1524,7 +1576,7 @@
     sep.className = "dt-sep";
     els.drawToolbar.appendChild(sep);
 
-    const actions = ["magnet", "lock", "hide", "undo", "clear"];
+    const actions = ["magnet", "lock", "hide", "objects", "undo", "clear"];
     for (let i = 0; i < actions.length; i += 1) {
       const id = actions[i];
       const spec = TOOL_SPEC_BY_ID[id];
@@ -1840,8 +1892,30 @@
       }
       els.drawWidth.value = curWidth;
       els.drawLineStyle.value = curStyle;
+      if (els.drawCustomColor && /^#[0-9a-fA-F]{6}$/.test(curColor)) els.drawCustomColor.value = curColor;
       els.drawDeleteSel.classList.toggle("hidden", !ds.selected);
       els.drawDone.classList.toggle("hidden", ds.tool !== "polyline");
+
+      const sel = ds.selected;
+      if (els.drawSelActions) {
+        els.drawSelActions.classList.toggle("hidden", !sel);
+        if (sel) {
+          const canExtR = ["trendline", "ray", "extended", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos"].indexOf(sel.type) !== -1;
+          const canExtL = ["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext"].indexOf(sel.type) !== -1;
+          if (els.drawExtRight) {
+            els.drawExtRight.classList.toggle("hidden", !canExtR);
+            els.drawExtRight.classList.toggle("active", Boolean(sel.extendRight || sel.type === "ray" || sel.type === "extended"));
+          }
+          if (els.drawExtLeft) {
+            els.drawExtLeft.classList.toggle("hidden", !canExtL);
+            els.drawExtLeft.classList.toggle("active", Boolean(sel.extendLeft || sel.type === "extended"));
+          }
+          if (els.drawLockOne) {
+            els.drawLockOne.classList.toggle("active", Boolean(sel.locked));
+            els.drawLockOne.textContent = sel.locked ? "🔒" : "🔓";
+          }
+        }
+      }
 
       const isPosTool = activeType === "long_pos" || activeType === "short_pos";
       if (els.drawRiskWrap) {
@@ -1854,6 +1928,346 @@
         }
       }
     }
+    if (els.objTreePopover && !els.objTreePopover.classList.contains("hidden")) {
+      renderObjectTree();
+    }
+  }
+
+  // =========================================================================
+  // Per-Drawing Settings Modal, Object Tree & Keyboard Shortcuts Guide
+  // =========================================================================
+  const FILLABLE_DRAW_TYPES = new Set(["rect", "channel", "triangle", "ellipse", "pitchfork", "fib", "long_pos", "short_pos", "price_range", "date_range", "measure", "text"]);
+  const EXTENDABLE_DRAW_TYPES = new Set(["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos"]);
+  const MIDLINE_DRAW_TYPES = new Set(["rect", "channel"]);
+  const ALL_FIB_RETRACE_OPTS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618];
+  const ALL_FIB_EXT_OPTS = [0, 0.5, 0.618, 1, 1.272, 1.618, 2, 2.618];
+
+  function setDrawingSettingsTab(tab) {
+    const btns = document.querySelectorAll("button[data-ds-tab]");
+    for (let i = 0; i < btns.length; i += 1) {
+      btns[i].classList.toggle("active", btns[i].dataset.dsTab === tab);
+    }
+    if (els.dsPanelStyle) els.dsPanelStyle.classList.toggle("hidden", tab !== "style");
+    if (els.dsPanelCoords) els.dsPanelCoords.classList.toggle("hidden", tab !== "coords");
+  }
+
+  function getEditingDrawing() {
+    if (!state.drawingManager || !state.editingDrawingId) return null;
+    return state.drawingManager.getAllDrawings().find(function (d) { return d.id === state.editingDrawingId; }) || null;
+  }
+
+  function openDrawingSettingsModal(drawing) {
+    if (!drawing || !els.dsBackdrop) return;
+    closeAllDropdowns(null);
+    closeChartContextMenu();
+    state.editingDrawingId = drawing.id;
+    const t = tr();
+    setDrawingSettingsTab("style");
+
+    const toolTitle = (t.tools && t.tools[drawing.type]) || drawing.type;
+    if (els.dsModalTitle) els.dsModalTitle.textContent = (t.dsTitle || "Drawing Settings") + " — " + toolTitle.split(" (")[0];
+
+    const col = drawing.color || "#2962ff";
+    if (els.dsColor) els.dsColor.value = /^#[0-9a-fA-F]{6}$/.test(col) ? col : "#2962ff";
+    if (els.dsWidth) els.dsWidth.value = String(drawing.width || 2);
+    if (els.dsLineStyle) els.dsLineStyle.value = drawing.lineStyle || "solid";
+
+    const opPct = Math.round((typeof drawing.opacity === "number" ? drawing.opacity : 1) * 100);
+    if (els.dsOpacity) els.dsOpacity.value = String(opPct);
+    if (els.dsOpacityVal) els.dsOpacityVal.textContent = opPct + "%";
+
+    const hasFill = FILLABLE_DRAW_TYPES.has(drawing.type);
+    if (els.dsFillSection) els.dsFillSection.classList.toggle("hidden", !hasFill);
+    if (hasFill) {
+      if (els.dsFillEnabled) els.dsFillEnabled.checked = drawing.fillEnabled !== false;
+      const fc = drawing.fillColor || col;
+      if (els.dsFillColor) els.dsFillColor.value = /^#[0-9a-fA-F]{6}$/.test(fc) ? fc : "#2962ff";
+      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : 0.14;
+      const foPct = Math.round((typeof drawing.fillOpacity === "number" ? drawing.fillOpacity : defFill) * 100);
+      if (els.dsFillOpacity) els.dsFillOpacity.value = String(foPct);
+      if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = foPct + "%";
+    }
+
+    const canExt = EXTENDABLE_DRAW_TYPES.has(drawing.type);
+    if (els.dsExtendSection) els.dsExtendSection.classList.toggle("hidden", !canExt);
+    if (canExt) {
+      if (els.dsExtendRight) els.dsExtendRight.checked = Boolean(drawing.extendRight || drawing.type === "ray" || drawing.type === "extended");
+      if (els.dsExtendLeft) els.dsExtendLeft.checked = Boolean(drawing.extendLeft || drawing.type === "extended");
+    }
+
+    const hasMid = MIDLINE_DRAW_TYPES.has(drawing.type);
+    if (els.dsMidlineRow) els.dsMidlineRow.classList.toggle("hidden", !hasMid);
+    if (hasMid && els.dsShowMidline) {
+      els.dsShowMidline.checked = drawing.type === "channel" ? (drawing.showMidline !== false) : Boolean(drawing.showMidline);
+    }
+
+    if (els.dsShowLabel) els.dsShowLabel.checked = drawing.showLabel !== false;
+    if (els.dsLabelText) els.dsLabelText.value = (drawing.type === "text" || drawing.type === "callout") ? (drawing.text || "") : (drawing.labelText || "");
+    if (els.dsFontSize) els.dsFontSize.value = String(drawing.fontSize || 12);
+    if (els.dsLockOne) els.dsLockOne.checked = Boolean(drawing.locked);
+    if (els.dsHideOne) els.dsHideOne.checked = Boolean(drawing.hidden);
+
+    // Fibonacci levels customization
+    const isFib = drawing.type === "fib" || drawing.type === "fib_ext";
+    if (els.dsFibSection) els.dsFibSection.classList.toggle("hidden", !isFib);
+    if (isFib && els.dsFibLevelsGrid) {
+      if (els.dsFibReverse) els.dsFibReverse.checked = Boolean(drawing.reverseFib);
+      clearNode(els.dsFibLevelsGrid);
+      const opts = drawing.type === "fib_ext" ? ALL_FIB_EXT_OPTS : ALL_FIB_RETRACE_OPTS;
+      const activeSet = new Set(
+        Array.isArray(drawing.fibLevels) && drawing.fibLevels.length
+          ? drawing.fibLevels
+          : (drawing.type === "fib_ext" ? [0, 0.618, 1, 1.272, 1.618, 2.618] : [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618])
+      );
+      for (let i = 0; i < opts.length; i += 1) {
+        const val = opts[i];
+        const chip = document.createElement("label");
+        chip.className = "ds-fib-chip";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = String(val);
+        cb.checked = activeSet.has(val);
+        cb.addEventListener("change", function () {
+          const checked = [];
+          const boxes = els.dsFibLevelsGrid.querySelectorAll("input[type='checkbox']:checked");
+          for (let k = 0; k < boxes.length; k += 1) checked.push(Number(boxes[k].value));
+          if (state.drawingManager && state.editingDrawingId && checked.length) {
+            state.drawingManager.updateDrawingById(state.editingDrawingId, { fibLevels: checked }, true);
+          }
+        });
+        const sp = document.createElement("span");
+        sp.textContent = String(val);
+        chip.appendChild(cb);
+        chip.appendChild(sp);
+        els.dsFibLevelsGrid.appendChild(chip);
+      }
+    }
+
+    // Coordinates tab (exact price entry per anchor point)
+    if (els.dsCoordsList) {
+      clearNode(els.dsCoordsList);
+      const pts = Array.isArray(drawing.points) ? drawing.points : [];
+      const isPos = drawing.type === "long_pos" || drawing.type === "short_pos";
+      const maxPts = isPos ? Math.min(3, pts.length) : Math.min(4, pts.length);
+      const posNames = [t.dsEntryPrice || "Entry", t.dsTargetPrice || "Target", t.dsStopPrice || "Stop"];
+      for (let i = 0; i < maxPts; i += 1) {
+        const row = document.createElement("div");
+        row.className = "cs-row";
+        const lbl = document.createElement("label");
+        lbl.className = "cs-label";
+        lbl.textContent = isPos ? posNames[i] : ((t.dsPricePt || "Price") + " " + (i + 1));
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.step = "any";
+        inp.min = "0.0001";
+        inp.dir = "ltr";
+        inp.className = "field-input ds-num-field";
+        inp.value = String(Number(pts[i].price.toFixed(4)));
+        (function (ptIdx) {
+          inp.addEventListener("input", function () {
+            const cur = getEditingDrawing();
+            const nv = Number(inp.value);
+            if (!cur || !Number.isFinite(nv) || nv <= 0) return;
+            const prices = cur.points.map(function (p) { return p.price; });
+            prices[ptIdx] = nv;
+            state.drawingManager.updateDrawingById(cur.id, { pointPrices: prices }, true);
+          });
+        })(i);
+        row.appendChild(lbl);
+        row.appendChild(inp);
+        els.dsCoordsList.appendChild(row);
+      }
+      if (els.dsPosRiskBox) {
+        els.dsPosRiskBox.classList.toggle("hidden", !isPos);
+        if (isPos) {
+          if (els.dsRiskCap) els.dsRiskCap.value = String(typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital);
+          if (els.dsRiskPct) els.dsRiskPct.value = String(typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct);
+        }
+      }
+    }
+
+    els.dsBackdrop.classList.remove("hidden");
+  }
+
+  function closeDrawingSettingsModal() {
+    if (els.dsBackdrop) els.dsBackdrop.classList.add("hidden");
+    state.editingDrawingId = null;
+  }
+
+  function renderObjectTree() {
+    if (!els.objTreeList || !state.drawingManager) return;
+    const t = tr();
+    const list = state.drawingManager.getAllDrawings();
+    const selId = state.drawingManager.selectedId;
+    clearNode(els.objTreeList);
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-cell";
+      empty.textContent = t.objTreeEmpty || "No drawings.";
+      els.objTreeList.appendChild(empty);
+      return;
+    }
+
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const d = list[i];
+      const row = document.createElement("div");
+      row.className = "obj-row" + (d.id === selId ? " selected" : "");
+
+      const mainBtn = document.createElement("button");
+      mainBtn.type = "button";
+      mainBtn.className = "obj-row-main";
+      const dot = document.createElement("span");
+      dot.className = "cmp-dot";
+      dot.style.background = d.color || "#2962ff";
+      mainBtn.appendChild(dot);
+      const nameSpan = document.createElement("span");
+      const baseName = ((t.tools && t.tools[d.type]) || d.type).split(" (")[0];
+      const extra = d.labelText || d.text || (d.points && d.points[0] ? fmtNum(d.points[0].price) : "");
+      nameSpan.textContent = extra ? (baseName + " · " + extra) : baseName;
+      mainBtn.appendChild(nameSpan);
+      mainBtn.addEventListener("click", function () {
+        state.drawingManager.selectById(d.id);
+      });
+      row.appendChild(mainBtn);
+
+      const btns = document.createElement("div");
+      btns.className = "obj-row-btns";
+
+      const eyeBtn = document.createElement("button");
+      eyeBtn.type = "button";
+      eyeBtn.className = "obj-act-btn" + (d.hidden ? " active" : "");
+      eyeBtn.textContent = d.hidden ? "🚫" : "👁";
+      eyeBtn.title = t.dsHideOne || "Hide";
+      eyeBtn.addEventListener("click", function () {
+        state.drawingManager.updateDrawingById(d.id, { hidden: !d.hidden }, false);
+      });
+      btns.appendChild(eyeBtn);
+
+      const lockBtn = document.createElement("button");
+      lockBtn.type = "button";
+      lockBtn.className = "obj-act-btn" + (d.locked ? " active" : "");
+      lockBtn.textContent = d.locked ? "🔒" : "🔓";
+      lockBtn.title = t.dsLockOne || "Lock";
+      lockBtn.addEventListener("click", function () {
+        state.drawingManager.updateDrawingById(d.id, { locked: !d.locked }, false);
+      });
+      btns.appendChild(lockBtn);
+
+      const cfgBtn = document.createElement("button");
+      cfgBtn.type = "button";
+      cfgBtn.className = "obj-act-btn";
+      cfgBtn.textContent = "⚙";
+      cfgBtn.title = t.dsTitle || "Settings";
+      cfgBtn.addEventListener("click", function () {
+        openDrawingSettingsModal(d);
+      });
+      btns.appendChild(cfgBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "obj-act-btn danger";
+      delBtn.textContent = "×";
+      delBtn.title = t.deleteBtn || "Delete";
+      delBtn.addEventListener("click", function () {
+        state.drawingManager.deleteById(d.id);
+      });
+      btns.appendChild(delBtn);
+
+      row.appendChild(btns);
+      els.objTreeList.appendChild(row);
+    }
+  }
+
+  function openObjectTree(anchorEl) {
+    if (!els.objTreePopover) return;
+    const willOpen = els.objTreePopover.classList.contains("hidden");
+    closeAllDropdowns(willOpen ? els.objTreePopover : null);
+    if (!willOpen) return;
+    renderObjectTree();
+    els.objTreePopover.classList.remove("hidden");
+    const rect = anchorEl ? anchorEl.getBoundingClientRect() : { top: 120, right: 52, left: 52 };
+    const top = Math.max(54, Math.min(window.innerHeight - 360, rect.top - 80));
+    const left = rect.right + 8 + 280 <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - 288);
+    els.objTreePopover.style.top = top + "px";
+    els.objTreePopover.style.left = left + "px";
+  }
+
+  function renderShortcutsGrid() {
+    if (!els.shortcutsGrid) return;
+    const t = tr();
+    clearNode(els.shortcutsGrid);
+    const groups = [
+      {
+        title: t.scCatDraw || "Drawing Tools",
+        items: [
+          ["Alt + T", (t.tools && t.tools.trendline) || "Trendline"],
+          ["Alt + H", (t.tools && t.tools.hline) || "Horizontal Line"],
+          ["Alt + V", (t.tools && t.tools.vline) || "Vertical Line"],
+          ["Alt + J", (t.tools && t.tools.hray) || "Horizontal Ray"],
+          ["Alt + C", (t.tools && t.tools.channel) || "Parallel Channel"],
+          ["Alt + R", (t.tools && t.tools.rect) || "Rectangle / Zone"],
+          ["Alt + F", (t.tools && t.tools.fib) || "Fibonacci Retracement"],
+          ["Alt + E", (t.tools && t.tools.fib_ext) || "Fibonacci Extension"],
+          ["Alt + L", (t.tools && t.tools.long_pos) || "Long Position"],
+          ["Alt + S", (t.tools && t.tools.short_pos) || "Short Position"],
+          ["Alt + M", (t.tools && t.tools.measure) || "Measure"],
+          ["Alt + N", (t.tools && t.tools.text) || "Text Note"],
+          ["Alt + B", (t.tools && t.tools.brush) || "Brush"],
+          ["Alt + P", (t.tools && t.tools.polyline) || "Polyline"],
+        ],
+      },
+      {
+        title: t.scCatNav || "Chart & Controls",
+        items: [
+          ["Alt + G", (t.tools && t.tools.magnet) || "OHLC Magnet"],
+          ["Alt + O", (t.tools && t.tools.objects) || "Object Tree"],
+          ["Alt + D", t.ctxDuplicateDrawing || "Duplicate Drawing"],
+          ["Double Click", t.ctxEditDrawing || "Drawing Settings"],
+          ["Delete", t.ctxDeleteDrawing || "Delete Selected"],
+          ["Ctrl + Z", (t.tools && t.tools.undo) || "Undo"],
+          ["Shift + F", t.fullscreenMenu || "Chart Fullscreen"],
+          ["Shift + L", t.ctxLogScale || "Log Scale"],
+          ["/  or  Ctrl+K", t.quickSearchPh ? t.quickSearchPh.split("(")[0].trim() : "Quick Search"],
+          ["↑ / ↓", t.watchlistTitle || "Navigate Watchlist"],
+          ["Esc", (t.tools && t.tools.cursor) || "Cursor / Close"],
+          ["?", t.shortcutsMenu || "Shortcuts Guide"],
+        ],
+      },
+    ];
+
+    for (let i = 0; i < groups.length; i += 1) {
+      const g = groups[i];
+      const col = document.createElement("div");
+      col.className = "sc-group";
+      const h = document.createElement("h3");
+      h.className = "sc-group-title";
+      h.textContent = g.title;
+      col.appendChild(h);
+      for (let j = 0; j < g.items.length; j += 1) {
+        const row = document.createElement("div");
+        row.className = "sc-row";
+        const lbl = document.createElement("span");
+        lbl.textContent = g.items[j][1].split(" (")[0];
+        const kbd = document.createElement("kbd");
+        kbd.className = "sc-kbd";
+        kbd.textContent = g.items[j][0];
+        row.appendChild(lbl);
+        row.appendChild(kbd);
+        col.appendChild(row);
+      }
+      els.shortcutsGrid.appendChild(col);
+    }
+  }
+
+  function openShortcutsModal() {
+    if (!els.shortcutsBackdrop) return;
+    closeAllDropdowns(null);
+    renderShortcutsGrid();
+    els.shortcutsBackdrop.classList.remove("hidden");
+  }
+
+  function closeShortcutsModal() {
+    if (els.shortcutsBackdrop) els.shortcutsBackdrop.classList.add("hidden");
   }
 
   function openTextModal(callback, initialValue) {
@@ -2208,6 +2622,20 @@
     }
 
     if (hitDrawing && state.drawingManager) {
+      const hitItem = state.drawingManager.getAllDrawings().find(function (d) { return d.id === hitDrawing.id; });
+      if (hitItem) {
+        addItem(t.ctxEditDrawing || "Drawing Settings...", null, function () {
+          openDrawingSettingsModal(hitItem);
+        }, false);
+        if (EXTENDABLE_DRAW_TYPES.has(hitItem.type)) {
+          addItem(t.ctxExtRight || "Extend Right", Boolean(hitItem.extendRight), function () {
+            state.drawingManager.updateDrawingById(hitItem.id, { extendRight: !hitItem.extendRight }, false);
+          }, false);
+        }
+        addItem(t.ctxLockOne || "Lock Drawing", Boolean(hitItem.locked), function () {
+          state.drawingManager.updateDrawingById(hitItem.id, { locked: !hitItem.locked }, false);
+        }, false);
+      }
       addItem(t.ctxDuplicateDrawing, null, function () {
         state.drawingManager.duplicateById(hitDrawing.id);
       }, false);
@@ -2360,6 +2788,7 @@
         getLang: function () { return state.lang; },
         onStateChange: syncDrawingUI,
         onRequestText: openTextModal,
+        onRequestEdit: openDrawingSettingsModal,
         onDrawingsChange: function (chartKey, items) {
           if (state.authUI) state.authUI.onDrawingsChanged(chartKey, items);
         },
@@ -5085,6 +5514,84 @@
         openJournalModal(null);
       });
     }
+    if (els.ddShortcutsBtn) {
+      els.ddShortcutsBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openShortcutsModal();
+      });
+    }
+    if (els.shortcutsCloseBtn) els.shortcutsCloseBtn.addEventListener("click", closeShortcutsModal);
+    if (els.shortcutsBackdrop) {
+      els.shortcutsBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.shortcutsBackdrop) closeShortcutsModal();
+      });
+    }
+    if (els.objTreeClose) {
+      els.objTreeClose.addEventListener("click", function () {
+        if (els.objTreePopover) els.objTreePopover.classList.add("hidden");
+      });
+    }
+
+    // Per-Drawing Settings Modal Controls (live apply)
+    if (els.dsCloseBtn) els.dsCloseBtn.addEventListener("click", closeDrawingSettingsModal);
+    if (els.dsDoneBtn) els.dsDoneBtn.addEventListener("click", closeDrawingSettingsModal);
+    if (els.dsBackdrop) {
+      els.dsBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.dsBackdrop) closeDrawingSettingsModal();
+      });
+    }
+    if (els.dsDeleteBtn) {
+      els.dsDeleteBtn.addEventListener("click", function () {
+        if (state.drawingManager && state.editingDrawingId) {
+          state.drawingManager.deleteById(state.editingDrawingId);
+        }
+        closeDrawingSettingsModal();
+      });
+    }
+    const dsTabBtns = document.querySelectorAll("button[data-ds-tab]");
+    for (let i = 0; i < dsTabBtns.length; i += 1) {
+      dsTabBtns[i].addEventListener("click", function (ev) {
+        setDrawingSettingsTab(ev.currentTarget.dataset.dsTab);
+      });
+    }
+    const bindDs = function (node, evName, buildPatch) {
+      if (!node) return;
+      node.addEventListener(evName, function () {
+        if (!state.drawingManager || !state.editingDrawingId) return;
+        const patch = buildPatch();
+        if (patch) state.drawingManager.updateDrawingById(state.editingDrawingId, patch, true);
+      });
+    };
+    bindDs(els.dsColor, "input", function () { return { color: els.dsColor.value }; });
+    bindDs(els.dsWidth, "change", function () { return { width: Number(els.dsWidth.value) }; });
+    bindDs(els.dsLineStyle, "change", function () { return { lineStyle: els.dsLineStyle.value }; });
+    bindDs(els.dsOpacity, "input", function () {
+      const pct = Number(els.dsOpacity.value) || 100;
+      if (els.dsOpacityVal) els.dsOpacityVal.textContent = pct + "%";
+      return { opacity: pct / 100 };
+    });
+    bindDs(els.dsFillEnabled, "change", function () { return { fillEnabled: els.dsFillEnabled.checked }; });
+    bindDs(els.dsFillColor, "input", function () {
+      if (els.dsFillEnabled) els.dsFillEnabled.checked = true;
+      return { fillEnabled: true, fillColor: els.dsFillColor.value };
+    });
+    bindDs(els.dsFillOpacity, "input", function () {
+      const pct = Number(els.dsFillOpacity.value) || 0;
+      if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = pct + "%";
+      if (els.dsFillEnabled && pct > 0) els.dsFillEnabled.checked = true;
+      return { fillEnabled: pct > 0, fillOpacity: pct / 100 };
+    });
+    bindDs(els.dsExtendRight, "change", function () { return { extendRight: els.dsExtendRight.checked }; });
+    bindDs(els.dsExtendLeft, "change", function () { return { extendLeft: els.dsExtendLeft.checked }; });
+    bindDs(els.dsShowMidline, "change", function () { return { showMidline: els.dsShowMidline.checked }; });
+    bindDs(els.dsShowLabel, "change", function () { return { showLabel: els.dsShowLabel.checked }; });
+    bindDs(els.dsLabelText, "input", function () { return { labelText: els.dsLabelText.value }; });
+    bindDs(els.dsFontSize, "change", function () { return { fontSize: Number(els.dsFontSize.value) }; });
+    bindDs(els.dsFibReverse, "change", function () { return { reverseFib: els.dsFibReverse.checked }; });
+    bindDs(els.dsLockOne, "change", function () { return { locked: els.dsLockOne.checked }; });
+    bindDs(els.dsHideOne, "change", function () { return { hidden: els.dsHideOne.checked }; });
+    bindDs(els.dsRiskCap, "input", function () { return { capital: Number(els.dsRiskCap.value) }; });
+    bindDs(els.dsRiskPct, "input", function () { return { riskPct: Number(els.dsRiskPct.value) }; });
     if (els.journalOpenBtn) {
       els.journalOpenBtn.addEventListener("click", function () {
         openJournalModal(null);
@@ -5592,7 +6099,7 @@
     });
 
     document.addEventListener("click", function (ev) {
-      if (!ev.target.closest(".popover-anchor") && !ev.target.closest("#draw-flyout") && !ev.target.closest("#draw-toolbar")) {
+      if (!ev.target.closest(".popover-anchor") && !ev.target.closest("#draw-flyout") && !ev.target.closest("#obj-tree-popover") && !ev.target.closest("#draw-toolbar")) {
         closeAllDropdowns(null);
       }
       if (els.chartCtxMenu && !els.chartCtxMenu.classList.contains("hidden") && !ev.target.closest("#chart-ctx-menu")) {
@@ -5748,6 +6255,7 @@
       if (action === "magnet") state.drawingManager.setMagnet(!state.drawingManager.magnet);
       else if (action === "lock") state.drawingManager.setLocked(!state.drawingManager.locked);
       else if (action === "hide") state.drawingManager.setHidden(!state.drawingManager.hidden);
+      else if (action === "objects") { ev.stopPropagation(); openObjectTree(btn); }
       else if (action === "undo") state.drawingManager.undo();
       else if (action === "clear") state.drawingManager.clearAll();
     });
@@ -5790,12 +6298,47 @@
       if (!btn || !state.drawingManager) return;
       state.drawingManager.setStyle({ color: btn.dataset.colorHex });
     });
+    if (els.drawCustomColor) {
+      els.drawCustomColor.addEventListener("input", function () {
+        if (state.drawingManager) state.drawingManager.setStyle({ color: els.drawCustomColor.value });
+      });
+    }
     els.drawWidth.addEventListener("change", function () {
       if (state.drawingManager) state.drawingManager.setStyle({ width: Number(els.drawWidth.value) });
     });
     els.drawLineStyle.addEventListener("change", function () {
       if (state.drawingManager) state.drawingManager.setStyle({ lineStyle: els.drawLineStyle.value });
     });
+    if (els.drawExtRight) {
+      els.drawExtRight.addEventListener("click", function () {
+        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        if (sel) state.drawingManager.updateDrawingById(sel.id, { extendRight: !sel.extendRight }, false);
+      });
+    }
+    if (els.drawExtLeft) {
+      els.drawExtLeft.addEventListener("click", function () {
+        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        if (sel) state.drawingManager.updateDrawingById(sel.id, { extendLeft: !sel.extendLeft }, false);
+      });
+    }
+    if (els.drawLockOne) {
+      els.drawLockOne.addEventListener("click", function () {
+        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        if (sel) state.drawingManager.updateDrawingById(sel.id, { locked: !sel.locked }, false);
+      });
+    }
+    if (els.drawCloneSel) {
+      els.drawCloneSel.addEventListener("click", function () {
+        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        if (sel) state.drawingManager.duplicateById(sel.id);
+      });
+    }
+    if (els.drawSettingsOpen) {
+      els.drawSettingsOpen.addEventListener("click", function () {
+        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        if (sel) openDrawingSettingsModal(sel);
+      });
+    }
     els.drawDeleteSel.addEventListener("click", function () {
       if (state.drawingManager) state.drawingManager.deleteSelected();
     });
@@ -5895,6 +6438,8 @@
         }
         closePatternsModal();
         closeChartSettingsModal();
+        closeDrawingSettingsModal();
+        closeShortcutsModal();
         closeWlModal();
         closeQuickSearch();
         closeJournalModal();
@@ -5904,12 +6449,18 @@
         if (state.drawingManager) state.drawingManager.setTool("cursor");
         return;
       }
-      if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "f") {
+      if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === "KeyF" || ev.key.toLowerCase() === "f")) {
         ev.preventDefault();
         setChartFullscreen(!state.chartFullscreen, false);
         return;
       }
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+      if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === "KeyL" || ev.key.toLowerCase() === "l")) {
+        ev.preventDefault();
+        state.chartSettings.priceMode = state.chartSettings.priceMode === "log" ? "normal" : "log";
+        applyChartSettings(false);
+        return;
+      }
+      if ((ev.ctrlKey || ev.metaKey) && (ev.code === "KeyK" || ev.key.toLowerCase() === "k")) {
         ev.preventDefault();
         openQuickSearch("");
         return;
@@ -5917,6 +6468,8 @@
       const anyModalOpen =
         !els.patternsModalBackdrop.classList.contains("hidden") ||
         (els.csBackdrop && !els.csBackdrop.classList.contains("hidden")) ||
+        (els.dsBackdrop && !els.dsBackdrop.classList.contains("hidden")) ||
+        (els.shortcutsBackdrop && !els.shortcutsBackdrop.classList.contains("hidden")) ||
         (els.wlModalBackdrop && !els.wlModalBackdrop.classList.contains("hidden")) ||
         (els.quickSearchBackdrop && !els.quickSearchBackdrop.classList.contains("hidden")) ||
         (els.journalModalBackdrop && !els.journalModalBackdrop.classList.contains("hidden")) ||
@@ -5924,6 +6477,54 @@
         (document.getElementById("alerts-modal-backdrop") && !document.getElementById("alerts-modal-backdrop").classList.contains("hidden")) ||
         (document.getElementById("landing-view") && !document.getElementById("landing-view").classList.contains("hidden"));
       if (anyModalOpen) return;
+
+      // Drawing & Tool Keyboard Shortcuts (Alt + Key — uses ev.code so Arabic & English keyboards BOTH work!)
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && state.drawingManager) {
+        const altTools = {
+          KeyT: "trendline",
+          KeyH: "hline",
+          KeyV: "vline",
+          KeyJ: "hray",
+          KeyC: "channel",
+          KeyR: "rect",
+          KeyF: "fib",
+          KeyE: "fib_ext",
+          KeyL: "long_pos",
+          KeyS: "short_pos",
+          KeyM: "measure",
+          KeyN: "text",
+          KeyB: "brush",
+          KeyP: "polyline",
+        };
+        if (altTools[ev.code]) {
+          ev.preventDefault();
+          closeAllDropdowns(null);
+          state.drawingManager.setTool(altTools[ev.code]);
+          return;
+        }
+        if (ev.code === "KeyG") {
+          ev.preventDefault();
+          state.drawingManager.setMagnet(!state.drawingManager.magnet);
+          return;
+        }
+        if (ev.code === "KeyO") {
+          ev.preventDefault();
+          const objBtn = els.drawToolbar ? els.drawToolbar.querySelector('button[data-draw-action="objects"]') : null;
+          openObjectTree(objBtn);
+          return;
+        }
+        if (ev.code === "KeyD" && state.drawingManager.selectedId) {
+          ev.preventDefault();
+          state.drawingManager.duplicateById(state.drawingManager.selectedId);
+          return;
+        }
+      }
+
+      if (ev.key === "?" || (ev.shiftKey && ev.code === "Slash")) {
+        ev.preventDefault();
+        openShortcutsModal();
+        return;
+      }
 
       if (ev.key === "/") {
         ev.preventDefault();

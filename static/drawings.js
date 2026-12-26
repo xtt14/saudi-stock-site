@@ -95,6 +95,7 @@
       this.getLang = options.getLang || function () { return "ar"; };
       this.onStateChange = options.onStateChange || function () {};
       this.onRequestText = options.onRequestText || null;
+      this.onRequestEdit = options.onRequestEdit || null;
       this.onDrawingsChange = options.onDrawingsChange || null;
       this.onAlertDragEnd = options.onAlertDragEnd || null;
 
@@ -333,17 +334,80 @@
       if (patch.lineStyle) this.defaultLineStyle = patch.lineStyle;
 
       if (this.selectedId) {
-        const item = this.drawings.find(function (d) { return d.id === this.selectedId; }, this);
-        if (item) {
-          this._pushUndo();
-          if (patch.color) item.color = patch.color;
-          if (patch.width) item.width = Number(patch.width) || 2;
-          if (patch.lineStyle) item.lineStyle = patch.lineStyle;
-          this._saveToStorage();
-        }
+        this.updateDrawingById(this.selectedId, patch, false);
+        return;
       }
       this._emitState();
       this.requestRender();
+    }
+
+    updateDrawingById(id, patch, skipUndo) {
+      const item = this.drawings.find(function (d) { return d.id === id; });
+      if (!item || !patch || typeof patch !== "object") return false;
+      if (!skipUndo) this._pushUndo();
+
+      if (typeof patch.color === "string" && /^#[0-9a-fA-F]{6}$/.test(patch.color)) item.color = patch.color;
+      if (patch.width !== undefined) item.width = Math.max(1, Math.min(6, Number(patch.width) || 2));
+      if (patch.lineStyle === "solid" || patch.lineStyle === "dashed" || patch.lineStyle === "dotted") item.lineStyle = patch.lineStyle;
+      if (patch.opacity !== undefined) {
+        const op = Number(patch.opacity);
+        if (Number.isFinite(op)) item.opacity = Math.max(0.05, Math.min(1, Number(op.toFixed(2))));
+      }
+      if (typeof patch.fillEnabled === "boolean") item.fillEnabled = patch.fillEnabled;
+      if (typeof patch.fillColor === "string" && /^#[0-9a-fA-F]{6}$/.test(patch.fillColor)) item.fillColor = patch.fillColor;
+      if (patch.fillOpacity !== undefined) {
+        const fo = Number(patch.fillOpacity);
+        if (Number.isFinite(fo)) item.fillOpacity = Math.max(0, Math.min(0.9, Number(fo.toFixed(2))));
+      }
+      if (typeof patch.extendLeft === "boolean") item.extendLeft = patch.extendLeft;
+      if (typeof patch.extendRight === "boolean") item.extendRight = patch.extendRight;
+      if (typeof patch.showMidline === "boolean") item.showMidline = patch.showMidline;
+      if (typeof patch.showLabel === "boolean") item.showLabel = patch.showLabel;
+      if (typeof patch.locked === "boolean") item.locked = patch.locked;
+      if (typeof patch.hidden === "boolean") item.hidden = patch.hidden;
+      if (typeof patch.reverseFib === "boolean") item.reverseFib = patch.reverseFib;
+      if (Array.isArray(patch.fibLevels)) {
+        item.fibLevels = patch.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -2 && v <= 10; }).slice(0, 16);
+      }
+      if (typeof patch.labelText === "string") {
+        const clean = patch.labelText.trim().slice(0, 80);
+        if (item.type === "text" || item.type === "callout") item.text = clean || item.text || "";
+        else item.labelText = clean;
+      }
+      if (patch.fontSize !== undefined) {
+        const fs = Math.round(Number(patch.fontSize));
+        if (Number.isFinite(fs)) item.fontSize = Math.max(9, Math.min(24, fs));
+      }
+      if (patch.capital !== undefined) {
+        const cap = Number(patch.capital);
+        if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) item.capital = Math.round(cap);
+      }
+      if (patch.riskPct !== undefined) {
+        const rp = Number(patch.riskPct);
+        if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) item.riskPct = Number(rp.toFixed(2));
+      }
+      if (Array.isArray(patch.pointPrices)) {
+        for (let i = 0; i < patch.pointPrices.length && i < item.points.length; i += 1) {
+          const pv = Number(patch.pointPrices[i]);
+          if (Number.isFinite(pv) && pv > 0) item.points[i].price = pv;
+        }
+      }
+
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
+    }
+
+    selectById(id) {
+      const exists = this.drawings.some(function (d) { return d.id === id; });
+      this.selectedId = exists ? id : null;
+      this._emitState();
+      this.requestRender();
+    }
+
+    getAllDrawings() {
+      return this.drawings.slice();
     }
 
     getSelected() {
@@ -675,7 +739,7 @@
 
       // 1) Check handles of currently selected drawing first
       const sel = this.getSelected();
-      if (sel && sel.type !== "brush") {
+      if (sel && !sel.hidden && !sel.locked && sel.type !== "brush") {
         const hpts = this._handlePointsForDrawing(sel);
         if (hpts) {
           for (let i = 0; i < hpts.length; i += 1) {
@@ -689,20 +753,28 @@
       // 2) Check drawing bodies from top to bottom
       for (let i = this.drawings.length - 1; i >= 0; i -= 1) {
         const d = this.drawings[i];
+        if (d.hidden) continue;
         const pts = this._handlePointsForDrawing(d);
         if (!pts || !pts.length) continue;
 
         if (d.type === "hline" && Math.abs(my - pts[0].y) <= LINE_TOL) {
           return { id: d.id, handleIdx: -1 };
         }
-        if (d.type === "hray" && mx >= pts[0].x - LINE_TOL && Math.abs(my - pts[0].y) <= LINE_TOL) {
+        if (d.type === "hray" && (d.extendLeft || mx >= pts[0].x - LINE_TOL) && Math.abs(my - pts[0].y) <= LINE_TOL) {
           return { id: d.id, handleIdx: -1 };
         }
         if (d.type === "vline" && Math.abs(mx - pts[0].x) <= LINE_TOL) {
           return { id: d.id, handleIdx: -1 };
         }
         if ((d.type === "trendline" || d.type === "arrow" || d.type === "callout") && pts.length >= 2) {
-          if (distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= LINE_TOL) {
+          const hitDist = (d.extendLeft && d.extendRight)
+            ? distToInfiniteLine(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y, false)
+            : d.extendRight
+              ? distToInfiniteLine(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y, true)
+              : d.extendLeft
+                ? distToInfiniteLine(mx, my, pts[1].x, pts[1].y, pts[0].x, pts[0].y, true)
+                : distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+          if (hitDist <= LINE_TOL) {
             return { id: d.id, handleIdx: -1 };
           }
           if (d.type === "callout" && mx >= pts[1].x - 10 && mx <= pts[1].x + 150 && my >= pts[1].y - 18 && my <= pts[1].y + 12) {
@@ -710,13 +782,13 @@
           }
         }
         if ((d.type === "ray" || d.type === "extended") && pts.length >= 2) {
-          if (distToInfiniteLine(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y, d.type === "ray") <= LINE_TOL) {
+          if (distToInfiniteLine(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y, d.type === "ray" && !d.extendLeft) <= LINE_TOL) {
             return { id: d.id, handleIdx: -1 };
           }
         }
         if ((d.type === "rect" || d.type === "measure" || d.type === "price_range" || d.type === "date_range") && pts.length >= 2) {
-          const minX = Math.min(pts[0].x, pts[1].x) - 4;
-          const maxX = Math.max(pts[0].x, pts[1].x) + 4;
+          const minX = (d.type === "rect" && d.extendLeft) ? 0 : (Math.min(pts[0].x, pts[1].x) - 4);
+          const maxX = (d.type === "rect" && d.extendRight) ? bounds.plotW : (Math.max(pts[0].x, pts[1].x) + 4);
           const minY = Math.min(pts[0].y, pts[1].y) - 4;
           const maxY = Math.max(pts[0].y, pts[1].y) + 4;
           if (mx >= minX && mx <= maxX && my >= minY && my <= maxY) {
@@ -755,26 +827,34 @@
         }
         if (d.type === "channel" && pts.length >= 3) {
           const dy = pts[2].y - (pts[0].y + (pts[1].y - pts[0].y) * ((pts[2].x - pts[0].x) / (pts[1].x - pts[0].x || 1)));
-          const d1 = distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y);
-          const d2 = distToSegment(mx, my, pts[0].x, pts[0].y + dy, pts[1].x, pts[1].y + dy);
+          const checkCh = function (ax, ay, bx, by) {
+            if (d.extendLeft && d.extendRight) return distToInfiniteLine(mx, my, ax, ay, bx, by, false);
+            if (d.extendRight) return distToInfiniteLine(mx, my, ax, ay, bx, by, true);
+            if (d.extendLeft) return distToInfiniteLine(mx, my, bx, by, ax, ay, true);
+            return distToSegment(mx, my, ax, ay, bx, by);
+          };
+          const d1 = checkCh(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+          const d2 = checkCh(pts[0].x, pts[0].y + dy, pts[1].x, pts[1].y + dy);
           if (d1 <= LINE_TOL || d2 <= LINE_TOL) return { id: d.id, handleIdx: -1 };
         }
         if (d.type === "fib" && pts.length >= 2) {
-          const minX = Math.min(pts[0].x, pts[1].x);
-          const maxX = Math.max(pts[0].x, pts[1].x, bounds.plotW * 0.98);
+          const minX = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x);
+          const maxX = d.extendRight ? bounds.plotW : Math.max(pts[0].x, pts[1].x, bounds.plotW * 0.98);
+          const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_RETRACE_LEVELS;
           if (mx >= minX - 4 && mx <= maxX) {
-            for (let k = 0; k < FIB_RETRACE_LEVELS.length; k += 1) {
-              const lvlY = pts[1].y + (pts[0].y - pts[1].y) * FIB_RETRACE_LEVELS[k];
+            for (let k = 0; k < lvls.length; k += 1) {
+              const lvlY = pts[1].y + (pts[0].y - pts[1].y) * lvls[k];
               if (Math.abs(my - lvlY) <= 6) return { id: d.id, handleIdx: -1 };
             }
           }
         }
         if (d.type === "fib_ext" && pts.length >= 3) {
-          const minX = Math.min(pts[0].x, pts[1].x, pts[2].x);
+          const minX = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x, pts[2].x);
+          const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_EXT_LEVELS;
           if (mx >= minX - 4) {
             const diffY = pts[1].y - pts[0].y;
-            for (let k = 0; k < FIB_EXT_LEVELS.length; k += 1) {
-              const lvlY = pts[2].y + diffY * FIB_EXT_LEVELS[k];
+            for (let k = 0; k < lvls.length; k += 1) {
+              const lvlY = pts[2].y + diffY * lvls[k];
               if (Math.abs(my - lvlY) <= 6) return { id: d.id, handleIdx: -1 };
             }
           }
@@ -782,7 +862,7 @@
         if ((d.type === "long_pos" || d.type === "short_pos") && pts.length >= 3) {
           // pts[0]=entry, pts[1]=target, pts[2]=stop, pts[3]=rightEdge
           const x1 = pts[0].x;
-          const x2 = pts.length >= 4 ? pts[3].x : pts[0].x + 120;
+          const x2 = d.extendRight ? bounds.plotW : (pts.length >= 4 ? pts[3].x : pts[0].x + 120);
           const topY = Math.min(pts[0].y, pts[1].y, pts[2].y);
           const botY = Math.max(pts[0].y, pts[1].y, pts[2].y);
           if (mx >= Math.min(x1, x2) - 4 && mx <= Math.max(x1, x2) + 4 && my >= topY - 4 && my <= botY + 4) {
@@ -841,7 +921,7 @@
             self.selectedId = hit.id;
             const item = self.getSelected();
             const startPt = self._screenToPoint(ev.clientX, ev.clientY, false);
-            if (item && startPt) {
+            if (item && !item.locked && startPt) {
               self._pushUndo();
               self.dragState = {
                 mode: hit.handleIdx >= 0 ? "handle" : "move",
@@ -979,21 +1059,28 @@
           self.finishDraft(false);
           return;
         }
-        if (self.activeTool === "cursor" && !self.locked && self.onRequestText) {
+        if (self.activeTool === "cursor") {
           const hit = self.hitTestAtClient(ev.clientX, ev.clientY);
           if (hit) {
             const item = self.drawings.find(function (d) { return d.id === hit.id; });
-            if (item && (item.type === "text" || item.type === "callout")) {
+            if (item) {
               ev.preventDefault();
               ev.stopPropagation();
-              self.onRequestText(function (nextVal) {
-                const clean = String(nextVal || "").trim();
-                if (!clean) return;
-                self._pushUndo();
-                item.text = clean;
-                self._saveToStorage();
-                self.requestRender();
-              }, item.text || "");
+              self.selectedId = item.id;
+              self._emitState();
+              self.requestRender();
+              if (typeof self.onRequestEdit === "function") {
+                self.onRequestEdit(item);
+              } else if (!self.locked && !item.locked && self.onRequestText && (item.type === "text" || item.type === "callout")) {
+                self.onRequestText(function (nextVal) {
+                  const clean = String(nextVal || "").trim();
+                  if (!clean) return;
+                  self._pushUndo();
+                  item.text = clean;
+                  self._saveToStorage();
+                  self.requestRender();
+                }, item.text || "");
+              }
             }
           }
         }
@@ -1497,11 +1584,12 @@
       ctx.restore();
     }
 
-    _drawTag(ctx, x, y, text, bgColor, textColor) {
-      ctx.font = '11px Tahoma, "Segoe UI", Arial, sans-serif';
+    _drawTag(ctx, x, y, text, bgColor, textColor, fontSize) {
+      const fs = Math.max(9, Math.min(22, Number(fontSize) || 11));
+      ctx.font = fs + 'px Tahoma, "Segoe UI", Arial, sans-serif';
       const padX = 5;
       const w = ctx.measureText(text).width + padX * 2;
-      const h = 18;
+      const h = fs + 7;
       ctx.fillStyle = bgColor;
       ctx.fillRect(x, y - h / 2, w, h);
       ctx.fillStyle = textColor;
@@ -1510,15 +1598,24 @@
     }
 
     _drawItem(ctx, d, isSelected, bounds, isDraft) {
+      if (d.hidden && !isDraft) return;
       const pts = this._handlePointsForDrawing(d);
       if (!pts || !pts.length) return;
       const dark = this.getTheme() === "dark";
       const col = d.color || "#2962ff";
       const lw = d.width || 2;
+      const strokeAlpha = typeof d.opacity === "number" && Number.isFinite(d.opacity) ? Math.max(0.05, Math.min(1, d.opacity)) : 1;
+      const strokeCol = hexToRgba(col, strokeAlpha);
+      const fillEnabled = d.fillEnabled !== false;
+      const fillColBase = d.fillColor || col;
+      const fillAlpha = typeof d.fillOpacity === "number" && Number.isFinite(d.fillOpacity) ? Math.max(0, Math.min(0.9, d.fillOpacity)) : 0.14;
+      const showLabel = d.showLabel !== false;
+      const customNote = typeof d.labelText === "string" ? d.labelText.trim() : "";
+      const fs = Math.max(9, Math.min(24, Number(d.fontSize) || 12));
 
       ctx.save();
-      ctx.strokeStyle = col;
-      ctx.fillStyle = col;
+      ctx.strokeStyle = strokeCol;
+      ctx.fillStyle = strokeCol;
       ctx.lineWidth = lw;
       this._applyLineDash(ctx, d.lineStyle);
 
@@ -1528,15 +1625,22 @@
         ctx.moveTo(0, y);
         ctx.lineTo(bounds.plotW, y);
         ctx.stroke();
-        this._drawTag(ctx, 6, y - 11, fmtPrice(d.points[0].price), col, "#ffffff");
+        if (showLabel) {
+          const lbl = customNote ? (customNote + " · " + fmtPrice(d.points[0].price)) : fmtPrice(d.points[0].price);
+          this._drawTag(ctx, 6, y - 11, lbl, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "hray") {
         const y = pts[0].y;
+        const xStart = d.extendLeft ? 0 : pts[0].x;
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, y);
+        ctx.moveTo(xStart, y);
         ctx.lineTo(bounds.plotW, y);
         ctx.stroke();
-        this._drawTag(ctx, pts[0].x + 6, y - 11, fmtPrice(d.points[0].price), col, "#ffffff");
+        if (showLabel) {
+          const lbl = customNote ? (customNote + " · " + fmtPrice(d.points[0].price)) : fmtPrice(d.points[0].price);
+          this._drawTag(ctx, Math.max(6, xStart + 6), y - 11, lbl, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "vline") {
         const x = pts[0].x;
@@ -1544,12 +1648,34 @@
         ctx.moveTo(x, 0);
         ctx.lineTo(x, bounds.plotH);
         ctx.stroke();
+        if (showLabel && customNote) {
+          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 120, x + 6)), 18, customNote, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
-      } else if (d.type === "trendline" && pts.length >= 2) {
+      } else if ((d.type === "trendline" || d.type === "ray" || d.type === "extended") && pts.length >= 2) {
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        const dist = Math.hypot(dx, dy);
+        const extL = d.type === "extended" || Boolean(d.extendLeft);
+        const extR = d.type === "ray" || d.type === "extended" || Boolean(d.extendRight);
+        let xStart = pts[0].x;
+        let yStart = pts[0].y;
+        let xEnd = pts[1].x;
+        let yEnd = pts[1].y;
+        if (dist > 0.5 && (extL || extR)) {
+          const scale = Math.max(bounds.plotW, bounds.plotH) * 2.5 / dist;
+          if (extL) { xStart = pts[0].x - dx * scale; yStart = pts[0].y - dy * scale; }
+          if (extR) { xEnd = pts[0].x + dx * scale; yEnd = pts[0].y + dy * scale; }
+        }
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.moveTo(xStart, yStart);
+        ctx.lineTo(xEnd, yEnd);
         ctx.stroke();
+        if (showLabel && customNote) {
+          const mx = (pts[0].x + pts[1].x) * 0.5;
+          const my = (pts[0].y + pts[1].y) * 0.5 - 14;
+          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 140, mx - 24)), Math.max(14, my), customNote, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "arrow" && pts.length >= 2) {
         ctx.beginPath();
@@ -1564,8 +1690,11 @@
         ctx.lineTo(pts[1].x - head * Math.cos(ang - 0.42), pts[1].y - head * Math.sin(ang - 0.42));
         ctx.lineTo(pts[1].x - head * Math.cos(ang + 0.42), pts[1].y - head * Math.sin(ang + 0.42));
         ctx.closePath();
-        ctx.fillStyle = col;
+        ctx.fillStyle = strokeCol;
         ctx.fill();
+        if (showLabel && customNote) {
+          this._drawTag(ctx, Math.max(4, (pts[0].x + pts[1].x) * 0.5 - 20), Math.max(14, (pts[0].y + pts[1].y) * 0.5 - 14), customNote, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "triangle" && pts.length >= 2) {
         ctx.beginPath();
@@ -1574,8 +1703,10 @@
         if (pts.length >= 3) {
           ctx.lineTo(pts[2].x, pts[2].y);
           ctx.closePath();
-          ctx.fillStyle = hexToRgba(col, 0.14);
-          ctx.fill();
+          if (fillEnabled) {
+            ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+            ctx.fill();
+          }
         }
         ctx.stroke();
         if (isSelected) this._drawHandles(ctx, pts, col);
@@ -1701,63 +1832,83 @@
         ctx.textBaseline = "middle";
         ctx.fillText(label, pts[1].x + padX, pts[1].y);
         if (isSelected) this._drawHandles(ctx, pts, col);
-      } else if ((d.type === "ray" || d.type === "extended") && pts.length >= 2) {
-        const dx = pts[1].x - pts[0].x;
-        const dy = pts[1].y - pts[0].y;
-        if (Math.hypot(dx, dy) > 0.5) {
-          const scale = Math.max(bounds.plotW, bounds.plotH) * 2.5 / Math.hypot(dx, dy);
-          const xStart = d.type === "extended" ? pts[0].x - dx * scale : pts[0].x;
-          const yStart = d.type === "extended" ? pts[0].y - dy * scale : pts[0].y;
-          const xEnd = pts[0].x + dx * scale;
-          const yEnd = pts[0].y + dy * scale;
-          ctx.beginPath();
-          ctx.moveTo(xStart, yStart);
-          ctx.lineTo(xEnd, yEnd);
-          ctx.stroke();
-        }
-        if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "channel" && pts.length >= 2) {
+        const dxSeg = pts[1].x - pts[0].x;
+        const dySeg = pts[1].y - pts[0].y;
+        const distSeg = Math.hypot(dxSeg, dySeg);
+        let ax = pts[0].x;
+        let ay = pts[0].y;
+        let bx = pts[1].x;
+        let by = pts[1].y;
+        if (distSeg > 0.5 && (d.extendLeft || d.extendRight)) {
+          const sc = Math.max(bounds.plotW, bounds.plotH) * 2.5 / distSeg;
+          if (d.extendLeft) { ax = pts[0].x - dxSeg * sc; ay = pts[0].y - dySeg * sc; }
+          if (d.extendRight) { bx = pts[0].x + dxSeg * sc; by = pts[0].y + dySeg * sc; }
+        }
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
         ctx.stroke();
         if (pts.length >= 3) {
           const dx = pts[1].x - pts[0].x || 1;
           const baseYAt2 = pts[0].y + (pts[1].y - pts[0].y) * ((pts[2].x - pts[0].x) / dx);
           const dy = pts[2].y - baseYAt2;
 
-          ctx.fillStyle = hexToRgba(col, 0.11);
-          ctx.beginPath();
-          ctx.moveTo(pts[0].x, pts[0].y);
-          ctx.lineTo(pts[1].x, pts[1].y);
-          ctx.lineTo(pts[1].x, pts[1].y + dy);
-          ctx.lineTo(pts[0].x, pts[0].y + dy);
-          ctx.closePath();
-          ctx.fill();
+          if (fillEnabled) {
+            ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.lineTo(bx, by + dy);
+            ctx.lineTo(ax, ay + dy);
+            ctx.closePath();
+            ctx.fill();
+          }
 
           ctx.beginPath();
-          ctx.moveTo(pts[0].x, pts[0].y + dy);
-          ctx.lineTo(pts[1].x, pts[1].y + dy);
+          ctx.moveTo(ax, ay + dy);
+          ctx.lineTo(bx, by + dy);
           ctx.stroke();
 
-          ctx.save();
-          ctx.setLineDash([4, 4]);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(pts[0].x, pts[0].y + dy * 0.5);
-          ctx.lineTo(pts[1].x, pts[1].y + dy * 0.5);
-          ctx.stroke();
-          ctx.restore();
+          if (d.showMidline !== false) {
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay + dy * 0.5);
+            ctx.lineTo(bx, by + dy * 0.5);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+        if (showLabel && customNote) {
+          this._drawTag(ctx, Math.max(4, pts[0].x + 6), Math.max(14, pts[0].y - 12), customNote, strokeCol, "#ffffff", fs - 1);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "rect" && pts.length >= 2) {
-        const x = Math.min(pts[0].x, pts[1].x);
+        const x = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x);
+        const rightX = d.extendRight ? bounds.plotW : Math.max(pts[0].x, pts[1].x);
         const y = Math.min(pts[0].y, pts[1].y);
-        const w = Math.abs(pts[1].x - pts[0].x);
+        const w = Math.max(2, rightX - x);
         const h = Math.abs(pts[1].y - pts[0].y);
-        ctx.fillStyle = hexToRgba(col, 0.14);
-        ctx.fillRect(x, y, w, h);
+        if (fillEnabled) {
+          ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+          ctx.fillRect(x, y, w, h);
+        }
         ctx.strokeRect(x, y, w, h);
+        if (d.showMidline) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, y + h * 0.5);
+          ctx.lineTo(x + w, y + h * 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (showLabel && customNote) {
+          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 140, x + 6)), h >= 22 ? (y + 12) : Math.max(14, y - 12), customNote, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "ellipse" && pts.length >= 2) {
         const cx = (pts[0].x + pts[1].x) / 2;
@@ -1766,15 +1917,21 @@
         const ry = Math.max(2, Math.abs(pts[1].y - pts[0].y) / 2);
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = hexToRgba(col, 0.12);
-        ctx.fill();
+        if (fillEnabled) {
+          ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+          ctx.fill();
+        }
         ctx.stroke();
+        if (showLabel && customNote) {
+          this._drawTag(ctx, Math.max(4, cx - 24), cy, customNote, strokeCol, "#ffffff", fs - 1);
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "fib" && pts.length >= 2) {
-        const x1 = Math.min(pts[0].x, pts[1].x);
-        const x2 = Math.max(pts[0].x, pts[1].x);
-        const p0 = d.points[0].price;
-        const p1 = d.points[1].price;
+        const x1 = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x);
+        const x2 = d.extendRight ? bounds.plotW : Math.max(pts[0].x, pts[1].x);
+        const p0 = d.reverseFib ? d.points[1].price : d.points[0].price;
+        const p1 = d.reverseFib ? d.points[0].price : d.points[1].price;
+        const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_RETRACE_LEVELS;
 
         // Guide diagonal
         ctx.save();
@@ -1788,35 +1945,37 @@
         ctx.restore();
 
         const levelColors = ["#787b86", "#ef5350", "#ff9800", "#4caf50", "#26a69a", "#2962ff", "#787b86", "#ab47bc", "#ec407a"];
-        ctx.font = '11px Tahoma, "Segoe UI", Arial, sans-serif';
+        ctx.font = (fs - 1) + 'px Tahoma, "Segoe UI", Arial, sans-serif';
         ctx.textBaseline = "bottom";
 
-        for (let k = 0; k < FIB_RETRACE_LEVELS.length; k += 1) {
-          const lvl = FIB_RETRACE_LEVELS[k];
+        for (let k = 0; k < lvls.length; k += 1) {
+          const lvl = lvls[k];
           const priceVal = p1 + (p0 - p1) * lvl;
           const y = this.series.priceToCoordinate(priceVal);
           if (y === null) continue;
           const lc = levelColors[k % levelColors.length];
 
-          if (k > 0 && lvl <= 1) {
-            const prevPrice = p1 + (p0 - p1) * FIB_RETRACE_LEVELS[k - 1];
+          if (fillEnabled && k > 0 && lvl <= 1) {
+            const prevPrice = p1 + (p0 - p1) * lvls[k - 1];
             const prevY = this.series.priceToCoordinate(prevPrice);
             if (prevY !== null) {
-              ctx.fillStyle = hexToRgba(lc, 0.06);
+              ctx.fillStyle = hexToRgba(lc, Math.min(0.4, fillAlpha * 0.5));
               ctx.fillRect(x1, Math.min(y, prevY), Math.max(40, x2 - x1), Math.abs(y - prevY));
             }
           }
 
-          ctx.strokeStyle = lc;
-          ctx.lineWidth = lvl === 0 || lvl === 0.5 || lvl === 0.618 || lvl === 1 ? 1.5 : 1;
-          ctx.setLineDash([]);
+          ctx.strokeStyle = hexToRgba(lc, strokeAlpha);
+          ctx.lineWidth = lvl === 0 || lvl === 0.5 || lvl === 0.618 || lvl === 1 ? Math.max(1.5, lw * 0.85) : 1;
+          this._applyLineDash(ctx, d.lineStyle);
           ctx.beginPath();
           ctx.moveTo(x1, y);
           ctx.lineTo(Math.max(x2, x1 + 90), y);
           ctx.stroke();
 
-          ctx.fillStyle = lc;
-          ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(priceVal) + ")", x1 + 4, y - 2);
+          if (showLabel) {
+            ctx.fillStyle = hexToRgba(lc, strokeAlpha);
+            ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(priceVal) + ")", x1 + 4, y - 2);
+          }
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "fib_ext" && pts.length >= 2) {
@@ -1835,25 +1994,28 @@
           const p1 = d.points[1].price;
           const p2 = d.points[2].price;
           const diff = p1 - p0;
-          const xStart = pts[2].x;
-          const xEnd = Math.min(bounds.plotW - 10, Math.max(pts[2].x + 160, bounds.plotW * 0.92));
-          ctx.font = '11px Tahoma, "Segoe UI", Arial, sans-serif';
+          const xStart = d.extendLeft ? 0 : pts[2].x;
+          const xEnd = d.extendRight ? bounds.plotW : Math.min(bounds.plotW - 10, Math.max(pts[2].x + 160, bounds.plotW * 0.92));
+          const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_EXT_LEVELS;
+          ctx.font = (fs - 1) + 'px Tahoma, "Segoe UI", Arial, sans-serif';
           ctx.textBaseline = "bottom";
 
-          for (let k = 0; k < FIB_EXT_LEVELS.length; k += 1) {
-            const lvl = FIB_EXT_LEVELS[k];
+          for (let k = 0; k < lvls.length; k += 1) {
+            const lvl = lvls[k];
             const val = p2 + diff * lvl;
             const y = this.series.priceToCoordinate(val);
             if (y === null) continue;
-            ctx.strokeStyle = col;
-            ctx.lineWidth = lvl === 1 || lvl === 1.618 ? 1.6 : 1;
-            ctx.setLineDash([]);
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = lvl === 1 || lvl === 1.618 ? Math.max(1.6, lw * 0.9) : 1;
+            this._applyLineDash(ctx, d.lineStyle);
             ctx.beginPath();
             ctx.moveTo(xStart, y);
             ctx.lineTo(xEnd, y);
             ctx.stroke();
-            ctx.fillStyle = col;
-            ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(val) + ")", xStart + 4, y - 2);
+            if (showLabel) {
+              ctx.fillStyle = strokeCol;
+              ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(val) + ")", xStart + 4, y - 2);
+            }
           }
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
@@ -1862,25 +2024,30 @@
         const target = d.points[1].price;
         const stop = d.points[2].price;
         const x1 = pts[0].x;
-        const x2 = pts.length >= 4 ? pts[3].x : x1 + 120;
+        const x2 = d.extendRight ? bounds.plotW : (pts.length >= 4 ? pts[3].x : x1 + 120);
         const left = Math.min(x1, x2);
         const width = Math.max(40, Math.abs(x2 - x1));
         const yEntry = pts[0].y;
         const yTarget = pts[1].y;
         const yStop = pts[2].y;
+        const posFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.22;
 
         // Profit zone (green)
-        ctx.fillStyle = "rgba(38, 166, 154, 0.22)";
-        ctx.fillRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
-        ctx.strokeStyle = "#26a69a";
+        if (fillEnabled) {
+          ctx.fillStyle = "rgba(38, 166, 154, " + posFillAlpha + ")";
+          ctx.fillRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
+        }
+        ctx.strokeStyle = hexToRgba("#26a69a", strokeAlpha);
         ctx.lineWidth = 1.2;
         ctx.setLineDash([]);
         ctx.strokeRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
 
         // Risk zone (red)
-        ctx.fillStyle = "rgba(239, 83, 80, 0.22)";
-        ctx.fillRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
-        ctx.strokeStyle = "#ef5350";
+        if (fillEnabled) {
+          ctx.fillStyle = "rgba(239, 83, 80, " + posFillAlpha + ")";
+          ctx.fillRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
+        }
+        ctx.strokeStyle = hexToRgba("#ef5350", strokeAlpha);
         ctx.strokeRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
 
         // Entry middle line
@@ -1891,37 +2058,39 @@
         ctx.lineTo(left + width, yEntry);
         ctx.stroke();
 
-        const reward = Math.abs(target - entry);
-        const risk = Math.abs(entry - stop);
-        const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
-        const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
-        const riskPctMove = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
+        if (showLabel) {
+          const reward = Math.abs(target - entry);
+          const risk = Math.abs(entry - stop);
+          const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
+          const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
+          const riskPctMove = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
 
-        // Built-in Position Size & Risk Calculator
-        const cap = (typeof d.capital === "number" && Number.isFinite(d.capital) && d.capital > 0) ? d.capital : this.riskConfig.capital;
-        const rPct = (typeof d.riskPct === "number" && Number.isFinite(d.riskPct) && d.riskPct > 0) ? d.riskPct : this.riskConfig.riskPct;
-        const riskAmt = cap * (rPct / 100);
-        const rawQty = risk > 1e-6 ? (riskAmt / risk) : 0;
-        const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
-        const posVal = qty * entry;
-        const estProfit = qty * reward;
-        const estLoss = qty * risk;
+          // Built-in Position Size & Risk Calculator
+          const cap = (typeof d.capital === "number" && Number.isFinite(d.capital) && d.capital > 0) ? d.capital : this.riskConfig.capital;
+          const rPct = (typeof d.riskPct === "number" && Number.isFinite(d.riskPct) && d.riskPct > 0) ? d.riskPct : this.riskConfig.riskPct;
+          const riskAmt = cap * (rPct / 100);
+          const rawQty = risk > 1e-6 ? (riskAmt / risk) : 0;
+          const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
+          const posVal = qty * entry;
+          const estProfit = qty * reward;
+          const estLoss = qty * risk;
 
-        const isAr = this.getLang() !== "en";
-        const tpLbl = isAr
-          ? ("هدف " + fmtPrice(target) + " (+" + rewPct + "%) · ربح " + fmtMoney(estProfit))
-          : ("TP " + fmtPrice(target) + " (+" + rewPct + "%) | +" + fmtMoney(estProfit));
-        const slLbl = isAr
-          ? ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + rPct + "% (" + fmtMoney(estLoss) + ")")
-          : ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk " + rPct + "% (-" + fmtMoney(estLoss) + ")");
-        const enLbl = isAr
-          ? ("دخول " + fmtPrice(entry) + " · " + fmtQty(qty) + " سهم (" + fmtMoney(posVal) + ") · R:R " + rr)
-          : ("R:R " + rr + " | Entry " + fmtPrice(entry) + " | " + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
+          const isAr = this.getLang() !== "en";
+          const tpLbl = isAr
+            ? ("هدف " + fmtPrice(target) + " (+" + rewPct + "%) · ربح " + fmtMoney(estProfit))
+            : ("TP " + fmtPrice(target) + " (+" + rewPct + "%) | +" + fmtMoney(estProfit));
+          const slLbl = isAr
+            ? ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + rPct + "% (" + fmtMoney(estLoss) + ")")
+            : ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk " + rPct + "% (-" + fmtMoney(estLoss) + ")");
+          const enLbl = isAr
+            ? ("دخول " + fmtPrice(entry) + " · " + fmtQty(qty) + " سهم (" + fmtMoney(posVal) + ") · R:R " + rr)
+            : ("R:R " + rr + " | Entry " + fmtPrice(entry) + " | " + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
 
-        const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
-        this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, "#167a63", "#ffffff");
-        this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, "#b91c1c", "#ffffff");
-        this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff");
+          const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
+          this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, "#167a63", "#ffffff", fs - 1);
+          this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, "#b91c1c", "#ffffff", fs - 1);
+          this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff", fs - 1);
+        }
 
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "measure" && pts.length >= 2) {
@@ -1959,16 +2128,19 @@
         if (isSelected && d.type === "polyline") this._drawHandles(ctx, pts, col);
       } else if (d.type === "text" && pts.length >= 1) {
         const label = String(d.text || "");
-        ctx.font = 'bold 12px Tahoma, "Segoe UI", Arial, sans-serif';
+        ctx.font = "bold " + fs + 'px Tahoma, "Segoe UI", Arial, sans-serif';
         const padX = 6;
         const tw = ctx.measureText(label).width + padX * 2;
-        ctx.fillStyle = dark ? "rgba(19, 23, 34, 0.88)" : "rgba(255, 255, 255, 0.92)";
-        ctx.fillRect(pts[0].x, pts[0].y - 11, tw, 22);
-        ctx.strokeStyle = isSelected ? col : (dark ? "#343b4d" : "#c2c8d1");
+        const bh = fs + 10;
+        if (fillEnabled) {
+          ctx.fillStyle = dark ? "rgba(19, 23, 34, " + Math.max(0.4, strokeAlpha * 0.9) + ")" : "rgba(255, 255, 255, " + Math.max(0.4, strokeAlpha * 0.94) + ")";
+          ctx.fillRect(pts[0].x, pts[0].y - bh / 2, tw, bh);
+        }
+        ctx.strokeStyle = isSelected ? strokeCol : (dark ? "#343b4d" : "#c2c8d1");
         ctx.lineWidth = 1;
         ctx.setLineDash([]);
-        ctx.strokeRect(pts[0].x, pts[0].y - 11, tw, 22);
-        ctx.fillStyle = col;
+        ctx.strokeRect(pts[0].x, pts[0].y - bh / 2, tw, bh);
+        ctx.fillStyle = strokeCol;
         ctx.textBaseline = "middle";
         ctx.fillText(label, pts[0].x + padX, pts[0].y);
         if (isSelected) this._drawHandles(ctx, pts, col);
