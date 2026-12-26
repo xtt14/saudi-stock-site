@@ -59,7 +59,7 @@
   const state = {
     lang: "ar",
     theme: "dark",
-    wlTab: "all", // Default calm TradingView view: all | favs | patterns
+    wlTab: "saudi", // Separate lists: saudi | us | global_crypto | favs | patterns
     catalog: [],
     catalogCounts: {},
     metaInfo: { scanned: 0, at: "" },
@@ -109,6 +109,8 @@
     macdSeries: [],
     syncingRange: false,
     drawingManager: null,
+    authUI: null,
+    activeChartKey: "",
     liveFeed: typeof window.LiveCryptoFeed === "function" ? new window.LiveCryptoFeed() : null,
     pendingTextCallback: null,
     searchTimer: null,
@@ -133,6 +135,7 @@
     patternsBadge: document.getElementById("patterns-badge"),
     patternsModalBackdrop: document.getElementById("patterns-modal-backdrop"),
     patternsModalClose: document.getElementById("patterns-modal-close"),
+    pmMarket: document.getElementById("pm-market"),
     pmTf: document.getElementById("pm-tf"),
     pmStatus: document.getElementById("pm-status"),
     pmDirection: document.getElementById("pm-direction"),
@@ -146,6 +149,7 @@
     btnImportDrawings: document.getElementById("btn-import-drawings"),
     importDrawingsFile: document.getElementById("import-drawings-file"),
     filterSearch: document.getElementById("filter-search"),
+    watchlistTitle: document.getElementById("watchlist-title"),
     watchlistCount: document.getElementById("watchlist-count"),
     colSecondHead: document.getElementById("col-second-head"),
     tbody: document.getElementById("watchlist-tbody"),
@@ -244,6 +248,7 @@
     if (state.favorites.has(symbol)) state.favorites.delete(symbol);
     else state.favorites.add(symbol);
     saveFavorites();
+    if (state.authUI) state.authUI.onFavoritesChanged(Array.from(state.favorites));
     if (state.selectedItem && state.selectedItem.s === symbol) {
       updateFavStar(els.dtFavBtn, symbol);
     }
@@ -331,6 +336,8 @@
     try {
       window.localStorage.setItem(LANG_KEY, state.lang);
     } catch (_) {}
+
+    if (state.authUI) state.authUI.syncThemeAndLangIcons();
 
     if (rerender) {
       renderPatternsModalGrid();
@@ -458,6 +465,12 @@
   }
 
   function openPatternsModal() {
+    if (els.pmMarket) {
+      els.pmMarket.value =
+        state.wlTab === "saudi" ? "saudi" :
+        state.wlTab === "us" ? "us" :
+        state.filters.market;
+    }
     els.pmTf.value = state.filters.patTf;
     els.pmStatus.value = state.filters.status;
     els.pmDirection.value = state.filters.direction;
@@ -478,6 +491,7 @@
     const t = tr();
     const parts = [];
     parts.push(state.filters.pattern === "all" ? t.allPatterns : patLabel(state.filters.pattern));
+    if (state.filters.market !== "all") parts.push(mktLabel(state.filters.market));
     if (state.filters.patTf !== "all") parts.push(tfLabel(state.filters.patTf));
     if (state.filters.status === "breakout") parts.push(t.breakoutShort);
     else if (state.filters.status === "forming") parts.push(t.forming);
@@ -588,6 +602,7 @@
 
     if (state.selectedItem) renderChart(state.selectedItem);
     if (state.drawingManager) state.drawingManager.requestRender();
+    if (state.authUI) state.authUI.syncThemeAndLangIcons();
   }
 
   function syncSubChartsRange(sourceChart, range) {
@@ -639,6 +654,9 @@
         getLang: function () { return state.lang; },
         onStateChange: syncDrawingUI,
         onRequestText: openTextModal,
+        onDrawingsChange: function (chartKey, items) {
+          if (state.authUI) state.authUI.onDrawingsChanged(chartKey, items);
+        },
       });
     }
 
@@ -1107,8 +1125,13 @@
     const range = state.chart.timeScale().getVisibleLogicalRange();
     syncSubChartsRange(state.chart, range);
 
+    const activeKey = item.s + "_" + activeTf;
+    state.activeChartKey = activeKey;
     if (state.drawingManager) {
-      state.drawingManager.setContext(item.s + "_" + activeTf, candles);
+      state.drawingManager.setContext(activeKey, candles);
+    }
+    if (state.authUI) {
+      state.authUI.onChartKeyLoaded(activeKey);
     }
 
     if (isLiveCrypto && usingBinance) {
@@ -1230,6 +1253,19 @@
     }, "image/png");
   }
 
+  function updateWatchlistTitle() {
+    if (!els.watchlistTitle) return;
+    const t = tr();
+    const map = {
+      saudi: t.titleSaudiList,
+      us: t.titleUsList,
+      global_crypto: t.titleGlobalList,
+      favs: t.titleFavsList,
+      patterns: t.titlePatternsList,
+    };
+    els.watchlistTitle.textContent = map[state.wlTab] || t.watchlistTitle;
+  }
+
   function getActiveSourceList() {
     if (state.wlTab === "patterns") {
       return state.patternItems;
@@ -1238,6 +1274,9 @@
     const list = [];
     for (let i = 0; i < state.allSymbolItems.length; i += 1) {
       const symObj = state.allSymbolItems[i];
+      if (state.wlTab === "saudi" && symObj.m !== "saudi") continue;
+      if (state.wlTab === "us" && symObj.m !== "us") continue;
+      if (state.wlTab === "global_crypto" && symObj.m !== "global" && symObj.m !== "crypto") continue;
       if (state.wlTab === "favs" && !state.favorites.has(symObj.s)) continue;
       const tf = symObj.tfs.indexOf(tfPref) !== -1 ? tfPref : symObj.tfs[0];
       if (!tf) continue;
@@ -1273,14 +1312,15 @@
     const source = getActiveSourceList();
     const isPatternMode = state.wlTab === "patterns";
 
+    updateWatchlistTitle();
     els.colSecondHead.textContent = isPatternMode ? t.colPattern : t.colMarket;
     updateActivePatternBar();
 
     const out = [];
     for (let i = 0; i < source.length; i += 1) {
       const it = source[i];
-      if (f.market !== "all" && it.m !== f.market) continue;
       if (isPatternMode) {
+        if (f.market !== "all" && it.m !== f.market) continue;
         if (f.pattern !== "all" && it.p !== f.pattern) continue;
         if (f.patTf !== "all" && it.tf !== f.patTf) continue;
         if (f.status !== "all" && it.st !== f.status) continue;
@@ -1461,7 +1501,7 @@
 
     const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
     if (symObj) {
-      state.wlTab = "all";
+      state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
       if (tf === "1d" || tf === "1wk") state.chartTf = tf;
       syncWlTabs();
       applyFilters();
@@ -1558,6 +1598,7 @@
 
     els.pmShowAll.addEventListener("click", function () {
       state.filters.pattern = "all";
+      state.filters.market = els.pmMarket ? els.pmMarket.value : "all";
       state.filters.patTf = els.pmTf.value;
       state.filters.status = els.pmStatus.value;
       state.filters.direction = els.pmDirection.value;
@@ -1571,6 +1612,7 @@
       const card = ev.target.closest("button[data-pick-pattern]");
       if (!card) return;
       state.filters.pattern = card.dataset.pickPattern;
+      state.filters.market = els.pmMarket ? els.pmMarket.value : "all";
       state.filters.patTf = els.pmTf.value;
       state.filters.status = els.pmStatus.value;
       state.filters.direction = els.pmDirection.value;
@@ -1582,6 +1624,7 @@
 
     els.activePatClear.addEventListener("click", function () {
       state.filters.pattern = "all";
+      state.filters.market = "all";
       state.filters.patTf = "all";
       state.filters.status = "all";
       state.filters.direction = "all";
@@ -1775,6 +1818,59 @@
     applyTheme(readSavedTheme());
     applyLang(readInitialLang(), false);
     bindEvents();
+
+    if (typeof window.initZeroGreedAuthUI === "function") {
+      state.authUI = window.initZeroGreedAuthUI({
+        getLang: function () { return state.lang; },
+        getTheme: function () { return state.theme; },
+        toggleLang: function () { applyLang(state.lang === "ar" ? "en" : "ar", true); },
+        toggleTheme: function () { applyTheme(state.theme === "dark" ? "light" : "dark"); },
+        getSelectedItem: function () { return state.selectedItem; },
+        getActiveChartKey: function () { return state.activeChartKey; },
+        applyCloudDrawings: function (chartKey, items) {
+          if (state.drawingManager) state.drawingManager.applyCloudDrawings(chartKey, items);
+        },
+        mergeCloudFavorites: function (cloudFavs) {
+          let changed = false;
+          const prevSize = state.favorites.size;
+          for (let i = 0; i < cloudFavs.length; i += 1) {
+            const sym = String(cloudFavs[i] || "").trim();
+            if (SAFE_SYM.test(sym) && !state.favorites.has(sym)) {
+              state.favorites.add(sym);
+            }
+          }
+          if (state.favorites.size !== prevSize) {
+            saveFavorites();
+            if (state.selectedItem) updateFavStar(els.dtFavBtn, state.selectedItem.s);
+            if (state.wlTab === "favs") applyFilters();
+            else renderWatchlist();
+          }
+          if (state.favorites.size > cloudFavs.length) changed = true;
+          return { changed: changed, list: Array.from(state.favorites) };
+        },
+        onWorkspaceVisible: function () {
+          if (state.chart) {
+            const cw = els.chartBox.clientWidth;
+            const ch = els.chartBox.clientHeight;
+            if (cw > 100 && ch > 100) {
+              state.chart.resize(cw, ch);
+              state.chart.timeScale().fitContent();
+            }
+            if (state.drawingManager) state.drawingManager.resize();
+          }
+          if (state.rsiChart && !els.rsiPane.classList.contains("hidden")) {
+            const rw = els.rsiBox.clientWidth;
+            const rh = els.rsiBox.clientHeight;
+            if (rw > 100 && rh > 40) state.rsiChart.resize(rw, rh);
+          }
+          if (state.macdChart && !els.macdPane.classList.contains("hidden")) {
+            const mw = els.macdBox.clientWidth;
+            const mh = els.macdBox.clientHeight;
+            if (mw > 100 && mh > 40) state.macdChart.resize(mw, mh);
+          }
+        },
+      });
+    }
 
     try {
       const results = await Promise.all([

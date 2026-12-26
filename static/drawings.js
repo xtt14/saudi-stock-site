@@ -75,6 +75,7 @@
       this.getLang = options.getLang || function () { return "ar"; };
       this.onStateChange = options.onStateChange || function () {};
       this.onRequestText = options.onRequestText || null;
+      this.onDrawingsChange = options.onDrawingsChange || null;
 
       this.candles = [];
       this.chartKey = "";
@@ -327,7 +328,7 @@
       }
     }
 
-    _saveToStorage() {
+    _saveToStorage(skipCloudNotify) {
       if (!this.chartKey) return;
       try {
         if (!this.drawings.length) {
@@ -338,6 +339,30 @@
       } catch (_) {
         // Ignore quota / private browsing errors.
       }
+      if (!skipCloudNotify && typeof this.onDrawingsChange === "function") {
+        try {
+          this.onDrawingsChange(this.chartKey, this.drawings);
+        } catch (_) {}
+      }
+    }
+
+    applyCloudDrawings(chartKey, items) {
+      if (!chartKey || chartKey !== this.chartKey || !Array.isArray(items)) return false;
+      const valid = items.filter(function (d) {
+        return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
+      });
+      if (!valid.length) return false;
+      // Merge local unsynced drawings with cloud drawings by unique id so nothing is lost.
+      const byId = new Map();
+      for (let i = 0; i < valid.length; i += 1) byId.set(valid[i].id, valid[i]);
+      for (let i = 0; i < this.drawings.length; i += 1) {
+        if (!byId.has(this.drawings[i].id)) byId.set(this.drawings[i].id, this.drawings[i]);
+      }
+      this.drawings = Array.from(byId.values());
+      this._saveToStorage(true);
+      this._emitState();
+      this.requestRender();
+      return true;
     }
 
     _getPlotBounds() {

@@ -1,0 +1,588 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // All client Firestore access is defined in `static/cloud.js`.
+    // Every collection is strictly scoped under `users/{userId}` and
+    // is private to the authenticated owner (`request.auth.uid == userId`).
+    // There are no public collections, no cross-user reads, and no
+    // client-writable role/admin fields.
+    //
+    // Note: `firestore.indexes.json` defines a COLLECTION_GROUP index on
+    // `alerts.active` for server-side Admin SDK alert evaluation only;
+    // clients never perform collection-group queries and are denied by default.
+    //
+    // ---------------------------------------------------------------
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Access: Owner-only read/create/update; client delete denied
+    //         (prevents orphaning subcollections).
+    // Fields:
+    //   - uid: string (required, immutable, == userId == request.auth.uid)
+    //       Owner UID mirrored for defense-in-depth checks.
+    //   - displayName: string (required, 0..60 chars)
+    //       User display name (may be "" on initial email/password signup).
+    //   - favorites: list<string> (required, 0..200 items, each matching
+    //       ^[A-Za-z0-9._-]{1,20}$, total joined length <= 4200 chars)
+    //       User's starred ticker symbols.
+    //   - drawingKeys: list<string> (required on create; optional on update
+    //       only for legacy docs predating this field and non-removable once
+    //       present; 0..200 items, each matching ^[A-Za-z0-9._-]{1,32}$,
+    //       total joined length <= 6600 chars)
+    //       Index of chartKeys that have saved cloud drawings (avoids blind
+    //       subcollection reads on charts without drawings).
+    //   - telegramChatId: string (required, "" or ^-?[0-9]{5,20}$, 0..21 chars)
+    //       Optional Telegram chat ID for mobile alert delivery (PII).
+    //   - pushEnabled: bool (required)
+    //       Whether browser Web Push notifications are enabled.
+    //   - createdAt: timestamp (required, immutable, == request.time on create)
+    //       Server creation timestamp.
+    //   - updatedAt: timestamp (required, == request.time on create & update)
+    //       Server last-update timestamp.
+    //
+    // ---------------------------------------------------------------
+    // Collection: users/{userId}/alerts
+    // Document ID: {alertId} (Firestore auto-ID, ^[A-Za-z0-9_-]{1,64}$)
+    // Access: Owner-only read (including getDocs with orderBy('createdAt', 'desc'),
+    //         limit(30)), create, update (toggle active/triggered only),
+    //         and delete; requires parent `users/{userId}` to exist.
+    // Fields:
+    //   - uid: string (required, immutable, == userId == request.auth.uid)
+    //   - type: string (required, immutable, enum: 'price' | 'pattern')
+    //   - symbol: string (required, immutable;
+    //       price alert: ^[A-Za-z0-9._-]{1,20}$;
+    //       pattern alert: "" or ^[A-Za-z0-9._-]{1,20}$)
+    //   - market: string (required, immutable;
+    //       price alert: 'saudi' | 'us' | 'global' | 'crypto';
+    //       pattern alert: 'all' | 'saudi' | 'us' | 'global' | 'crypto')
+    //   - condition: string (required, immutable;
+    //       price alert: 'above' | 'below';
+    //       pattern alert: 'any')
+    //   - targetPrice: number (required, immutable;
+    //       price alert: > 0 && <= 100000000;
+    //       pattern alert: == 0)
+    //   - pattern: string (required, immutable;
+    //       price alert: "";
+    //       pattern alert: 'all' | 'falling_wedge' | 'rising_wedge' |
+    //         'head_and_shoulders' | 'inverse_head_and_shoulders' |
+    //         'double_bottom' | 'double_top' | 'ascending_triangle' |
+    //         'descending_triangle' | 'symmetrical_triangle' |
+    //         'cup_and_handle' | 'bull_flag' | 'bear_flag' |
+    //         'demand_zone' | 'supply_zone')
+    //   - timeframe: string (required, immutable;
+    //       price alert: 'all';
+    //       pattern alert: 'all' | '1d' | '1wk')
+    //   - statusFilter: string (required, immutable;
+    //       price alert: 'all';
+    //       pattern alert: 'all' | 'breakout' | 'forming')
+    //   - note: string (required, immutable on client update, 0..120 chars)
+    //   - active: bool (required; == true on create; toggleable on update)
+    //   - triggered: bool (required; == false on create; must not be true
+    //       while active == true on client writes)
+    //   - lastNotifiedKey: string (required, immutable on client update,
+    //       == "" on create, 0..200 chars to preserve Admin SDK writes)
+    //   - createdAt: timestamp (required, immutable, == request.time on create)
+    //   - updatedAt: timestamp (required, == request.time on create & update)
+    //
+    // ---------------------------------------------------------------
+    // Collection: users/{userId}/drawings
+    // Document ID: {chartKey} (^[A-Za-z0-9._-]{1,32}$, e.g. "2222_1d")
+    // Access: Owner-only read, create, update (full overwrite via setDoc),
+    //         and delete; requires parent `users/{userId}` to exist.
+    // Fields:
+    //   - uid: string (required, immutable, == userId == request.auth.uid)
+    //   - chartKey: string (required, immutable, == {chartKey} doc ID,
+    //       ^[A-Za-z0-9._-]{1,32}$)
+    //   - payload: string (required, 2..150000 chars, serialized JSON array)
+    //   - count: int (required, 0..300)
+    //   - updatedAt: timestamp (required, == request.time on create & update)
+    //
+    // ---------------------------------------------------------------
+    // Collection: users/{userId}/push_subscriptions
+    // Document ID: {subId} (SHA-256 hex or FNV fallback, ^[A-Za-z0-9_-]{4,64}$)
+    // Access: Owner-only read, create, update, and delete;
+    //         requires parent `users/{userId}` to exist.
+    // Fields:
+    //   - uid: string (required, immutable, == userId == request.auth.uid)
+    //   - endpoint: string (required, 12..1000 chars, HTTPS URL with
+    //       public-style dotted domain, no whitespace)
+    //   - p256dh: string (required, 1..200 chars, Base64URL ^[A-Za-z0-9_-]+$)
+    //   - auth: string (required, 1..100 chars, Base64URL ^[A-Za-z0-9_-]+$)
+    //   - deviceLabel: string (required, 1..60 chars)
+    //   - createdAt: timestamp (required, immutable, == request.time on create)
+    //   - updatedAt: timestamp (required, == request.time on create & update)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+        resource != null &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    function userProfileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function uidUnchanged() {
+      return 'uid' in request.resource.data &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return 'uid' in request.resource.data &&
+        request.resource.data.uid is string &&
+        resource != null &&
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function onlyFieldsChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function validStringLength(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    function isValidSymbol(sym) {
+      return sym is string &&
+        sym.size() >= 1 &&
+        sym.size() <= 20 &&
+        sym.matches('^[A-Za-z0-9._-]{1,20}$');
+    }
+
+    function isValidChartKey(key) {
+      return key is string &&
+        key.size() >= 1 &&
+        key.size() <= 32 &&
+        key.matches('^[A-Za-z0-9._-]{1,32}$');
+    }
+
+    function isValidAlertId(alertId) {
+      return alertId is string &&
+        alertId.size() >= 1 &&
+        alertId.size() <= 64 &&
+        alertId.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
+    function isValidSubId(subId) {
+      return subId is string &&
+        subId.size() >= 4 &&
+        subId.size() <= 64 &&
+        subId.matches('^[A-Za-z0-9_-]{4,64}$');
+    }
+
+    function isValidTelegramChatId(val) {
+      return val is string &&
+        (
+          val == '' ||
+          (
+            val.size() >= 5 &&
+            val.size() <= 21 &&
+            val.matches('^-?[0-9]{5,20}$')
+          )
+        );
+    }
+
+    // Strict HTTPS push endpoint validation (blocks http://, localhost,
+    // numeric IP literals like 127.0.0.1 / 169.254.169.254, and whitespace).
+    function isValidHttpsUrl(url) {
+      return url is string &&
+        url.size() >= 12 &&
+        url.size() <= 1000 &&
+        url.matches('^https://([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}(:[0-9]{1,5})?([/?]\\S*)?$');
+    }
+
+    function isValidBase64Url(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen &&
+        val.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    // Deep element-by-element validation of a non-empty favorites symbol list.
+    // `joined.split(',') == list` guarantees every element is a `string`
+    // (type-checked equality) and contains no embedded commas, while the
+    // regex guarantees every element matches `^[A-Za-z0-9._-]{1,20}$`.
+    function isValidNonEmptySymbolList(list) {
+      let joined = list.join(',');
+      return joined.size() <= 4200 &&
+        joined.matches('^[A-Za-z0-9._-]{1,20}(,[A-Za-z0-9._-]{1,20})*$') &&
+        joined.split(',') == list;
+    }
+
+    function isValidFavoritesList(list) {
+      return list is list &&
+        list.size() <= 200 &&
+        (list.size() == 0 || isValidNonEmptySymbolList(list));
+    }
+
+    // Deep element-by-element validation of a non-empty drawingKeys list.
+    // `joined.split(',') == list` guarantees every element is a `string`
+    // (type-checked equality) and contains no embedded commas, while the
+    // regex guarantees every element matches SAFE_CHART_KEY (`^[A-Za-z0-9._-]{1,32}$`).
+    function isValidNonEmptyChartKeyList(list) {
+      let joined = list.join(',');
+      return joined.size() <= 6600 &&
+        joined.matches('^[A-Za-z0-9._-]{1,32}(,[A-Za-z0-9._-]{1,32})*$') &&
+        joined.split(',') == list;
+    }
+
+    function isValidDrawingKeysList(list) {
+      return list is list &&
+        list.size() <= 200 &&
+        (list.size() == 0 || isValidNonEmptyChartKeyList(list));
+    }
+
+    function isValidPatternKey(pattern) {
+      return pattern is string &&
+        pattern in [
+          'all',
+          'falling_wedge',
+          'rising_wedge',
+          'head_and_shoulders',
+          'inverse_head_and_shoulders',
+          'double_bottom',
+          'double_top',
+          'ascending_triangle',
+          'descending_triangle',
+          'symmetrical_triangle',
+          'cup_and_handle',
+          'bull_flag',
+          'bear_flag',
+          'demand_zone',
+          'supply_zone'
+        ];
+    }
+
+    // ===============================================================
+    // Domain Validators (called on BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      let allowedFields = [
+        'uid',
+        'displayName',
+        'favorites',
+        'drawingKeys',
+        'telegramChatId',
+        'pushEnabled',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'uid',
+        'displayName',
+        'favorites',
+        'telegramChatId',
+        'pushEnabled',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        validStringLength(data.displayName, 0, 60) &&
+        isValidFavoritesList(data.favorites) &&
+        (!('drawingKeys' in data) || isValidDrawingKeysList(data.drawingKeys)) &&
+        isValidTelegramChatId(data.telegramChatId) &&
+        data.pushEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPriceAlertFields(data) {
+      return data.type == 'price' &&
+        isValidSymbol(data.symbol) &&
+        data.market in ['saudi', 'us', 'global', 'crypto'] &&
+        data.condition in ['above', 'below'] &&
+        data.targetPrice is number &&
+        data.targetPrice > 0 &&
+        data.targetPrice <= 100000000 &&
+        data.pattern is string &&
+        data.pattern == '' &&
+        data.timeframe is string &&
+        data.timeframe == 'all' &&
+        data.statusFilter is string &&
+        data.statusFilter == 'all';
+    }
+
+    function isValidPatternAlertFields(data) {
+      return data.type == 'pattern' &&
+        data.symbol is string &&
+        (data.symbol == '' || isValidSymbol(data.symbol)) &&
+        data.market in ['all', 'saudi', 'us', 'global', 'crypto'] &&
+        data.condition is string &&
+        data.condition == 'any' &&
+        data.targetPrice is number &&
+        data.targetPrice == 0 &&
+        isValidPatternKey(data.pattern) &&
+        data.timeframe in ['all', '1d', '1wk'] &&
+        data.statusFilter in ['all', 'breakout', 'forming'];
+    }
+
+    function isValidAlert(data, userId) {
+      let allowedFields = [
+        'uid',
+        'type',
+        'symbol',
+        'market',
+        'condition',
+        'targetPrice',
+        'pattern',
+        'timeframe',
+        'statusFilter',
+        'note',
+        'active',
+        'triggered',
+        'lastNotifiedKey',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        validStringLength(data.note, 0, 120) &&
+        data.active is bool &&
+        data.triggered is bool &&
+        !(data.active && data.triggered) &&
+        validStringLength(data.lastNotifiedKey, 0, 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (isValidPriceAlertFields(data) || isValidPatternAlertFields(data));
+    }
+
+    function isValidDrawing(data, userId, chartKey) {
+      let allowedFields = [
+        'uid',
+        'chartKey',
+        'payload',
+        'count',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidChartKey(chartKey) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.chartKey is string &&
+        data.chartKey == chartKey &&
+        validStringLength(data.payload, 2, 150000) &&
+        data.count is int &&
+        data.count >= 0 &&
+        data.count <= 300 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPushSubscription(data, userId) {
+      let allowedFields = [
+        'uid',
+        'endpoint',
+        'p256dh',
+        'auth',
+        'deviceLabel',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidHttpsUrl(data.endpoint) &&
+        isValidBase64Url(data.p256dh, 1, 200) &&
+        isValidBase64Url(data.auth, 1, 100) &&
+        validStringLength(data.deviceLabel, 1, 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // User Profiles & Private Subcollections
+    // ===============================================================
+
+    match /users/{userId} {
+      // Strictly owner-only read (document contains private telegramChatId & preferences).
+      allow read: if isOwner(userId);
+
+      // Owner-only initial profile creation with server timestamps and strict schema.
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        'drawingKeys' in request.resource.data &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      // Owner-only preference & index updates (favorites, drawingKeys, telegramChatId,
+      // pushEnabled, displayName). Protects uid and createdAt from modification,
+      // prevents removing drawingKeys once present, and re-validates the full document.
+      allow update: if isOwner(userId) &&
+        isDocOwner() &&
+        uidNotModified() &&
+        (!('drawingKeys' in resource.data) || 'drawingKeys' in request.resource.data) &&
+        isValidUser(request.resource.data, userId) &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        onlyFieldsChanged(['displayName', 'favorites', 'drawingKeys', 'telegramChatId', 'pushEnabled', 'updatedAt']) &&
+        request.resource.data.updatedAt == request.time;
+
+      // Client profile deletion is denied to prevent orphaning subcollections.
+      allow delete: if false;
+
+      // -------------------------------------------------------------
+      // Price & Pattern Alerts: users/{userId}/alerts/{alertId}
+      // -------------------------------------------------------------
+      match /alerts/{alertId} {
+        // Supports client query: getDocs(orderBy('createdAt', 'desc'), limit(30)).
+        allow read: if isOwner(userId) &&
+          userProfileExists(userId);
+
+        allow create: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          isValidAlertId(alertId) &&
+          uidUnchanged() &&
+          isValidAlert(request.resource.data, userId) &&
+          request.resource.data.active == true &&
+          request.resource.data.triggered == false &&
+          request.resource.data.lastNotifiedKey == '' &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time;
+
+        // Client updates are restricted to toggling active/triggered state
+        // (cloud.js toggleAlert); alert configuration, lastNotifiedKey, uid,
+        // and createdAt are immutable.
+        allow update: if isOwner(userId) &&
+          isDocOwner() &&
+          userProfileExists(userId) &&
+          isValidAlertId(alertId) &&
+          uidNotModified() &&
+          isValidAlert(request.resource.data, userId) &&
+          areImmutableFieldsUnchanged([
+            'uid',
+            'type',
+            'symbol',
+            'market',
+            'condition',
+            'targetPrice',
+            'pattern',
+            'timeframe',
+            'statusFilter',
+            'note',
+            'lastNotifiedKey',
+            'createdAt'
+          ]) &&
+          onlyFieldsChanged(['active', 'triggered', 'updatedAt']) &&
+          request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          (resource == null || isDocOwner());
+      }
+
+      // -------------------------------------------------------------
+      // Chart Drawings: users/{userId}/drawings/{chartKey}
+      // -------------------------------------------------------------
+      match /drawings/{chartKey} {
+        allow read: if isOwner(userId) &&
+          userProfileExists(userId);
+
+        // Client saves drawings via setDoc(), which triggers create on
+        // first save and update on subsequent overwrites.
+        allow create: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          uidUnchanged() &&
+          isValidDrawing(request.resource.data, userId, chartKey) &&
+          request.resource.data.updatedAt == request.time;
+
+        allow update: if isOwner(userId) &&
+          isDocOwner() &&
+          userProfileExists(userId) &&
+          uidNotModified() &&
+          isValidDrawing(request.resource.data, userId, chartKey) &&
+          areImmutableFieldsUnchanged(['uid', 'chartKey']) &&
+          onlyFieldsChanged(['payload', 'count', 'updatedAt']) &&
+          request.resource.data.updatedAt == request.time;
+
+        // Allows idempotent deleteDoc() when clearing a chart with no
+        // previously synced cloud drawings (resource == null).
+        allow delete: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          (resource == null || isDocOwner());
+      }
+
+      // -------------------------------------------------------------
+      // Web Push Subscriptions: users/{userId}/push_subscriptions/{subId}
+      // -------------------------------------------------------------
+      match /push_subscriptions/{subId} {
+        allow read: if isOwner(userId) &&
+          userProfileExists(userId);
+
+        allow create: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          isValidSubId(subId) &&
+          uidUnchanged() &&
+          isValidPushSubscription(request.resource.data, userId) &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time;
+
+        allow update: if isOwner(userId) &&
+          isDocOwner() &&
+          userProfileExists(userId) &&
+          isValidSubId(subId) &&
+          uidNotModified() &&
+          isValidPushSubscription(request.resource.data, userId) &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+          onlyFieldsChanged(['endpoint', 'p256dh', 'auth', 'deviceLabel', 'updatedAt']) &&
+          request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          (resource == null || isDocOwner());
+      }
+    }
+  }
+}

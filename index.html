@@ -4,16 +4,128 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; img-src 'self' data: blob:; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision; font-src 'self'; base-uri 'none'; form-action 'none';">
-  <title>الأنماط الفنية — شارتات وأدوات تحليل مجانية</title>
-  <link rel="stylesheet" href="static/basic.css?v=6">
+  <meta name="theme-color" content="#131722">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; img-src 'self' data: blob:; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; frame-src https://zerogreed-charts.firebaseapp.com; worker-src 'self'; manifest-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none';">
+  <title>بلا جشع — شارتات وأنماط فنية مجانية بدون اشتراك</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="static/icon.svg">
+  <link rel="apple-touch-icon" href="static/icon-192.png">
+  <link rel="stylesheet" href="static/basic.css?v=8">
 </head>
 <body>
-  <div class="app-layout">
-    <!-- Single calm TradingView-style top bar with crisp icons -->
+  <!-- Official Clean Entry / Welcome Screen (Sign Up / Sign In / Continue Directly as Guest) -->
+  <div id="landing-view" class="landing-view hidden" aria-label="Welcome">
+    <header class="landing-head">
+      <div class="brand-lockup">
+        <img src="static/icon.svg" alt="" class="brand-mark" width="24" height="24">
+        <span class="brand-name" data-i18n="brand">بلا جشع</span>
+        <span class="brand-tag" data-i18n="brandSub">ZeroGreed</span>
+      </div>
+      <div class="toolbar-group">
+        <button id="landing-lang-toggle" type="button" class="icon-text-btn compact" title="Switch language">EN</button>
+        <button id="landing-theme-toggle" type="button" class="icon-only-btn" title="Toggle theme" aria-label="Toggle theme">
+          <svg id="landing-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg>
+          <svg id="landing-icon-moon" class="hidden" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="landing-main">
+      <section class="landing-intro">
+        <div class="landing-kicker" data-i18n="landingKicker">مجاني 100% للأبد — بدون زر «ترقية الاشتراك»</div>
+        <h1 class="landing-title" data-i18n="landingTitle">بلا جشع — شارتات وأنماط فنية مجانية للجميع</h1>
+        <p class="landing-sub" data-i18n="landingSub">منصة تحليل فني سريعة ونظيفة للسوق السعودي والأمريكي والعالمي والكريبتو — بلا قيود على عدد المؤشرات ولا اشتراكات شهرية.</p>
+
+        <ul class="landing-features">
+          <li>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9"/></svg>
+            <div>
+              <strong data-i18n="feat1Title">قوائم أسواق منفصلة وتحديث تلقائي</strong>
+              <span data-i18n="feat1Desc">تاسي منفصل عن السوق الأمريكي والعالمي والكريبتو اللحظي، مع جلب الأسهم المدرجة حديثاً تلقائياً.</span>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l5-6 3.5 3L17 5"/><path d="M3 17h14"/></svg>
+            <div>
+              <strong data-i18n="feat2Title">18 أداة رسم + مؤشرات بلا حد أقصى</strong>
+              <span data-i18n="feat2Desc">فيبوناتشي، قنوات، صفقات R:R، ومغناطيس OHLC مع كل المؤشرات الأساسية مجاناً بدون قفل بعد مؤشرين.</span>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 14L17 5"/><path d="M3 16L17 11"/></svg>
+            <div>
+              <strong data-i18n="feat3Title">ماسح 14 نمطاً فنياً + عرض وطلب</strong>
+              <span data-i18n="feat3Desc">اكتشف الأوتاد، الرأس والكتفين، القيعان، المثلثات، الكوب والعروة، ومناطق العرض والطلب بضغطة زر.</span>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg>
+            <div>
+              <strong data-i18n="feat4Title">حساب مجاني لتنبيهات الجوال والمزامنة</strong>
+              <span data-i18n="feat4Desc">احفظ رسوماتك ومفضلتك سحابياً واستلم تنبيهات الأسعار والأنماط على جوالك عبر تليجرام وإشعارات التطبيق.</span>
+            </div>
+          </li>
+        </ul>
+
+        <div class="landing-guest-box">
+          <button id="btn-guest-continue" type="button" class="primary-outline-btn" data-i18n="guestContinueBtn">المتابعة مباشرة بدون تسجيل حساب</button>
+          <p class="landing-guest-hint" data-i18n="guestHint">يمكنك استخدام الشارت والرسم والماسح فوراً كزائر، وإنشاء حساب لاحقاً لتفعيل تنبيهات الجوال.</p>
+        </div>
+      </section>
+
+      <section class="auth-card" aria-label="Account Authentication">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-auth-mode="signup" data-auth-scope="landing" data-i18n="authTabSignup">إنشاء حساب</button>
+          <button type="button" class="auth-tab" data-auth-mode="signin" data-auth-scope="landing" data-i18n="authTabSignin">تسجيل الدخول</button>
+        </div>
+
+        <div class="auth-body">
+          <button type="button" class="google-btn" data-google-auth="landing">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.8 10.2c0-.5-.05-1-.13-1.45H10v2.8h3.82a3.27 3.27 0 0 1-1.42 2.15v1.78h2.3c1.35-1.24 2.1-3.07 2.1-5.28z"/><path d="M10 17c1.9 0 3.5-.63 4.68-1.72l-2.3-1.78c-.63.43-1.45.68-2.38.68-1.83 0-3.38-1.24-3.93-2.9H3.7v1.83A7 7 0 0 0 10 17z"/><path d="M6.07 11.28a4.2 4.2 0 0 1 0-2.56V6.89H3.7a7 7 0 0 0 0 6.22l2.37-1.83z"/><path d="M10 5.82c1.04 0 1.97.36 2.7 1.06l2.03-2.03A6.7 6.7 0 0 0 10 3a7 7 0 0 0-6.3 3.89l2.37 1.83c.55-1.66 2.1-2.9 3.93-2.9z"/></svg>
+            <span data-i18n="authGoogleBtn">المتابعة بحساب Google</span>
+          </button>
+
+          <div class="auth-divider"><span data-i18n="authOrEmail">أو بالبريد الإلكتروني</span></div>
+
+          <form id="landing-auth-form" class="auth-form" novalidate>
+            <div id="landing-name-wrap" class="field-group">
+              <label for="landing-auth-name" class="field-label" data-i18n="authNameLabel">الاسم (اختياري)</label>
+              <input id="landing-auth-name" type="text" class="field-input" maxlength="60" autocomplete="name" placeholder="اسمك الظاهر">
+            </div>
+
+            <div class="field-group">
+              <label for="landing-auth-email" class="field-label" data-i18n="authEmailLabel">البريد الإلكتروني</label>
+              <input id="landing-auth-email" type="email" class="field-input" required autocomplete="email" placeholder="name@example.com" dir="ltr">
+            </div>
+
+            <div class="field-group">
+              <label for="landing-auth-pass" class="field-label" data-i18n="authPassLabel">كلمة المرور</label>
+              <input id="landing-auth-pass" type="password" class="field-input" required minlength="6" autocomplete="new-password" placeholder="6 أحرف على الأقل" dir="ltr">
+            </div>
+
+            <div id="landing-auth-msg" class="form-msg hidden" role="alert"></div>
+
+            <button id="landing-auth-submit" type="submit" class="primary-btn" data-i18n="authSubmitSignup">إنشاء حساب مجاني</button>
+
+            <button id="landing-forgot-btn" type="button" class="text-link-btn hidden" data-i18n="authForgotBtn">نسيت كلمة المرور؟</button>
+          </form>
+
+          <p class="auth-footnote" data-i18n="authPrivacyNote">حسابك مجاني وبياناتك خاصة بك فقط — لا نبيع بيانات ولا نفرض اشتراكات.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Main TradingView-Style Charting Workspace -->
+  <div id="app-layout" class="app-layout">
     <header class="topbar">
       <div class="toolbar-group">
-        <span id="brand-name" class="brand-name">الأنماط الفنية</span>
+        <button id="brand-home-btn" type="button" class="brand-btn" title="الواجهة الرئيسية">
+          <img src="static/icon.svg" alt="" class="brand-mark" width="18" height="18">
+          <span id="brand-name" class="brand-name">بلا جشع</span>
+        </button>
         <span class="sep" aria-hidden="true"></span>
 
         <div class="seg-group" role="group" aria-label="Timeframe">
@@ -56,11 +168,18 @@
           </div>
         </div>
 
-        <!-- On-demand Pattern Scanner button (opens clean modal only when user wants patterns) -->
+        <!-- On-demand Pattern Scanner button -->
         <button id="patterns-open-btn" type="button" class="icon-text-btn" title="ماسح الأنماط الفنية">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15L9 5l4 6 4-5"/><path d="M3 15h14"/></svg>
           <span data-i18n="patternsBtn">الأنماط</span>
           <span id="patterns-badge" class="pill-count">0</span>
+        </button>
+
+        <!-- Mobile Alerts button -->
+        <button id="alerts-open-btn" type="button" class="icon-text-btn" title="التنبيهات وإشعارات الجوال">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg>
+          <span data-i18n="alertsBtn">التنبيهات</span>
+          <span id="alerts-badge" class="pill-count hidden">0</span>
         </button>
       </div>
 
@@ -90,6 +209,28 @@
           <svg id="theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg>
           <svg id="theme-icon-moon" class="hidden" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1z"/></svg>
         </button>
+
+        <span class="sep" aria-hidden="true"></span>
+
+        <!-- Account / Sign In button + Popover -->
+        <div class="popover-anchor">
+          <button id="account-btn" type="button" class="icon-text-btn compact">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4.5 16.5a5.5 5.5 0 0 1 11 0"/></svg>
+            <span id="account-btn-label" data-i18n="signInBtn">دخول</span>
+          </button>
+          <div id="account-menu" class="account-menu hidden" role="menu" aria-label="Account">
+            <div class="acc-head">
+              <strong id="acc-user-name" class="acc-name">—</strong>
+              <span id="acc-user-email" class="acc-email" dir="ltr">—</span>
+              <span class="acc-sync-badge" data-i18n="accSynced">المزامنة السحابية مفعّلة</span>
+            </div>
+            <button id="acc-alerts-btn" type="button" class="acc-item" data-i18n="accManageAlerts">التنبيهات وإشعارات الجوال</button>
+            <button id="acc-install-btn" type="button" class="acc-item hidden" data-i18n="accInstallPwa">تثبيت التطبيق على الجوال</button>
+            <button id="acc-home-btn" type="button" class="acc-item" data-i18n="accHomeScreen">الواجهة الرئيسية</button>
+            <div class="ind-divider"></div>
+            <button id="acc-signout-btn" type="button" class="acc-item danger" data-i18n="accSignOut">تسجيل الخروج</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -98,26 +239,20 @@
       <aside class="right-sidebar" aria-label="Watchlist">
         <section class="watchlist-pane">
           <div class="pane-head">
-            <h2 class="pane-title" data-i18n="watchlistTitle">قائمة الأسهم</h2>
+            <h2 id="watchlist-title" class="pane-title" data-i18n="titleSaudiList">السوق السعودي (تاسي)</h2>
             <span id="watchlist-count" class="count-text">0</span>
           </div>
 
-          <div class="wl-tabs" role="tablist">
-            <button type="button" class="wl-tab active" data-wl-tab="all" data-i18n="tabAll">الكل</button>
-            <button type="button" class="wl-tab" data-wl-tab="favs" data-i18n="tabFavs">المفضلة</button>
-            <button type="button" class="wl-tab" data-wl-tab="patterns" data-i18n="tabPatterns">الأنماط</button>
+          <!-- Separate dedicated lists: Saudi TASI | US Market | Global/Crypto | Favorites | Patterns -->
+          <div class="wl-tabs wl-tabs-5" role="tablist" aria-label="Market Lists">
+            <button type="button" class="wl-tab active" data-wl-tab="saudi" data-i18n="listSaudi">تاسي</button>
+            <button type="button" class="wl-tab" data-wl-tab="us" data-i18n="listUs">الأمريكي</button>
+            <button type="button" class="wl-tab" data-wl-tab="global_crypto" data-i18n="listGlobalCrypto">عالمي/كريبتو</button>
+            <button type="button" class="wl-tab" data-wl-tab="favs" data-i18n="listFavs">المفضلة</button>
+            <button type="button" class="wl-tab" data-wl-tab="patterns" data-i18n="listPatterns">الأنماط</button>
           </div>
 
-          <!-- Compact Market Filter Pills inside Watchlist -->
-          <div class="market-pills" role="group" aria-label="Market">
-            <button type="button" class="mkt-pill active" data-market="all" data-i18n="all">الكل</button>
-            <button type="button" class="mkt-pill" data-market="saudi" data-i18n="mktSaudi">تاسي</button>
-            <button type="button" class="mkt-pill" data-market="us" data-i18n="mktUs">أمريكي</button>
-            <button type="button" class="mkt-pill" data-market="global" data-i18n="mktGlobal">عالمي</button>
-            <button type="button" class="mkt-pill" data-market="crypto" data-i18n="mktCrypto">كريبتو</button>
-          </div>
-
-          <!-- Active pattern bar (shown ONLY when Patterns tab is active) -->
+          <!-- Active pattern bar (shown ONLY when Patterns list is active) -->
           <div id="active-pattern-bar" class="active-pat-bar hidden">
             <span id="active-pat-text" class="active-pat-text">جميع الأنماط</span>
             <div class="active-pat-actions">
@@ -155,6 +290,9 @@
               <div class="dt-sym-line">
                 <button id="dt-fav-btn" type="button" class="star-btn" title="Favorite" aria-label="Favorite">☆</button>
                 <span id="dt-symbol" class="dt-symbol">—</span>
+                <button id="dt-alert-btn" type="button" class="mini-icon-btn" title="تنبيه للسهم" aria-label="Add price alert">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg>
+                </button>
               </div>
               <div id="dt-name" class="dt-name">—</div>
             </div>
@@ -243,7 +381,7 @@
     </div>
   </div>
 
-  <!-- On-Demand Pattern Scanner Modal (hidden by default; opens only when user clicks الأنماط) -->
+  <!-- On-Demand Pattern Scanner Modal -->
   <div id="patterns-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Technical Pattern Scanner">
     <div class="patterns-modal">
       <div class="pm-head">
@@ -255,6 +393,13 @@
       </div>
 
       <div class="pm-filters">
+        <select id="pm-market" class="ctrl-select" aria-label="Market">
+          <option value="all" data-i18n="all">الكل</option>
+          <option value="saudi" data-i18n="mktSaudi">تاسي</option>
+          <option value="us" data-i18n="mktUs">أمريكي</option>
+          <option value="global" data-i18n="mktGlobal">عالمي</option>
+          <option value="crypto" data-i18n="mktCrypto">كريبتو</option>
+        </select>
         <select id="pm-tf" class="ctrl-select" aria-label="Timeframe">
           <option value="all" data-i18n="all">الكل</option>
           <option value="1d" data-i18n="daily">يومي</option>
@@ -277,11 +422,202 @@
     </div>
   </div>
 
+  <!-- In-Workspace Auth Modal -->
+  <div id="auth-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Account Sign In">
+    <div class="compact-modal">
+      <div class="pm-head">
+        <div>
+          <h2 class="pm-title" data-i18n="authModalTitle">حسابك في «بلا جشع»</h2>
+          <p class="pm-sub" data-i18n="authModalSub">سجّل الدخول لحفظ رسوماتك سحابياً وتفعيل تنبيهات الجوال.</p>
+        </div>
+        <button id="auth-modal-close" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-mode="signin" data-auth-scope="modal" data-i18n="authTabSignin">تسجيل الدخول</button>
+        <button type="button" class="auth-tab" data-auth-mode="signup" data-auth-scope="modal" data-i18n="authTabSignup">إنشاء حساب</button>
+      </div>
+
+      <div class="auth-body">
+        <button type="button" class="google-btn" data-google-auth="modal">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.8 10.2c0-.5-.05-1-.13-1.45H10v2.8h3.82a3.27 3.27 0 0 1-1.42 2.15v1.78h2.3c1.35-1.24 2.1-3.07 2.1-5.28z"/><path d="M10 17c1.9 0 3.5-.63 4.68-1.72l-2.3-1.78c-.63.43-1.45.68-2.38.68-1.83 0-3.38-1.24-3.93-2.9H3.7v1.83A7 7 0 0 0 10 17z"/><path d="M6.07 11.28a4.2 4.2 0 0 1 0-2.56V6.89H3.7a7 7 0 0 0 0 6.22l2.37-1.83z"/><path d="M10 5.82c1.04 0 1.97.36 2.7 1.06l2.03-2.03A6.7 6.7 0 0 0 10 3a7 7 0 0 0-6.3 3.89l2.37 1.83c.55-1.66 2.1-2.9 3.93-2.9z"/></svg>
+          <span data-i18n="authGoogleBtn">المتابعة بحساب Google</span>
+        </button>
+
+        <div class="auth-divider"><span data-i18n="authOrEmail">أو بالبريد الإلكتروني</span></div>
+
+        <form id="modal-auth-form" class="auth-form" novalidate>
+          <div id="modal-name-wrap" class="field-group hidden">
+            <label for="modal-auth-name" class="field-label" data-i18n="authNameLabel">الاسم (اختياري)</label>
+            <input id="modal-auth-name" type="text" class="field-input" maxlength="60" autocomplete="name" placeholder="اسمك الظاهر">
+          </div>
+
+          <div class="field-group">
+            <label for="modal-auth-email" class="field-label" data-i18n="authEmailLabel">البريد الإلكتروني</label>
+            <input id="modal-auth-email" type="email" class="field-input" required autocomplete="email" placeholder="name@example.com" dir="ltr">
+          </div>
+
+          <div class="field-group">
+            <label for="modal-auth-pass" class="field-label" data-i18n="authPassLabel">كلمة المرور</label>
+            <input id="modal-auth-pass" type="password" class="field-input" required minlength="6" autocomplete="current-password" placeholder="6 أحرف على الأقل" dir="ltr">
+          </div>
+
+          <div id="modal-auth-msg" class="form-msg hidden" role="alert"></div>
+
+          <button id="modal-auth-submit" type="submit" class="primary-btn" data-i18n="authSubmitSignin">تسجيل الدخول</button>
+          <button id="modal-forgot-btn" type="button" class="text-link-btn" data-i18n="authForgotBtn">نسيت كلمة المرور؟</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts & Mobile Notifications Modal -->
+  <div id="alerts-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Alerts and Mobile Notifications">
+    <div class="patterns-modal alerts-modal">
+      <div class="pm-head">
+        <div>
+          <h2 class="pm-title" data-i18n="alertsModalTitle">التنبيهات وإشعارات الجوال</h2>
+          <p class="pm-sub" data-i18n="alertsModalSub">أنشئ تنبيهات أسعار أو أنماط فنية واستلمها مباشرة على جوالك.</p>
+        </div>
+        <button id="alerts-modal-close" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+
+      <!-- Guest Prompt (shown when signed out) -->
+      <div id="alerts-guest-gate" class="alerts-guest-gate hidden">
+        <h3 data-i18n="alertsGuestTitle">التنبيهات تتطلب حساباً مجانياً</h3>
+        <p data-i18n="alertsGuestDesc">أنشئ حساباً مجانياً في ثوانٍ لحفظ تنبيهاتك واستلامها على جوالك عبر تليجرام أو إشعارات التطبيق (PWA).</p>
+        <button id="alerts-guest-signin" type="button" class="primary-btn" data-i18n="alertsGuestCta">تسجيل الدخول / إنشاء حساب مجاني</button>
+      </div>
+
+      <!-- Authenticated Alerts Workspace -->
+      <div id="alerts-signed-wrap" class="alerts-signed-wrap hidden">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-alert-tab="list" data-i18n="alertsTabList">تنبيهاتي</button>
+          <button type="button" class="auth-tab" data-alert-tab="new" data-i18n="alertsTabNew">+ تنبيه جديد</button>
+          <button type="button" class="auth-tab" data-alert-tab="delivery" data-i18n="alertsTabDelivery">إشعارات الجوال</button>
+        </div>
+
+        <div class="alerts-body">
+          <!-- Tab 1: Active & Past Alerts -->
+          <div id="alerts-panel-list" class="alerts-panel">
+            <div id="alerts-list" class="alerts-list"></div>
+          </div>
+
+          <!-- Tab 2: Create New Alert -->
+          <div id="alerts-panel-new" class="alerts-panel hidden">
+            <div class="seg-group alert-type-seg" role="group">
+              <button type="button" class="seg-btn active" data-alert-type="price" data-i18n="alertTypePrice">تنبيه سعر</button>
+              <button type="button" class="seg-btn" data-alert-type="pattern" data-i18n="alertTypePattern">تنبيه نمط فني</button>
+            </div>
+
+            <form id="alert-create-form" class="alert-form" novalidate>
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="af-symbol" class="field-label" data-i18n="alertSymLabel">رمز السهم / الأصل</label>
+                  <input id="af-symbol" type="text" class="field-input" maxlength="20" placeholder="مثال: 2222 أو AAPL أو BTC" dir="ltr">
+                </div>
+                <div class="field-group">
+                  <label for="af-market" class="field-label" data-i18n="alertMarketLabel">السوق</label>
+                  <select id="af-market" class="field-input">
+                    <option value="saudi" data-i18n="mktSaudi">تاسي</option>
+                    <option value="us" data-i18n="mktUs">أمريكي</option>
+                    <option value="global" data-i18n="mktGlobal">عالمي</option>
+                    <option value="crypto" data-i18n="mktCrypto">كريبتو</option>
+                    <option value="all" data-i18n="all">الكل</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Price-only fields -->
+              <div id="af-price-fields" class="form-row-2">
+                <div class="field-group">
+                  <label for="af-condition" class="field-label" data-i18n="alertCondLabel">الشرط</label>
+                  <select id="af-condition" class="field-input">
+                    <option value="above" data-i18n="alertCondAbove">اختراق أعلى من السعر (≥)</option>
+                    <option value="below" data-i18n="alertCondBelow">كسر أقل من السعر (≤)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="af-target" class="field-label" data-i18n="alertPriceLabel">السعر المستهدف</label>
+                  <input id="af-target" type="number" step="any" min="0.0001" class="field-input" placeholder="0.00" dir="ltr">
+                </div>
+              </div>
+
+              <!-- Pattern-only fields -->
+              <div id="af-pattern-fields" class="form-row-3 hidden">
+                <div class="field-group">
+                  <label for="af-pattern" class="field-label" data-i18n="alertPatternLabel">النمط الفني</label>
+                  <select id="af-pattern" class="field-input"></select>
+                </div>
+                <div class="field-group">
+                  <label for="af-tf" class="field-label" data-i18n="alertTfLabel">الفاصل الزمني</label>
+                  <select id="af-tf" class="field-input">
+                    <option value="all" data-i18n="all">الكل</option>
+                    <option value="1d" data-i18n="daily">يومي</option>
+                    <option value="1wk" data-i18n="weekly">أسبوعي</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="af-status" class="field-label" data-i18n="alertStatusLabel">حالة النمط</label>
+                  <select id="af-status" class="field-input">
+                    <option value="all" data-i18n="allStatuses">كل الحالات</option>
+                    <option value="breakout" data-i18n="breakout">مخترق / مكتمل</option>
+                    <option value="forming" data-i18n="forming">قيد التشكّل</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="af-note" class="field-label" data-i18n="alertNoteLabel">ملاحظة (اختياري)</label>
+                <input id="af-note" type="text" class="field-input" maxlength="120" placeholder="مثال: اختراق مقاومة رئيسية">
+              </div>
+
+              <div id="af-msg" class="form-msg hidden" role="alert"></div>
+              <button type="submit" class="primary-btn" data-i18n="alertCreateBtn">حفظ التنبيه</button>
+            </form>
+          </div>
+
+          <!-- Tab 3: Mobile Delivery (Telegram + PWA Push) -->
+          <div id="alerts-panel-delivery" class="alerts-panel hidden">
+            <div class="delivery-card">
+              <h3 class="delivery-title" data-i18n="tgTitle">إشعارات تليجرام (Telegram Bot)</h3>
+              <p class="delivery-desc" data-i18n="tgDesc">أسرع طريقة لوصول التنبيهات لجوالك (آيفون وأندرويد). أدخل رقم المعرّف (Chat ID) بعد بدء المحادثة مع البوت:</p>
+              <p class="delivery-step" data-i18n="tgStep1">1. افتح البوت في تليجرام واضغط Start، أو احصل على رقم حسابك من @userinfobot.</p>
+              <p class="delivery-step" data-i18n="tgStep2">2. الصق رقم Chat ID هنا واضغط حفظ.</p>
+              <div class="inline-form-row">
+                <input id="delivery-tg-input" type="text" class="field-input" maxlength="20" placeholder="مثال: 123456789" dir="ltr">
+                <button id="delivery-tg-save" type="button" class="primary-btn compact-btn" data-i18n="saveBtn">حفظ</button>
+              </div>
+              <div id="delivery-tg-msg" class="form-msg hidden" role="alert"></div>
+            </div>
+
+            <div class="delivery-card">
+              <div class="delivery-head-row">
+                <h3 class="delivery-title" data-i18n="pushTitle">إشعارات الجوال المباشرة (PWA Web Push)</h3>
+                <span id="delivery-push-badge" class="status-tag status-forming" data-i18n="pushStatusOff">غير مفعّلة</span>
+              </div>
+              <p class="delivery-desc" data-i18n="pushDesc">تعمل مباشرة كإشعارات تطبيق على أندرويد وآيفون (في آيفون: اضغط مشاركة ← إضافة إلى الشاشة الرئيسية أولاً).</p>
+              <div class="inline-form-row">
+                <button id="delivery-push-enable" type="button" class="primary-btn compact-btn" data-i18n="pushEnableBtn">تفعيل إشعارات هذا الجهاز</button>
+                <button id="delivery-push-disable" type="button" class="ctrl-btn hidden" data-i18n="pushDisableBtn">إيقاف الإشعارات</button>
+              </div>
+              <div id="delivery-push-msg" class="form-msg hidden" role="alert"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
-  <script src="static/i18n.js?v=3"></script>
+  <script src="static/vendor/firebase-sdk.js?v=1"></script>
+  <script src="static/firebase-config.js?v=1"></script>
+  <script src="static/i18n.js?v=6"></script>
   <script src="static/indicators.js?v=1"></script>
   <script src="static/live_crypto.js?v=1"></script>
-  <script src="static/drawings.js?v=2"></script>
-  <script src="static/app.js?v=6"></script>
+  <script src="static/drawings.js?v=3"></script>
+  <script src="static/cloud.js?v=2"></script>
+  <script src="static/auth_ui.js?v=2"></script>
+  <script src="static/app.js?v=8"></script>
 </body>
 </html>
