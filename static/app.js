@@ -11,6 +11,7 @@
   const CUSTOM_WL_KEY = "zg_custom_watchlists_v1";
   const LAYOUT_KEY = "zg_multi_layout_v1";
   const JOURNAL_KEY = "zg_trade_journal_v1";
+  const PANEL_SIZES_KEY = "zg_panel_sizes_v1";
   const MAX_CUSTOM_WLS = 10;
   const MAX_CUSTOM_WL_SYMS = 100;
   const MAX_JOURNAL_ENTRIES = 80;
@@ -239,6 +240,15 @@
     atrSeries: null,
     layoutCount: 1,
     layoutSyncSymbol: true,
+    chartFullscreen: false,
+    panelSizes: {
+      sidebarW: 320,
+      sidebarCollapsed: false,
+      detailsH: 0,
+      subH: { rsi: 116, macd: 116, stoch: 116, atr: 116 },
+      mcCols: { 2: [50, 50], 3: [34, 33, 33], 4: [50, 50] },
+      mcRows: [50, 50],
+    },
     mcPanes: [
       null,
       { idx: 1, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], tf: "1wk", symbol: null, renderSeq: 0 },
@@ -316,6 +326,15 @@
     favDrawBar: document.getElementById("fav-draw-bar"),
     ddFavDrawBar: document.getElementById("dd-fav-draw-bar"),
     chkFavDrawBar: document.getElementById("chk-fav-draw-bar"),
+    sidebarToggleBtn: document.getElementById("sidebar-toggle-btn"),
+    fullscreenBtn: document.getElementById("fullscreen-btn"),
+    ddFullscreenBtn: document.getElementById("dd-fullscreen-btn"),
+    ddResetPanelSizes: document.getElementById("dd-reset-panel-sizes"),
+    fsExitBtn: document.getElementById("fs-exit-btn"),
+    rightSidebar: document.getElementById("right-sidebar"),
+    detailsPane: document.getElementById("details-pane"),
+    resizerSidebar: document.getElementById("resizer-sidebar"),
+    resizerWlDetails: document.getElementById("resizer-wl-details"),
     quickSearchBtn: document.getElementById("quick-search-btn"),
     quickSearchBackdrop: document.getElementById("quick-search-backdrop"),
     qsInput: document.getElementById("qs-input"),
@@ -2599,6 +2618,21 @@
       const body = document.createElement("div");
       body.className = "mc-body";
 
+      if (pane.idx === 1 || pane.idx === 2) {
+        const colGrip = document.createElement("div");
+        colGrip.className = "mc-col-grip";
+        colGrip.dataset.mcColGrip = String(pane.idx);
+        colGrip.title = "اسحب لتغيير عرض الشارت (دبل كلك للإعادة)";
+        pane.el.appendChild(colGrip);
+      }
+      if (pane.idx === 2 || pane.idx === 3) {
+        const rowGrip = document.createElement("div");
+        rowGrip.className = "mc-row-grip";
+        rowGrip.dataset.mcRowGrip = String(pane.idx);
+        rowGrip.title = "اسحب لتغيير ارتفاع الشارت (دبل كلك للإعادة)";
+        pane.el.appendChild(rowGrip);
+      }
+
       pane.el.appendChild(head);
       pane.el.appendChild(body);
       pane.symEl = symSpan;
@@ -2606,6 +2640,7 @@
       pane.tfGrpEl = tfGrp;
       pane.priceEl = priceEl;
       pane.bodyEl = body;
+      applyMultiChartGridTracks();
     }
 
     if (!pane.chart) {
@@ -2858,6 +2893,7 @@
     }
 
     syncLayoutUI();
+    applyMultiChartGridTracks();
     window.requestAnimationFrame(function () {
       if (state.chart) {
         const cw = els.chartBox.clientWidth;
@@ -2869,6 +2905,384 @@
       refreshMultiCharts(false);
       window.requestAnimationFrame(resizeMcPanes);
     });
+  }
+
+  // =========================================================================
+  // Panel Resizers & Chart-Only Fullscreen Mode
+  // =========================================================================
+  function resizeAllCharts() {
+    window.requestAnimationFrame(function () {
+      if (state.chart && els.chartBox) {
+        const cw = els.chartBox.clientWidth;
+        const ch = els.chartBox.clientHeight;
+        if (cw > 80 && ch > 80) state.chart.resize(cw, ch);
+        if (state.drawingManager) state.drawingManager.resize();
+      }
+      if (state.rsiChart && els.rsiPane && !els.rsiPane.classList.contains("hidden")) {
+        const rw = els.rsiBox.clientWidth;
+        const rh = els.rsiBox.clientHeight;
+        if (rw > 80 && rh > 35) state.rsiChart.resize(rw, rh);
+      }
+      if (state.macdChart && els.macdPane && !els.macdPane.classList.contains("hidden")) {
+        const mw = els.macdBox.clientWidth;
+        const mh = els.macdBox.clientHeight;
+        if (mw > 80 && mh > 35) state.macdChart.resize(mw, mh);
+      }
+      if (state.stochChart && els.stochPane && !els.stochPane.classList.contains("hidden")) {
+        const sw = els.stochBox.clientWidth;
+        const sh = els.stochBox.clientHeight;
+        if (sw > 80 && sh > 35) state.stochChart.resize(sw, sh);
+      }
+      if (state.atrChart && els.atrPane && !els.atrPane.classList.contains("hidden")) {
+        const aw = els.atrBox.clientWidth;
+        const ah = els.atrBox.clientHeight;
+        if (aw > 80 && ah > 35) state.atrChart.resize(aw, ah);
+      }
+      resizeMcPanes();
+    });
+  }
+
+  function applyMultiChartGridTracks() {
+    if (!els.multiChartGrid) return;
+    if (window.innerWidth <= 960 || state.layoutCount <= 1) {
+      els.multiChartGrid.style.gridTemplateColumns = "";
+      els.multiChartGrid.style.gridTemplateRows = "";
+      return;
+    }
+    const cols = state.panelSizes.mcCols[state.layoutCount];
+    if (Array.isArray(cols) && cols.length >= 2) {
+      els.multiChartGrid.style.gridTemplateColumns = cols.map(function (w) { return "minmax(0, " + w.toFixed(2) + "fr)"; }).join(" ");
+    } else {
+      els.multiChartGrid.style.gridTemplateColumns = "";
+    }
+    if (state.layoutCount === 4 && Array.isArray(state.panelSizes.mcRows) && state.panelSizes.mcRows.length === 2) {
+      els.multiChartGrid.style.gridTemplateRows = state.panelSizes.mcRows.map(function (h) { return "minmax(0, " + h.toFixed(2) + "fr)"; }).join(" ");
+    } else {
+      els.multiChartGrid.style.gridTemplateRows = "";
+    }
+    // Hide row grips unless layout-4, hide col grip on pane 2 unless layout-3
+    const colGrips = els.multiChartGrid.querySelectorAll(".mc-col-grip");
+    for (let i = 0; i < colGrips.length; i += 1) {
+      const idx = Number(colGrips[i].dataset.mcColGrip);
+      const show = (idx === 1 && state.layoutCount >= 2) || (idx === 2 && state.layoutCount === 3);
+      colGrips[i].classList.toggle("hidden", !show);
+    }
+    const rowGrips = els.multiChartGrid.querySelectorAll(".mc-row-grip");
+    for (let i = 0; i < rowGrips.length; i += 1) {
+      rowGrips[i].classList.toggle("hidden", state.layoutCount !== 4);
+    }
+  }
+
+  function loadPanelSizes() {
+    try {
+      const raw = window.localStorage.getItem(PANEL_SIZES_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== "object") return;
+      const sw = Number(obj.sidebarW);
+      if (Number.isFinite(sw) && sw >= 200 && sw <= 600) state.panelSizes.sidebarW = Math.round(sw);
+      if (typeof obj.sidebarCollapsed === "boolean") state.panelSizes.sidebarCollapsed = obj.sidebarCollapsed;
+      const dh = Number(obj.detailsH);
+      if (Number.isFinite(dh) && dh >= 90 && dh <= 480) state.panelSizes.detailsH = Math.round(dh);
+      if (obj.subH && typeof obj.subH === "object") {
+        ["rsi", "macd", "stoch", "atr"].forEach(function (k) {
+          const h = Number(obj.subH[k]);
+          if (Number.isFinite(h) && h >= 68 && h <= 340) state.panelSizes.subH[k] = Math.round(h);
+        });
+      }
+      if (obj.mcCols && typeof obj.mcCols === "object") {
+        [2, 3, 4].forEach(function (cnt) {
+          const arr = obj.mcCols[cnt];
+          const exp = cnt === 3 ? 3 : 2;
+          if (Array.isArray(arr) && arr.length === exp && arr.every(function (v) { return Number.isFinite(Number(v)) && Number(v) >= 12; })) {
+            state.panelSizes.mcCols[cnt] = arr.map(Number);
+          }
+        });
+      }
+      if (Array.isArray(obj.mcRows) && obj.mcRows.length === 2 && obj.mcRows.every(function (v) { return Number.isFinite(Number(v)) && Number(v) >= 15; })) {
+        state.panelSizes.mcRows = obj.mcRows.map(Number);
+      }
+    } catch (_) {}
+  }
+
+  function savePanelSizes() {
+    try {
+      window.localStorage.setItem(PANEL_SIZES_KEY, JSON.stringify(state.panelSizes));
+    } catch (_) {}
+  }
+
+  function applyPanelSizes() {
+    const ps = state.panelSizes;
+    const isDesktop = window.innerWidth > 960;
+    if (els.rightSidebar) {
+      els.rightSidebar.classList.toggle("collapsed", Boolean(ps.sidebarCollapsed));
+      els.rightSidebar.style.width = isDesktop && !ps.sidebarCollapsed ? (ps.sidebarW + "px") : "";
+    }
+    if (els.resizerSidebar) {
+      els.resizerSidebar.classList.toggle("collapsed", Boolean(ps.sidebarCollapsed));
+    }
+    if (els.sidebarToggleBtn) {
+      els.sidebarToggleBtn.classList.toggle("active-soft", !ps.sidebarCollapsed);
+    }
+    if (els.detailsPane) {
+      if (isDesktop && ps.detailsH > 0) {
+        els.detailsPane.style.flex = "0 0 " + ps.detailsH + "px";
+        els.detailsPane.style.height = ps.detailsH + "px";
+      } else {
+        els.detailsPane.style.flex = "";
+        els.detailsPane.style.height = "";
+      }
+    }
+    const subMap = { rsi: els.rsiPane, macd: els.macdPane, stoch: els.stochPane, atr: els.atrPane };
+    Object.keys(subMap).forEach(function (k) {
+      if (subMap[k] && ps.subH[k]) {
+        subMap[k].style.height = ps.subH[k] + "px";
+      }
+    });
+    applyMultiChartGridTracks();
+    resizeAllCharts();
+  }
+
+  function resetPanelSizes() {
+    state.panelSizes = {
+      sidebarW: 320,
+      sidebarCollapsed: false,
+      detailsH: 0,
+      subH: { rsi: 116, macd: 116, stoch: 116, atr: 116 },
+      mcCols: { 2: [50, 50], 3: [34, 33, 33], 4: [50, 50] },
+      mcRows: [50, 50],
+    };
+    savePanelSizes();
+    applyPanelSizes();
+  }
+
+  function setChartFullscreen(enable, fromNativeEvent) {
+    const next = Boolean(enable);
+    state.chartFullscreen = next;
+    document.body.classList.toggle("chart-fullscreen", next);
+    if (els.fsExitBtn) els.fsExitBtn.classList.toggle("hidden", !next);
+    if (els.fullscreenBtn) els.fullscreenBtn.classList.toggle("active-soft", next);
+    closeAllDropdowns(null);
+
+    if (!fromNativeEvent) {
+      if (next) {
+        if (!document.fullscreenElement && document.documentElement && typeof document.documentElement.requestFullscreen === "function") {
+          try {
+            const p = document.documentElement.requestFullscreen();
+            if (p && typeof p.catch === "function") p.catch(function () {});
+          } catch (_) {}
+        }
+      } else if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+        try {
+          const p = document.exitFullscreen();
+          if (p && typeof p.catch === "function") p.catch(function () {});
+        } catch (_) {}
+      }
+    }
+
+    resizeAllCharts();
+    setTimeout(resizeAllCharts, 120);
+  }
+
+  function bindPanelResizers() {
+    // 1. Right Sidebar Width Resizer
+    if (els.resizerSidebar && els.rightSidebar) {
+      els.resizerSidebar.addEventListener("pointerdown", function (ev) {
+        if (ev.button !== 0 || window.innerWidth <= 960) return;
+        ev.preventDefault();
+        const startX = ev.clientX;
+        const startW = els.rightSidebar.getBoundingClientRect().width || state.panelSizes.sidebarW;
+        const isRtl = els.root.dir === "rtl";
+        els.resizerSidebar.classList.add("dragging");
+        document.body.classList.add("resizing-col");
+
+        const onMove = function (e) {
+          const delta = isRtl ? (startX - e.clientX) : (e.clientX - startX);
+          const maxW = Math.max(260, Math.min(580, window.innerWidth - 360));
+          state.panelSizes.sidebarW = Math.round(Math.max(210, Math.min(maxW, startW + delta)));
+          els.rightSidebar.style.width = state.panelSizes.sidebarW + "px";
+          resizeAllCharts();
+        };
+        const onUp = function () {
+          els.resizerSidebar.classList.remove("dragging");
+          document.body.classList.remove("resizing-col");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          savePanelSizes();
+          resizeAllCharts();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+      els.resizerSidebar.addEventListener("dblclick", function () {
+        state.panelSizes.sidebarW = 320;
+        savePanelSizes();
+        applyPanelSizes();
+      });
+    }
+
+    // 2. Watchlist vs Details Vertical Resizer
+    if (els.resizerWlDetails && els.detailsPane && els.rightSidebar) {
+      els.resizerWlDetails.addEventListener("pointerdown", function (ev) {
+        if (ev.button !== 0 || window.innerWidth <= 960) return;
+        ev.preventDefault();
+        const startY = ev.clientY;
+        const startH = els.detailsPane.getBoundingClientRect().height || 190;
+        const sidebarH = els.rightSidebar.getBoundingClientRect().height || 700;
+        els.resizerWlDetails.classList.add("dragging");
+        document.body.classList.add("resizing-row");
+
+        const onMove = function (e) {
+          const deltaY = startY - e.clientY;
+          const maxH = Math.max(140, Math.min(460, sidebarH - 180));
+          const nextH = Math.round(Math.max(95, Math.min(maxH, startH + deltaY)));
+          state.panelSizes.detailsH = nextH;
+          els.detailsPane.style.flex = "0 0 " + nextH + "px";
+          els.detailsPane.style.height = nextH + "px";
+        };
+        const onUp = function () {
+          els.resizerWlDetails.classList.remove("dragging");
+          document.body.classList.remove("resizing-row");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          savePanelSizes();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+      els.resizerWlDetails.addEventListener("dblclick", function () {
+        state.panelSizes.detailsH = 0;
+        savePanelSizes();
+        applyPanelSizes();
+      });
+    }
+
+    // 3. Indicator Sub-Pane Height Resizers (RSI, MACD, Stoch, ATR)
+    const subResizers = document.querySelectorAll(".subpane-resizer[data-subpane]");
+    for (let i = 0; i < subResizers.length; i += 1) {
+      subResizers[i].addEventListener("pointerdown", function (ev) {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        const handle = ev.currentTarget;
+        const key = handle.dataset.subpane;
+        const pane = handle.parentElement;
+        if (!pane) return;
+        const startY = ev.clientY;
+        const startH = pane.getBoundingClientRect().height || 116;
+        handle.classList.add("dragging");
+        document.body.classList.add("resizing-row");
+
+        const onMove = function (e) {
+          const nextH = Math.round(Math.max(68, Math.min(320, startH + (startY - e.clientY))));
+          state.panelSizes.subH[key] = nextH;
+          pane.style.height = nextH + "px";
+          resizeAllCharts();
+        };
+        const onUp = function () {
+          handle.classList.remove("dragging");
+          document.body.classList.remove("resizing-row");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          savePanelSizes();
+          resizeAllCharts();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+      subResizers[i].addEventListener("dblclick", function (ev) {
+        const key = ev.currentTarget.dataset.subpane;
+        state.panelSizes.subH[key] = 116;
+        savePanelSizes();
+        applyPanelSizes();
+      });
+    }
+
+    // 4. Multi-Chart Column & Row Grips (delegated on #multi-chart-grid)
+    if (els.multiChartGrid) {
+      els.multiChartGrid.addEventListener("pointerdown", function (ev) {
+        if (ev.button !== 0 || window.innerWidth <= 960 || state.layoutCount <= 1) return;
+        const colGrip = ev.target.closest(".mc-col-grip");
+        const rowGrip = ev.target.closest(".mc-row-grip");
+        if (!colGrip && !rowGrip) return;
+        ev.preventDefault();
+        const gridRect = els.multiChartGrid.getBoundingClientRect();
+
+        if (colGrip) {
+          const dividerIdx = Number(colGrip.dataset.mcColGrip) - 1; // 0 = between col0 & col1; 1 = between col1 & col2
+          const weights = (state.panelSizes.mcCols[state.layoutCount] || [50, 50]).slice();
+          if (dividerIdx < 0 || dividerIdx + 1 >= weights.length) return;
+          const startX = ev.clientX;
+          const isRtl = els.root.dir === "rtl";
+          const pairSum = weights[dividerIdx] + weights[dividerIdx + 1];
+          const origA = weights[dividerIdx];
+          colGrip.classList.add("dragging");
+          document.body.classList.add("resizing-col");
+
+          const onMove = function (e) {
+            const dx = isRtl ? (startX - e.clientX) : (e.clientX - startX);
+            const totalW = Math.max(100, gridRect.width);
+            const sumAll = weights.reduce(function (a, b) { return a + b; }, 0) || 100;
+            const deltaUnit = (dx / totalW) * sumAll;
+            const nextA = Math.max(15, Math.min(pairSum - 15, origA + deltaUnit));
+            weights[dividerIdx] = nextA;
+            weights[dividerIdx + 1] = pairSum - nextA;
+            state.panelSizes.mcCols[state.layoutCount] = weights.slice();
+            applyMultiChartGridTracks();
+            resizeAllCharts();
+          };
+          const onUp = function () {
+            colGrip.classList.remove("dragging");
+            document.body.classList.remove("resizing-col");
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            savePanelSizes();
+            resizeAllCharts();
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        } else if (rowGrip && state.layoutCount === 4) {
+          const startY = ev.clientY;
+          const origTop = state.panelSizes.mcRows[0] || 50;
+          rowGrip.classList.add("dragging");
+          document.body.classList.add("resizing-row");
+
+          const onMove = function (e) {
+            const dy = e.clientY - startY;
+            const totalH = Math.max(100, gridRect.height);
+            const nextTop = Math.max(20, Math.min(80, origTop + (dy / totalH) * 100));
+            state.panelSizes.mcRows = [nextTop, 100 - nextTop];
+            applyMultiChartGridTracks();
+            resizeAllCharts();
+          };
+          const onUp = function () {
+            rowGrip.classList.remove("dragging");
+            document.body.classList.remove("resizing-row");
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            savePanelSizes();
+            resizeAllCharts();
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        }
+      });
+
+      els.multiChartGrid.addEventListener("dblclick", function (ev) {
+        if (ev.target.closest(".mc-col-grip")) {
+          state.panelSizes.mcCols[state.layoutCount] = state.layoutCount === 3 ? [34, 33, 33] : [50, 50];
+          savePanelSizes();
+          applyMultiChartGridTracks();
+          resizeAllCharts();
+        } else if (ev.target.closest(".mc-row-grip")) {
+          state.panelSizes.mcRows = [50, 50];
+          savePanelSizes();
+          applyMultiChartGridTracks();
+          resizeAllCharts();
+        }
+      });
+    }
+
+    window.addEventListener("resize", applyPanelSizes);
   }
 
   function clearPatternOverlays() {
@@ -4624,6 +5038,39 @@
         resetChartView();
       });
     }
+    if (els.sidebarToggleBtn) {
+      els.sidebarToggleBtn.addEventListener("click", function () {
+        state.panelSizes.sidebarCollapsed = !state.panelSizes.sidebarCollapsed;
+        savePanelSizes();
+        applyPanelSizes();
+      });
+    }
+    if (els.fullscreenBtn) {
+      els.fullscreenBtn.addEventListener("click", function () {
+        setChartFullscreen(!state.chartFullscreen, false);
+      });
+    }
+    if (els.ddFullscreenBtn) {
+      els.ddFullscreenBtn.addEventListener("click", function () {
+        setChartFullscreen(!state.chartFullscreen, false);
+      });
+    }
+    if (els.ddResetPanelSizes) {
+      els.ddResetPanelSizes.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        resetPanelSizes();
+      });
+    }
+    if (els.fsExitBtn) {
+      els.fsExitBtn.addEventListener("click", function () {
+        setChartFullscreen(false, false);
+      });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      if (!document.fullscreenElement && state.chartFullscreen) {
+        setChartFullscreen(false, true);
+      }
+    });
     if (els.ddFavDrawBar) {
       els.ddFavDrawBar.addEventListener("click", function () {
         state.chartSettings.showFavBar = !state.chartSettings.showFavBar;
@@ -5442,6 +5889,10 @@
         return;
       }
       if (ev.key === "Escape") {
+        if (state.chartFullscreen) {
+          setChartFullscreen(false, false);
+          return;
+        }
         closePatternsModal();
         closeChartSettingsModal();
         closeWlModal();
@@ -5451,6 +5902,11 @@
         closeAllDropdowns(null);
         if (state.replay.active) exitReplayMode(false);
         if (state.drawingManager) state.drawingManager.setTool("cursor");
+        return;
+      }
+      if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "f") {
+        ev.preventDefault();
+        setChartFullscreen(!state.chartFullscreen, false);
         return;
       }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
@@ -5511,6 +5967,7 @@
     loadJournal();
     loadIndicators();
     loadChartSettings();
+    loadPanelSizes();
     buildDrawingToolbar();
     syncIndicatorCheckboxes();
     updateIndicatorLabels();
@@ -5519,9 +5976,11 @@
     renderFavDrawBar();
     syncChartSettingsModalUI();
     syncLayoutUI();
+    applyPanelSizes();
     applyTheme(readSavedTheme());
     applyLang(readInitialLang(), false);
     bindEvents();
+    bindPanelResizers();
 
     if (typeof window.initZeroGreedAuthUI === "function") {
       state.authUI = window.initZeroGreedAuthUI({
