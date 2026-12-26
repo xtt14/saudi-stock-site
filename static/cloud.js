@@ -88,6 +88,8 @@
       this.pendingSettingsPayload = null;
       this.indicatorsSyncTimer = null;
       this.pendingIndicatorsPayload = null;
+      this.watchlistsSyncTimer = null;
+      this.pendingWatchlistsPayload = null;
       this.swRegistration = null;
       this.configured = Boolean(
         this.sdk &&
@@ -183,6 +185,9 @@
       if (this.indicatorsSyncTimer) clearTimeout(this.indicatorsSyncTimer);
       this.indicatorsSyncTimer = null;
       this.pendingIndicatorsPayload = null;
+      if (this.watchlistsSyncTimer) clearTimeout(this.watchlistsSyncTimer);
+      this.watchlistsSyncTimer = null;
+      this.pendingWatchlistsPayload = null;
     }
 
     _requireReady() {
@@ -266,6 +271,7 @@
             pushEnabled: false,
             chartSettings: "",
             indicators: "",
+            watchlists: "",
             createdAt: this.sdk.serverTimestamp(),
             updatedAt: this.sdk.serverTimestamp(),
           };
@@ -492,7 +498,7 @@
     scheduleSaveIndicators(indObj) {
       if (!this.isSignedIn() || !this.db || !indObj || typeof indObj !== "object") return;
       const payload = JSON.stringify(indObj);
-      if (payload.length > 480) return;
+      if (payload.length > 3900) return;
       if (this.indicatorsSyncTimer) clearTimeout(this.indicatorsSyncTimer);
       this.pendingIndicatorsPayload = { uid: this.user.uid, payload: payload };
       this.indicatorsSyncTimer = setTimeout(() => {
@@ -517,6 +523,34 @@
       } catch (_) {}
     }
 
+    scheduleSaveWatchlists(wlObj) {
+      if (!this.isSignedIn() || !this.db || !wlObj || typeof wlObj !== "object") return;
+      const payload = JSON.stringify(wlObj);
+      if (payload.length > 11500) return;
+      if (this.watchlistsSyncTimer) clearTimeout(this.watchlistsSyncTimer);
+      this.pendingWatchlistsPayload = { uid: this.user.uid, payload: payload };
+      this.watchlistsSyncTimer = setTimeout(() => {
+        this._commitWatchlistsSave();
+      }, 450);
+    }
+
+    async _commitWatchlistsSave() {
+      if (this.watchlistsSyncTimer) {
+        clearTimeout(this.watchlistsSyncTimer);
+        this.watchlistsSyncTimer = null;
+      }
+      const pending = this.pendingWatchlistsPayload;
+      this.pendingWatchlistsPayload = null;
+      if (!pending || !this.user || this.user.uid !== pending.uid || !this.db) return;
+      try {
+        await this.sdk.updateDoc(this.sdk.doc(this.db, "users", pending.uid), {
+          watchlists: pending.payload,
+          updatedAt: this.sdk.serverTimestamp(),
+        });
+        if (this.profile) this.profile.watchlists = pending.payload;
+      } catch (_) {}
+    }
+
     async flushPendingSaves() {
       const jobs = [];
       const keys = Array.from(this.pendingDrawingPayloads.keys());
@@ -525,6 +559,7 @@
       }
       if (this.pendingSettingsPayload) jobs.push(this._commitChartSettingsSave());
       if (this.pendingIndicatorsPayload) jobs.push(this._commitIndicatorsSave());
+      if (this.pendingWatchlistsPayload) jobs.push(this._commitWatchlistsSave());
       if (jobs.length) {
         try { await Promise.all(jobs); } catch (_) {}
       }
@@ -643,6 +678,42 @@
       });
       this.alerts = this.alerts.map((a) => (a.id === id ? Object.assign({}, a, { active: active, triggered: triggered }) : a));
       this._emit("alerts", this.alerts);
+    }
+
+    async updateAlertPrice(alertId, nextPrice, nextCondition) {
+      const user = this._requireUser();
+      const id = String(alertId);
+      const price = Number(nextPrice);
+      if (!Number.isFinite(price) || price <= 0 || price > 100000000) {
+        const err = new Error("INVALID_PRICE_ALERT");
+        err.code = "app/invalid-alert";
+        throw err;
+      }
+      const existing = this.alerts.find((a) => a.id === id);
+      if (existing && existing.type !== "price") {
+        const err = new Error("NOT_PRICE_ALERT");
+        err.code = "app/invalid-alert";
+        throw err;
+      }
+      const rounded = Number(price.toFixed(4));
+      const cond = nextCondition === "below" || nextCondition === "above"
+        ? nextCondition
+        : (existing && existing.condition === "below" ? "below" : "above");
+      const ref = this.sdk.doc(this.db, "users", user.uid, "alerts", id);
+      await this.sdk.updateDoc(ref, {
+        targetPrice: rounded,
+        condition: cond,
+        active: true,
+        triggered: false,
+        updatedAt: this.sdk.serverTimestamp(),
+      });
+      this.alerts = this.alerts.map((a) => (
+        a.id === id
+          ? Object.assign({}, a, { targetPrice: rounded, condition: cond, active: true, triggered: false })
+          : a
+      ));
+      this._emit("alerts", this.alerts);
+      return rounded;
     }
 
     async deleteAlert(alertId) {

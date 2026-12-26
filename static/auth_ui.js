@@ -791,10 +791,18 @@
           bridge.applyCloudIndicators(JSON.parse(profile.indicators));
         } catch (_) {}
       }
+      if (typeof profile.watchlists === "string" && profile.watchlists.trim() && typeof bridge.applyCloudWatchlists === "function") {
+        try {
+          bridge.applyCloudWatchlists(JSON.parse(profile.watchlists));
+        } catch (_) {}
+      }
     });
 
-    cloud.on("alerts", function () {
+    cloud.on("alerts", function (list) {
       renderAlertsList();
+      if (typeof bridge.onAlertsUpdated === "function") {
+        bridge.onAlertsUpdated(list || cloud.alerts || []);
+      }
     });
 
     // Initial state
@@ -827,6 +835,20 @@
         if (cloud.isSignedIn()) {
           cloud.scheduleSaveIndicators(indObj);
         }
+      },
+      onWatchlistsChanged: function (wlObj) {
+        if (cloud.isSignedIn()) {
+          cloud.scheduleSaveWatchlists(wlObj);
+        }
+      },
+      getAlerts: function () {
+        return cloud.alerts || [];
+      },
+      updateAlertPrice: function (alertId, nextPrice, nextCondition) {
+        return cloud.updateAlertPrice(alertId, nextPrice, nextCondition);
+      },
+      deleteAlert: function (alertId) {
+        return cloud.deleteAlert(alertId);
       },
       onDrawingsChanged: function (chartKey, items) {
         if (cloud.isSignedIn()) {

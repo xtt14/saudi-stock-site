@@ -37,6 +37,20 @@
     return Math.abs(v) >= 10 ? v.toFixed(2) : v.toFixed(3);
   }
 
+  function fmtQty(v) {
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return "0";
+    if (v >= 10) return Math.floor(v).toLocaleString("en-US");
+    if (v >= 1) return Number(v.toFixed(2)).toLocaleString("en-US");
+    return v.toFixed(4);
+  }
+
+  function fmtMoney(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "0";
+    const abs = Math.abs(v);
+    if (abs >= 100) return Math.round(v).toLocaleString("en-US");
+    return v.toFixed(2);
+  }
+
   function distToSegment(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -82,6 +96,7 @@
       this.onStateChange = options.onStateChange || function () {};
       this.onRequestText = options.onRequestText || null;
       this.onDrawingsChange = options.onDrawingsChange || null;
+      this.onAlertDragEnd = options.onAlertDragEnd || null;
 
       this.candles = [];
       this.timeToIdx = new Map();
@@ -89,6 +104,11 @@
       this.chartKey = "";
       this.drawings = [];
       this.autoZones = [];
+      this.priceAlerts = [];
+      this.ichimokuCloud = [];
+      this.vpvrEnabled = false;
+      this.vpvrRows = 28;
+      this.riskConfig = { capital: 100000, riskPct: 1 };
       this.undoStack = [];
       this.hidden = false;
       this.locked = false;
@@ -102,6 +122,7 @@
       this.draft = null; // drawing currently being placed
       this.hoverPt = null; // { logical, price, x, y }
       this.dragState = null; // { mode: 'handle'|'move', id, handleIdx, startPt, origPts }
+      this.alertDragState = null; // { id, origPrice, price, condition, alert }
       this.rafId = null;
 
       this.canvas = document.createElement("canvas");
@@ -123,7 +144,9 @@
       this.chart.subscribeCrosshairMove(schedule);
       this.container.addEventListener("wheel", schedule, { passive: true });
       this.container.addEventListener("pointermove", function () {
-        if (self.drawings.length || self.draft || self.autoZones.length) self.requestRender();
+        if (self.drawings.length || self.draft || self.autoZones.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length) {
+          self.requestRender();
+        }
       }, { passive: true });
 
       if (typeof ResizeObserver === "function") {
@@ -177,7 +200,60 @@
     }
 
     hasAutoZones() {
-      return this.autoZones.length > 0;
+      return this.autoZones.length > 0 || this.vpvrEnabled || this.ichimokuCloud.length > 0 || this.priceAlerts.length > 0;
+    }
+
+    setRiskConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      const cap = Number(cfg.capital);
+      const pct = Number(cfg.riskPct);
+      if (Number.isFinite(cap) && cap > 0) this.riskConfig.capital = cap;
+      if (Number.isFinite(pct) && pct > 0 && pct <= 100) this.riskConfig.riskPct = pct;
+      const sel = this.getSelected();
+      if (sel && (sel.type === "long_pos" || sel.type === "short_pos")) {
+        sel.capital = this.riskConfig.capital;
+        sel.riskPct = this.riskConfig.riskPct;
+        this._saveToStorage();
+      }
+      this.requestRender();
+    }
+
+    setPriceAlerts(alerts) {
+      this.priceAlerts = Array.isArray(alerts) ? alerts.slice(0, 30) : [];
+      this.requestRender();
+    }
+
+    setVolumeProfileConfig(enabled, rows) {
+      this.vpvrEnabled = Boolean(enabled);
+      const r = Math.round(Number(rows) || 28);
+      this.vpvrRows = Math.max(10, Math.min(60, r));
+      this.requestRender();
+    }
+
+    setIchimokuCloud(cloudArr) {
+      this.ichimokuCloud = Array.isArray(cloudArr) ? cloudArr : [];
+      this.requestRender();
+    }
+
+    hitTestAlertAtClient(clientX, clientY) {
+      const rect = this.container.getBoundingClientRect();
+      return this._hitTestAlert(clientX - rect.left, clientY - rect.top);
+    }
+
+    _hitTestAlert(mx, my) {
+      if (!this.priceAlerts.length || !this.series) return null;
+      const bounds = this._getPlotBounds();
+      if (mx < 0 || mx > bounds.plotW || my < 0 || my > bounds.plotH) return null;
+      for (let i = this.priceAlerts.length - 1; i >= 0; i -= 1) {
+        const a = this.priceAlerts[i];
+        if (!a || a.active === false || typeof a.targetPrice !== "number") continue;
+        const y = this.series.priceToCoordinate(a.targetPrice);
+        if (y === null || !Number.isFinite(y)) continue;
+        if (Math.abs(my - y) <= 7) {
+          return a;
+        }
+      }
+      return null;
     }
 
     setTool(tool) {
@@ -737,10 +813,27 @@
         if (ev.button !== 0) return;
 
         if (self.activeTool === "cursor") {
-          if (self.locked) return;
           const rect = self.container.getBoundingClientRect();
           const mx = ev.clientX - rect.left;
           const my = ev.clientY - rect.top;
+
+          // Check draggable price alert lines first (works even if drawings are locked)
+          const hitAlert = self._hitTestAlert(mx, my);
+          if (hitAlert) {
+            ev.stopPropagation();
+            ev.preventDefault();
+            self.alertDragState = {
+              id: hitAlert.id,
+              origPrice: hitAlert.targetPrice,
+              price: hitAlert.targetPrice,
+              condition: hitAlert.condition === "below" ? "below" : "above",
+              alert: hitAlert,
+            };
+            self.requestRender();
+            return;
+          }
+
+          if (self.locked) return;
           const hit = self._hitTest(mx, my);
           if (hit) {
             ev.stopPropagation();
@@ -777,6 +870,24 @@
       }, true);
 
       window.addEventListener("pointermove", function (ev) {
+        if (self.alertDragState) {
+          const rect = self.container.getBoundingClientRect();
+          const bounds = self._getPlotBounds();
+          const my = Math.max(4, Math.min(bounds.plotH - 4, ev.clientY - rect.top));
+          const nextPrice = self.series ? self.series.coordinateToPrice(my) : null;
+          if (typeof nextPrice === "number" && Number.isFinite(nextPrice) && nextPrice > 0) {
+            self.alertDragState.price = nextPrice;
+            if (self.candles.length) {
+              const lastClose = self.candles[self.candles.length - 1].close;
+              if (Number.isFinite(lastClose) && lastClose > 0) {
+                self.alertDragState.condition = nextPrice >= lastClose ? "above" : "below";
+              }
+            }
+            self.requestRender();
+          }
+          return;
+        }
+
         if (self.dragState) {
           const item = self.drawings.find(function (d) { return d.id === self.dragState.id; });
           const curPt = self._screenToPoint(ev.clientX, ev.clientY, self.dragState.mode === "handle");
@@ -823,10 +934,32 @@
             }
           }
           self.requestRender();
+        } else if (self.priceAlerts.length) {
+          const rect = self.container.getBoundingClientRect();
+          const mx = ev.clientX - rect.left;
+          const my = ev.clientY - rect.top;
+          const overAlert = self._hitTestAlert(mx, my);
+          self.container.style.cursor = overAlert ? "ns-resize" : "";
         }
       });
 
       window.addEventListener("pointerup", function () {
+        if (self.alertDragState) {
+          const st = self.alertDragState;
+          self.alertDragState = null;
+          self.container.style.cursor = "";
+          const moved = Math.abs(st.price - st.origPrice) > Math.max(1e-5, st.origPrice * 0.0002);
+          if (moved && st.price > 0) {
+            const rounded = Math.abs(st.price) >= 10 ? Number(st.price.toFixed(2)) : Number(st.price.toFixed(3));
+            st.alert.targetPrice = rounded;
+            st.alert.condition = st.condition;
+            if (typeof self.onAlertDragEnd === "function") {
+              self.onAlertDragEnd(st.id, rounded, st.condition, st.alert);
+            }
+          }
+          self.requestRender();
+          return;
+        }
         if (self.dragState) {
           self.dragState = null;
           self._saveToStorage();
@@ -914,6 +1047,8 @@
           color: this.defaultColor,
           width: this.defaultWidth,
           lineStyle: "solid",
+          capital: this.riskConfig.capital,
+          riskPct: this.riskConfig.riskPct,
           points: [
             { logical: pt.logical, price: entry },
             { logical: pt.logical, price: target },
@@ -1088,6 +1223,14 @@
       ctx.rect(0, 0, bounds.plotW, bounds.plotH);
       ctx.clip();
 
+      if (this.ichimokuCloud.length) {
+        this._drawIchimokuCloud(ctx, bounds);
+      }
+
+      if (this.vpvrEnabled) {
+        this._drawVolumeProfile(ctx, bounds);
+      }
+
       if (this.autoZones.length) {
         this._drawAutoZones(ctx, bounds);
       }
@@ -1096,6 +1239,10 @@
         for (let i = 0; i < this.drawings.length; i += 1) {
           this._drawItem(ctx, this.drawings[i], this.drawings[i].id === this.selectedId, bounds, false);
         }
+      }
+
+      if (this.priceAlerts.length) {
+        this._drawPriceAlerts(ctx, bounds);
       }
 
       if (this.draft) {
@@ -1140,6 +1287,134 @@
         ctx.strokeStyle = color;
         ctx.stroke();
       }
+    }
+
+    _drawIchimokuCloud(ctx, bounds) {
+      if (!this.ichimokuCloud.length || !this.series) return;
+      const vis = this.chart.timeScale().getVisibleLogicalRange();
+      if (!vis) return;
+      const fromIdx = Math.floor(vis.from) - 2;
+      const toIdx = Math.ceil(vis.to) + 2;
+      const dark = this.getTheme() === "dark";
+      const bullFill = dark ? "rgba(38, 166, 154, 0.14)" : "rgba(15, 123, 85, 0.13)";
+      const bearFill = dark ? "rgba(239, 83, 80, 0.14)" : "rgba(201, 42, 42, 0.13)";
+
+      ctx.save();
+      for (let i = 1; i < this.ichimokuCloud.length; i += 1) {
+        const prev = this.ichimokuCloud[i - 1];
+        const curr = this.ichimokuCloud[i];
+        if (curr.idx < fromIdx || prev.idx > toIdx) continue;
+        if (curr.idx - prev.idx > 2) continue;
+        const x1 = this._logicalToX(prev.idx);
+        const x2 = this._logicalToX(curr.idx);
+        const ya1 = this.series.priceToCoordinate(prev.a);
+        const yb1 = this.series.priceToCoordinate(prev.b);
+        const ya2 = this.series.priceToCoordinate(curr.a);
+        const yb2 = this.series.priceToCoordinate(curr.b);
+        if (x1 === null || x2 === null || ya1 === null || yb1 === null || ya2 === null || yb2 === null) continue;
+        ctx.fillStyle = curr.a >= curr.b ? bullFill : bearFill;
+        ctx.beginPath();
+        ctx.moveTo(x1, ya1);
+        ctx.lineTo(x2, ya2);
+        ctx.lineTo(x2, yb2);
+        ctx.lineTo(x1, yb1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawVolumeProfile(ctx, bounds) {
+      if (!this.vpvrEnabled || !this.candles.length || !this.series || !window.TechnicalIndicators) return;
+      const vis = this.chart.timeScale().getVisibleLogicalRange();
+      if (!vis) return;
+      const vp = window.TechnicalIndicators.calcVolumeProfile(this.candles, vis.from, vis.to, this.vpvrRows);
+      if (!vp || !vp.bins.length || vp.maxVol <= 0) return;
+
+      const dark = this.getTheme() === "dark";
+      const maxBarW = Math.min(135, Math.max(48, bounds.plotW * 0.18));
+      const upCol = dark ? "rgba(38, 166, 154, 0.28)" : "rgba(15, 123, 85, 0.24)";
+      const dnCol = dark ? "rgba(239, 83, 80, 0.28)" : "rgba(201, 42, 42, 0.24)";
+
+      ctx.save();
+      for (let i = 0; i < vp.bins.length; i += 1) {
+        const b = vp.bins[i];
+        const yTop = this.series.priceToCoordinate(b.high);
+        const yBot = this.series.priceToCoordinate(b.low);
+        if (yTop === null || yBot === null || !Number.isFinite(yTop) || !Number.isFinite(yBot)) continue;
+        const top = Math.min(yTop, yBot);
+        const h = Math.max(1.5, Math.abs(yBot - yTop) - 1);
+        const totalW = (b.total / vp.maxVol) * maxBarW;
+        const upW = (b.upVol / vp.maxVol) * maxBarW;
+        const dnW = Math.max(0, totalW - upW);
+
+        if (dnW > 0.5) {
+          ctx.fillStyle = dnCol;
+          ctx.fillRect(bounds.plotW - totalW, top, dnW, h);
+        }
+        if (upW > 0.5) {
+          ctx.fillStyle = upCol;
+          ctx.fillRect(bounds.plotW - upW, top, upW, h);
+        }
+      }
+
+      // POC (Point of Control) dashed amber line
+      const yPoc = this.series.priceToCoordinate(vp.pocPrice);
+      if (yPoc !== null && Number.isFinite(yPoc) && yPoc >= 4 && yPoc <= bounds.plotH - 4) {
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, yPoc);
+        ctx.lineTo(bounds.plotW, yPoc);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        this._drawTag(ctx, Math.max(6, bounds.plotW - maxBarW - 76), yPoc, "POC " + fmtPrice(vp.pocPrice), "#b45309", "#ffffff");
+      }
+      ctx.restore();
+    }
+
+    _drawPriceAlerts(ctx, bounds) {
+      if (!this.priceAlerts.length || !this.series) return;
+      const dark = this.getTheme() === "dark";
+      ctx.save();
+      for (let i = 0; i < this.priceAlerts.length; i += 1) {
+        const a = this.priceAlerts[i];
+        if (!a || a.active === false || typeof a.targetPrice !== "number") continue;
+        const dragging = Boolean(this.alertDragState && this.alertDragState.id === a.id);
+        const price = dragging ? this.alertDragState.price : a.targetPrice;
+        const cond = dragging ? this.alertDragState.condition : (a.condition === "below" ? "below" : "above");
+        const y = this.series.priceToCoordinate(price);
+        if (y === null || !Number.isFinite(y) || y < 2 || y > bounds.plotH - 2) continue;
+
+        const col = dragging ? "#fbbf24" : "#f59e0b";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = dragging ? 2 : 1.35;
+        ctx.setLineDash(dragging ? [] : [6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(bounds.plotW, y);
+        ctx.stroke();
+
+        const op = cond === "below" ? "≤" : "≥";
+        const noteShort = a.note ? (" · " + String(a.note).slice(0, 18)) : "";
+        const pillText = "🔔 " + op + " " + fmtPrice(price) + noteShort + " ⇅";
+        ctx.font = 'bold 11px Tahoma, "Segoe UI", Arial, sans-serif';
+        const padX = 7;
+        const pillW = ctx.measureText(pillText).width + padX * 2;
+        const pillH = 20;
+        const pillX = Math.max(6, bounds.plotW - pillW - 6);
+        ctx.setLineDash([]);
+        ctx.fillStyle = dragging ? "#d97706" : (dark ? "rgba(180, 83, 9, 0.94)" : "rgba(217, 119, 6, 0.95)");
+        ctx.fillRect(pillX, y - pillH / 2, pillW, pillH);
+        ctx.strokeStyle = "#fcd34d";
+        ctx.lineWidth = dragging ? 1.4 : 0.8;
+        ctx.strokeRect(pillX, y - pillH / 2, pillW, pillH);
+        ctx.fillStyle = "#ffffff";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pillText, pillX + padX, y);
+      }
+      ctx.restore();
     }
 
     _drawAutoZones(ctx, bounds) {
@@ -1204,7 +1479,7 @@
           ctx.stroke();
         }
 
-        // Clean corner badge (Proximal price + book zone type)
+        // Clean corner badge (Proximal price + book zone type + optional MTF confluence star)
         let tagText = String(z.tag || (isDemand ? "طلب" : "عرض"));
         if (isEn) {
           tagText = tagText
@@ -1213,10 +1488,11 @@
             .replace(/ابتلاعية/g, "Engulf")
             .trim();
         }
-        const label = tagText + " · " + fmtPrice(prVal);
+        const mtfBadge = z.mtf ? (" ★ MTF(" + String(z.mtf).replace("1wk", isEn ? "1W" : "W").replace("1mo", isEn ? "1M" : "M") + ")") : "";
+        const label = tagText + " · " + fmtPrice(prVal) + mtfBadge;
         ctx.setLineDash([]);
         const tagY = rectH >= 20 ? (rectY + 10) : (isDemand ? Math.max(12, rectY - 10) : Math.min(bounds.plotH - 12, rectY + rectH + 10));
-        this._drawTag(ctx, Math.min(bounds.plotW - 110, x1 + 4), tagY, label, col, "#ffffff");
+        this._drawTag(ctx, Math.min(bounds.plotW - 140, x1 + 4), tagY, label, z.mtf ? "#b45309" : col, "#ffffff");
       }
       ctx.restore();
     }
@@ -1619,16 +1895,33 @@
         const risk = Math.abs(entry - stop);
         const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
         const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
-        const riskPct = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
+        const riskPctMove = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
+
+        // Built-in Position Size & Risk Calculator
+        const cap = (typeof d.capital === "number" && Number.isFinite(d.capital) && d.capital > 0) ? d.capital : this.riskConfig.capital;
+        const rPct = (typeof d.riskPct === "number" && Number.isFinite(d.riskPct) && d.riskPct > 0) ? d.riskPct : this.riskConfig.riskPct;
+        const riskAmt = cap * (rPct / 100);
+        const rawQty = risk > 1e-6 ? (riskAmt / risk) : 0;
+        const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
+        const posVal = qty * entry;
+        const estProfit = qty * reward;
+        const estLoss = qty * risk;
 
         const isAr = this.getLang() !== "en";
-        const tpLbl = (isAr ? "هدف " : "TP ") + fmtPrice(target) + " (+" + rewPct + "%)";
-        const slLbl = (isAr ? "وقف " : "SL ") + fmtPrice(stop) + " (-" + riskPct + "%)";
-        const enLbl = "R:R " + rr + " | " + (isAr ? "دخول " : "Entry ") + fmtPrice(entry);
+        const tpLbl = isAr
+          ? ("هدف " + fmtPrice(target) + " (+" + rewPct + "%) · ربح " + fmtMoney(estProfit))
+          : ("TP " + fmtPrice(target) + " (+" + rewPct + "%) | +" + fmtMoney(estProfit));
+        const slLbl = isAr
+          ? ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + rPct + "% (" + fmtMoney(estLoss) + ")")
+          : ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk " + rPct + "% (-" + fmtMoney(estLoss) + ")");
+        const enLbl = isAr
+          ? ("دخول " + fmtPrice(entry) + " · " + fmtQty(qty) + " سهم (" + fmtMoney(posVal) + ") · R:R " + rr)
+          : ("R:R " + rr + " | Entry " + fmtPrice(entry) + " | " + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
 
-        this._drawTag(ctx, left + 4, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, "#167a63", "#ffffff");
-        this._drawTag(ctx, left + 4, yStop + (yStop > yEntry ? 10 : -10), slLbl, "#b91c1c", "#ffffff");
-        this._drawTag(ctx, left + 4, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff");
+        const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
+        this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, "#167a63", "#ffffff");
+        this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, "#b91c1c", "#ffffff");
+        this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff");
 
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "measure" && pts.length >= 2) {

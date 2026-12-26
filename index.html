@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="static/icon.svg">
   <link rel="apple-touch-icon" href="static/icon-192.png">
-  <link rel="stylesheet" href="static/basic.css?v=10">
+  <link rel="stylesheet" href="static/basic.css?v=12">
 </head>
 <body>
   <!-- Official Clean Entry / Welcome Screen (Sign Up / Sign In / Continue Directly as Guest) -->
@@ -211,19 +211,40 @@
           <div id="indicators-menu" class="dd-menu ind-menu hidden" role="dialog" aria-label="Technical Indicators">
             <div class="dd-head-row">
               <span class="dd-section-bare" data-i18n="indGroupOverlay">مؤشرات على الشارت</span>
-              <button id="btn-clear-inds" type="button" class="link-btn" data-i18n="indResetAll">إخفاء الكل</button>
+              <div class="ind-head-actions">
+                <button id="btn-reset-ind-cfg" type="button" class="link-btn" data-i18n="indResetDefaults">إعدادات افتراضية</button>
+                <button id="btn-clear-inds" type="button" class="link-btn" data-i18n="indResetAll">إخفاء الكل</button>
+              </div>
             </div>
-            <label class="ind-item"><input type="checkbox" data-ind="volume" checked><span data-i18n="indVolume">حجم التداول (Volume)</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="ema20"><span data-i18n="indEma20">متوسط EMA 20</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="ema50"><span data-i18n="indEma50">متوسط EMA 50</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="ema200"><span data-i18n="indEma200">متوسط EMA 200</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="sma20"><span data-i18n="indSma20">متوسط SMA 20</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="bb"><span data-i18n="indBb">بولنجر باند (20, 2)</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="vwap"><span data-i18n="indVwap">متوسط الحجم VWAP (20)</span></label>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="volume" checked><span data-i18n="indVolume">حجم التداول (Volume)</span></label></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="ema20"><span data-ind-label="ema20" data-i18n="indEma20">متوسط EMA 20</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="ema20" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="ema20"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="ema50"><span data-ind-label="ema50" data-i18n="indEma50">متوسط EMA 50</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="ema50" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="ema50"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="ema200"><span data-ind-label="ema200" data-i18n="indEma200">متوسط EMA 200</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="ema200" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="ema200"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="sma20"><span data-ind-label="sma20" data-i18n="indSma20">متوسط SMA 20</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="sma20" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="sma20"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="bb"><span data-ind-label="bb" data-i18n="indBb">بولنجر باند (20, 2)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="bb" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="bb"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="vwap"><span data-ind-label="vwap" data-i18n="indVwap">متوسط الحجم VWAP (20)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="vwap" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="vwap"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="ichimoku"><span data-ind-label="ichimoku" data-i18n="indIchimoku">سحابة إيشيموكو Ichimoku (9,26,52)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="ichimoku" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="ichimoku"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="supertrend"><span data-ind-label="supertrend" data-i18n="indSupertrend">سوبر ترند SuperTrend (10, 3)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="supertrend" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="supertrend"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="vpvr"><span data-ind-label="vpvr" data-i18n="indVpvr">ملف الحجم السعري VPVR + POC</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="vpvr" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="vpvr"></div>
             <div class="dd-divider"></div>
             <div class="dd-section" data-i18n="indGroupOsc">مؤشرات الزخم السفلية</div>
-            <label class="ind-item"><input type="checkbox" data-ind="rsi"><span data-i18n="indRsi">مؤشر القوة النسبية RSI (14)</span></label>
-            <label class="ind-item"><input type="checkbox" data-ind="macd"><span data-i18n="indMacd">مؤشر الماكد MACD (12,26,9)</span></label>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="rsi"><span data-ind-label="rsi" data-i18n="indRsi">مؤشر القوة النسبية RSI (14)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="rsi" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="rsi"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="macd"><span data-ind-label="macd" data-i18n="indMacd">مؤشر الماكد MACD (12,26,9)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="macd" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="macd"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="stoch"><span data-ind-label="stoch" data-i18n="indStoch">ستوكاستيك Stochastic (14,3,3)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="stoch" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="stoch"></div>
+            <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="atr"><span data-ind-label="atr" data-i18n="indAtr">متوسط المدى الحقيقي ATR (14)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="atr" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="atr"></div>
           </div>
         </div>
 
@@ -240,6 +261,10 @@
               <span class="dd-section-bare" data-i18n="patternsQuickTitle">اختر نمطاً فنياً للفرز الفوري</span>
               <button id="patterns-dd-all" type="button" class="link-btn" data-i18n="showAllPatterns">عرض جميع الأنماط</button>
             </div>
+            <button id="patterns-dd-mtf" type="button" class="dd-mtf-banner">
+              <span data-i18n="mtfConfluenceBtn">توافق عرض وطلب متعدد الفريمات ★ (MTF)</span>
+              <span id="patterns-mtf-cnt" class="dd-pat-cnt">0</span>
+            </button>
             <div id="patterns-dd-list" class="dd-patterns-list"></div>
             <div class="dd-divider"></div>
             <button id="patterns-open-btn" type="button" class="dd-item dd-item-accent">
@@ -248,6 +273,36 @@
                 <span data-i18n="patternsOpenAdvanced">فتح الماسح المتقدم (فلترة السوق والفريم)...</span>
               </span>
             </button>
+          </div>
+        </div>
+
+        <!-- Multi-Chart Split Layout Dropdown -->
+        <div class="popover-anchor">
+          <button id="layout-dd-btn" type="button" class="icon-text-btn" title="تقسيم الشاشة لأكثر من شارت" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M10 3.5v13"/></svg>
+            <span id="layout-dd-label" data-i18n="layoutBtn">تقسيم</span>
+            <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+          </button>
+          <div id="layout-dd-menu" class="dd-menu dd-compact hidden" role="menu" aria-label="Multi-Chart Layout">
+            <div class="dd-section" data-i18n="layoutMenuTitle">تقسيم الشاشة (Multi-Chart)</div>
+            <button type="button" class="dd-item" data-layout="1">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/></svg><span data-i18n="layout1">شارت واحد (1)</span></span>
+              <span class="dd-check" data-layout-check="1">✓</span>
+            </button>
+            <button type="button" class="dd-item" data-layout="2">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12"/></svg><span data-i18n="layout2">شارتان معاً (2)</span></span>
+              <span class="dd-check" data-layout-check="2"></span>
+            </button>
+            <button type="button" class="dd-item" data-layout="3">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M7.6 4v12M12.4 4v12"/></svg><span data-i18n="layout3">3 فريمات MTF (شهري / أسبوعي / يومي)</span></span>
+              <span class="dd-check" data-layout-check="3"></span>
+            </button>
+            <button type="button" class="dd-item" data-layout="4">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12M3 10h14"/></svg><span data-i18n="layout4">4 شارتات (2×2)</span></span>
+              <span class="dd-check" data-layout-check="4"></span>
+            </button>
+            <div class="dd-divider"></div>
+            <label class="ind-item"><input id="layout-sync-sym" type="checkbox" checked><span data-i18n="layoutSyncSym">ربط السهم بين جميع الشارتات</span></label>
           </div>
         </div>
 
@@ -261,7 +316,7 @@
 
       <div class="toolbar-group toolbar-end">
         <span id="meta-summary" class="meta-text">—</span>
-        <span class="sep" aria-hidden="true"></span>
+        <span class="sep meta-sep" aria-hidden="true"></span>
 
         <!-- Clean Chart Tools Dropdown (replaces 6 cluttered icons!) -->
         <div class="popover-anchor">
@@ -378,9 +433,16 @@
                   <span data-i18n="titlePatternsList">نتائج الأنماط الفنية</span>
                   <span class="dd-check" data-wl-check="patterns"></span>
                 </button>
+                <div class="dd-divider"></div>
+                <div class="dd-section" data-i18n="customWlSection">قوائم المتابعة المخصّصة</div>
+                <div id="custom-wl-menu-list" class="custom-wl-menu-list"></div>
+                <button id="wl-menu-create-btn" type="button" class="dd-item dd-item-accent" data-i18n="wlNewBtn">+ قائمة متابعة جديدة</button>
               </div>
             </div>
-            <span id="watchlist-count" class="count-pill">0</span>
+            <div class="pane-head-end">
+              <button id="wl-new-btn" type="button" class="mini-icon-btn" title="إنشاء قائمة متابعة جديدة" aria-label="New Watchlist">+</button>
+              <span id="watchlist-count" class="count-pill">0</span>
+            </div>
           </div>
 
           <!-- Separate dedicated quick tabs -->
@@ -398,6 +460,16 @@
             <div class="active-pat-actions">
               <button id="active-pat-change" type="button" class="link-btn" data-i18n="changeFilter">تغيير</button>
               <button id="active-pat-clear" type="button" class="link-btn" title="إعادة ضبط">×</button>
+            </div>
+          </div>
+
+          <!-- Active custom watchlist management bar -->
+          <div id="custom-wl-bar" class="active-pat-bar hidden">
+            <span id="custom-wl-bar-name" class="active-pat-text">—</span>
+            <div class="active-pat-actions">
+              <button id="custom-wl-add-cur" type="button" class="link-btn" data-i18n="wlAddCurBtn">+ أضف الحالي</button>
+              <button id="custom-wl-rename" type="button" class="link-btn" data-i18n="wlRenameBtn">تسمية</button>
+              <button id="custom-wl-delete" type="button" class="link-btn danger-link" data-i18n="wlDeleteBtn">حذف القائمة</button>
             </div>
           </div>
 
@@ -422,6 +494,16 @@
               </tbody>
             </table>
           </div>
+
+          <!-- Compact Market Breadth Bar (Advancing vs Declining) -->
+          <div id="market-breadth-bar" class="breadth-bar hidden" aria-label="Market Breadth">
+            <div class="breadth-meta">
+              <span id="breadth-adv" class="c-up num">—</span>
+              <span id="breadth-pct" class="breadth-pct num">—</span>
+              <span id="breadth-dec" class="c-down num">—</span>
+            </div>
+            <div class="breadth-track"><div id="breadth-fill" class="breadth-fill"></div></div>
+          </div>
         </section>
 
         <section class="details-pane" aria-label="Asset Details">
@@ -430,6 +512,10 @@
               <div class="dt-sym-line">
                 <button id="dt-fav-btn" type="button" class="star-btn" title="Favorite" aria-label="Favorite">☆</button>
                 <span id="dt-symbol" class="dt-symbol">—</span>
+                <div class="popover-anchor">
+                  <button id="dt-wl-add-btn" type="button" class="mini-icon-btn" title="إضافة لقائمة متابعة" aria-label="Add to Watchlist">+</button>
+                  <div id="dt-wl-add-menu" class="dd-menu dd-wl-picker hidden" role="menu" aria-label="Add to Watchlist"></div>
+                </div>
                 <button id="dt-alert-btn" type="button" class="mini-icon-btn" title="تنبيه للسهم" aria-label="Add price alert">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg>
                 </button>
@@ -469,50 +555,71 @@
         </section>
       </aside>
 
-      <!-- Main Chart + Indicator Sub-Panes -->
+      <!-- Main Chart + Multi-Chart Split Grid + Indicator Sub-Panes -->
       <main class="chart-stage" aria-label="Chart">
-        <div class="main-chart-wrap">
-          <div class="chart-legend">
-            <div id="chart-headline" class="chart-headline">—</div>
-            <div id="chart-ohlc" class="chart-ohlc num"></div>
-            <div id="chart-ind-legend" class="chart-ind-legend num"></div>
+        <div id="multi-chart-grid" class="multi-chart-grid layout-1">
+          <div id="main-chart-pane" class="main-chart-wrap">
+            <div class="chart-legend">
+              <div id="chart-headline" class="chart-headline">—</div>
+              <div id="chart-ohlc" class="chart-ohlc num"></div>
+              <div id="chart-ind-legend" class="chart-ind-legend num"></div>
+            </div>
+
+            <div id="draw-props" class="draw-props hidden" role="toolbar" aria-label="Drawing Properties">
+              <span id="draw-tool-label" class="draw-tool-label">—</span>
+              <span class="sep" aria-hidden="true"></span>
+              <div id="draw-colors" class="color-swatches" role="group"></div>
+              <select id="draw-width" class="mini-select" aria-label="Width">
+                <option value="1">1px</option>
+                <option value="2" selected>2px</option>
+                <option value="3">3px</option>
+              </select>
+              <select id="draw-linestyle" class="mini-select" aria-label="Style">
+                <option value="solid" selected>───</option>
+                <option value="dashed">- - -</option>
+                <option value="dotted">····</option>
+              </select>
+              <span id="draw-risk-wrap" class="draw-risk-wrap hidden">
+                <span class="sep" aria-hidden="true"></span>
+                <label class="risk-field"><span data-i18n="riskCapLbl">رأس المال</span><input id="draw-risk-capital" type="number" min="100" max="100000000" step="1000" value="100000" class="mini-num-input"></label>
+                <label class="risk-field"><span data-i18n="riskPctLbl">المخاطرة %</span><input id="draw-risk-pct" type="number" min="0.1" max="50" step="0.25" value="1" class="mini-num-input pct-input"></label>
+              </span>
+              <button id="draw-delete-sel" type="button" class="mini-btn danger hidden" data-i18n="deleteBtn">حذف</button>
+              <button id="draw-done" type="button" class="mini-btn hidden" data-i18n="doneBtn">إنهاء</button>
+            </div>
+
+            <div id="text-modal" class="text-modal hidden" role="dialog" aria-label="Add Note">
+              <input id="text-modal-input" type="text" class="text-modal-input" placeholder="اكتب الملاحظة..." maxlength="80" autocomplete="off">
+              <button id="text-modal-ok" type="button" class="ctrl-btn" data-i18n="addBtn">إضافة</button>
+              <button id="text-modal-cancel" type="button" class="ctrl-btn" data-i18n="cancelBtn">إلغاء</button>
+            </div>
+
+            <div id="chart-box" class="chart-box"></div>
           </div>
 
-          <div id="draw-props" class="draw-props hidden" role="toolbar" aria-label="Drawing Properties">
-            <span id="draw-tool-label" class="draw-tool-label">—</span>
-            <span class="sep" aria-hidden="true"></span>
-            <div id="draw-colors" class="color-swatches" role="group"></div>
-            <select id="draw-width" class="mini-select" aria-label="Width">
-              <option value="1">1px</option>
-              <option value="2" selected>2px</option>
-              <option value="3">3px</option>
-            </select>
-            <select id="draw-linestyle" class="mini-select" aria-label="Style">
-              <option value="solid" selected>───</option>
-              <option value="dashed">- - -</option>
-              <option value="dotted">····</option>
-            </select>
-            <button id="draw-delete-sel" type="button" class="mini-btn danger hidden" data-i18n="deleteBtn">حذف</button>
-            <button id="draw-done" type="button" class="mini-btn hidden" data-i18n="doneBtn">إنهاء</button>
-          </div>
-
-          <div id="text-modal" class="text-modal hidden" role="dialog" aria-label="Add Note">
-            <input id="text-modal-input" type="text" class="text-modal-input" placeholder="اكتب الملاحظة..." maxlength="80" autocomplete="off">
-            <button id="text-modal-ok" type="button" class="ctrl-btn" data-i18n="addBtn">إضافة</button>
-            <button id="text-modal-cancel" type="button" class="ctrl-btn" data-i18n="cancelBtn">إلغاء</button>
-          </div>
-
-          <div id="chart-box" class="chart-box"></div>
+          <div id="mc-pane-1" class="mc-pane hidden" data-mc-idx="1"></div>
+          <div id="mc-pane-2" class="mc-pane hidden" data-mc-idx="2"></div>
+          <div id="mc-pane-3" class="mc-pane hidden" data-mc-idx="3"></div>
         </div>
 
         <div id="rsi-pane" class="sub-pane hidden" aria-label="RSI">
-          <span class="sub-pane-tag">RSI (14)</span>
+          <span id="rsi-pane-tag" class="sub-pane-tag">RSI (14)</span>
           <div id="rsi-box" class="sub-box"></div>
         </div>
 
         <div id="macd-pane" class="sub-pane hidden" aria-label="MACD">
-          <span class="sub-pane-tag">MACD (12, 26, 9)</span>
+          <span id="macd-pane-tag" class="sub-pane-tag">MACD (12, 26, 9)</span>
           <div id="macd-box" class="sub-box"></div>
+        </div>
+
+        <div id="stoch-pane" class="sub-pane hidden" aria-label="Stochastic">
+          <span id="stoch-pane-tag" class="sub-pane-tag">Stoch (14, 3, 3)</span>
+          <div id="stoch-box" class="sub-box"></div>
+        </div>
+
+        <div id="atr-pane" class="sub-pane hidden" aria-label="ATR">
+          <span id="atr-pane-tag" class="sub-pane-tag">ATR (14)</span>
+          <div id="atr-box" class="sub-box"></div>
         </div>
 
         <!-- Bottom Historical Range & Scale Strip (TradingView-Style) -->
@@ -575,6 +682,7 @@
           <option value="bullish" data-i18n="bullish">صعودي</option>
           <option value="bearish" data-i18n="bearish">هبوطي</option>
         </select>
+        <button id="pm-mtf-only" type="button" class="ctrl-btn" data-i18n="mtfFilterShort">★ توافق MTF</button>
         <button id="pm-show-all" type="button" class="ctrl-btn active-soft" data-i18n="showAllPatterns">عرض جميع الأنماط</button>
       </div>
 
@@ -964,15 +1072,33 @@
     </div>
   </div>
 
+  <!-- Custom Watchlist Create / Rename Modal -->
+  <div id="wl-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Custom Watchlist">
+    <div class="compact-modal">
+      <div class="pm-head">
+        <h2 id="wl-modal-title" class="pm-title" data-i18n="wlModalCreateTitle">إنشاء قائمة متابعة جديدة</h2>
+        <button id="wl-modal-close" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+      <form id="wl-modal-form" class="auth-body" novalidate>
+        <input id="wl-modal-input" type="text" class="field-input" maxlength="32" autocomplete="off" placeholder="مثال: محفظتي، فرص الأسبوع...">
+        <div id="wl-modal-msg" class="form-msg hidden" role="alert"></div>
+        <div class="inline-form-row">
+          <button id="wl-modal-submit" type="submit" class="primary-btn compact-btn" data-i18n="saveBtn">حفظ</button>
+          <button id="wl-modal-cancel" type="button" class="ctrl-btn" data-i18n="cancelBtn">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=12"></script>
-  <script src="static/indicators.js?v=1"></script>
+  <script src="static/i18n.js?v=13"></script>
+  <script src="static/indicators.js?v=2"></script>
   <script src="static/live_crypto.js?v=3"></script>
-  <script src="static/drawings.js?v=6"></script>
-  <script src="static/cloud.js?v=5"></script>
-  <script src="static/auth_ui.js?v=6"></script>
-  <script src="static/app.js?v=14"></script>
+  <script src="static/drawings.js?v=8"></script>
+  <script src="static/cloud.js?v=6"></script>
+  <script src="static/auth_ui.js?v=7"></script>
+  <script src="static/app.js?v=15"></script>
 </body>
 </html>

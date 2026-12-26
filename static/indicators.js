@@ -3,13 +3,14 @@
 
   function calcSMA(candles, period) {
     const out = [];
-    if (!candles || candles.length < period) return out;
+    const p = Math.max(2, Math.round(Number(period) || 20));
+    if (!candles || candles.length < p) return out;
     let sum = 0;
     for (let i = 0; i < candles.length; i += 1) {
       sum += candles[i].close;
-      if (i >= period) sum -= candles[i - period].close;
-      if (i >= period - 1) {
-        out.push({ time: candles[i].time, value: sum / period });
+      if (i >= p) sum -= candles[i - p].close;
+      if (i >= p - 1) {
+        out.push({ time: candles[i].time, value: sum / p });
       }
     }
     return out;
@@ -17,13 +18,14 @@
 
   function calcEMA(candles, period) {
     const out = [];
-    if (!candles || candles.length < period) return out;
-    let sum = 0;
-    for (let i = 0; i < period; i += 1) sum += candles[i].close;
-    let ema = sum / period;
-    const k = 2 / (period + 1);
-    out.push({ time: candles[period - 1].time, value: ema });
-    for (let i = period; i < candles.length; i += 1) {
+    const p = Math.max(2, Math.round(Number(period) || 20));
+    if (!candles || candles.length < p) return out;
+    const k = 2 / (p + 1);
+    let ema = 0;
+    for (let i = 0; i < p; i += 1) ema += candles[i].close;
+    ema /= p;
+    out.push({ time: candles[p - 1].time, value: ema });
+    for (let i = p; i < candles.length; i += 1) {
       ema = candles[i].close * k + ema * (1 - k);
       out.push({ time: candles[i].time, value: ema });
     }
@@ -34,41 +36,45 @@
     const upper = [];
     const middle = [];
     const lower = [];
-    if (!candles || candles.length < period) return { upper: upper, middle: middle, lower: lower };
-    for (let i = period - 1; i < candles.length; i += 1) {
+    const p = Math.max(2, Math.round(Number(period) || 20));
+    const m = Math.max(0.5, Number(mult) || 2);
+    if (!candles || candles.length < p) return { upper, middle, lower };
+
+    for (let i = p - 1; i < candles.length; i += 1) {
       let sum = 0;
-      for (let j = i - period + 1; j <= i; j += 1) sum += candles[j].close;
-      const mean = sum / period;
-      let sq = 0;
-      for (let j = i - period + 1; j <= i; j += 1) {
+      for (let j = i - p + 1; j <= i; j += 1) sum += candles[j].close;
+      const mean = sum / p;
+      let varSum = 0;
+      for (let j = i - p + 1; j <= i; j += 1) {
         const d = candles[j].close - mean;
-        sq += d * d;
+        varSum += d * d;
       }
-      const std = Math.sqrt(sq / period);
+      const std = Math.sqrt(varSum / p);
       const t = candles[i].time;
       middle.push({ time: t, value: mean });
-      upper.push({ time: t, value: mean + mult * std });
-      lower.push({ time: t, value: mean - mult * std });
+      upper.push({ time: t, value: mean + m * std });
+      lower.push({ time: t, value: mean - m * std });
     }
-    return { upper: upper, middle: middle, lower: lower };
+    return { upper, middle, lower };
   }
 
-  function calcRollingVWAP(candles, period) {
+  function calcRollingVWAP(candles, windowSize) {
     const out = [];
+    const w = Math.max(2, Math.round(Number(windowSize) || 20));
     if (!candles || candles.length < 2) return out;
     for (let i = 0; i < candles.length; i += 1) {
-      const start = Math.max(0, i - period + 1);
+      const start = Math.max(0, i - w + 1);
       let pv = 0;
-      let volSum = 0;
+      let vol = 0;
       for (let j = start; j <= i; j += 1) {
-        const v = Number(candles[j].volume) || 0;
-        if (v <= 0) continue;
-        const tp = (candles[j].high + candles[j].low + candles[j].close) / 3;
+        const c = candles[j];
+        const tp = (c.high + c.low + c.close) / 3;
+        const v = c.volume > 0 ? c.volume : 1;
         pv += tp * v;
-        volSum += v;
+        vol += v;
       }
-      if (volSum > 0) {
-        out.push({ time: candles[i].time, value: pv / volSum });
+      if (vol > 0) {
+        out.push({ time: candles[i].time, value: pv / vol });
       }
     }
     return out;
@@ -76,87 +82,335 @@
 
   function calcRSI(candles, period) {
     const out = [];
-    if (!candles || candles.length <= period) return out;
-    let avgGain = 0;
-    let avgLoss = 0;
-    for (let i = 1; i <= period; i += 1) {
+    const p = Math.max(2, Math.round(Number(period) || 14));
+    if (!candles || candles.length <= p) return out;
+
+    let gainSum = 0;
+    let lossSum = 0;
+    for (let i = 1; i <= p; i += 1) {
       const diff = candles[i].close - candles[i - 1].close;
-      if (diff >= 0) avgGain += diff;
-      else avgLoss -= diff;
+      if (diff >= 0) gainSum += diff;
+      else lossSum -= diff;
     }
-    avgGain /= period;
-    avgLoss /= period;
 
+    let avgGain = gainSum / p;
+    let avgLoss = lossSum / p;
     const firstRsi = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
-    out.push({ time: candles[period].time, value: Number(firstRsi.toFixed(2)) });
+    out.push({ time: candles[p].time, value: firstRsi });
 
-    for (let i = period + 1; i < candles.length; i += 1) {
+    for (let i = p + 1; i < candles.length; i += 1) {
       const diff = candles[i].close - candles[i - 1].close;
       const gain = diff > 0 ? diff : 0;
       const loss = diff < 0 ? -diff : 0;
-      avgGain = (avgGain * (period - 1) + gain) / period;
-      avgLoss = (avgLoss * (period - 1) + loss) / period;
+      avgGain = (avgGain * (p - 1) + gain) / p;
+      avgLoss = (avgLoss * (p - 1) + loss) / p;
       const rsi = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
-      out.push({ time: candles[i].time, value: Number(rsi.toFixed(2)) });
+      out.push({ time: candles[i].time, value: rsi });
     }
     return out;
   }
 
   function calcMACD(candles, fastP, slowP, signalP) {
+    const fp = Math.max(2, Math.round(Number(fastP) || 12));
+    const sp = Math.max(fp + 1, Math.round(Number(slowP) || 26));
+    const sigP = Math.max(2, Math.round(Number(signalP) || 9));
     const macd = [];
     const signal = [];
     const hist = [];
-    if (!candles || candles.length < slowP + signalP) {
-      return { macd: macd, signal: signal, hist: hist };
-    }
-    const fast = calcEMA(candles, fastP);
-    const slow = calcEMA(candles, slowP);
-    const fastMap = new Map();
-    for (let i = 0; i < fast.length; i += 1) fastMap.set(fast[i].time, fast[i].value);
+    if (!candles || candles.length < sp + sigP) return { macd, signal, hist };
 
-    const rawMacd = [];
-    for (let i = 0; i < slow.length; i += 1) {
-      const fVal = fastMap.get(slow[i].time);
-      if (typeof fVal !== "number") continue;
-      rawMacd.push({ time: slow[i].time, value: fVal - slow[i].value });
-    }
-    if (rawMacd.length < signalP) return { macd: macd, signal: signal, hist: hist };
+    const fastEma = calcEMA(candles, fp);
+    const slowEma = calcEMA(candles, sp);
+    const fastByTime = new Map();
+    for (let i = 0; i < fastEma.length; i += 1) fastByTime.set(fastEma[i].time, fastEma[i].value);
 
-    let sum = 0;
-    for (let i = 0; i < signalP; i += 1) sum += rawMacd[i].value;
-    let sig = sum / signalP;
-    const k = 2 / (signalP + 1);
-
-    for (let i = signalP - 1; i < rawMacd.length; i += 1) {
-      if (i >= signalP) {
-        sig = rawMacd[i].value * k + sig * (1 - k);
+    const macdRaw = [];
+    for (let i = 0; i < slowEma.length; i += 1) {
+      const t = slowEma[i].time;
+      const f = fastByTime.get(t);
+      if (f !== undefined) {
+        macdRaw.push({ time: t, value: f - slowEma[i].value });
       }
-      const mVal = rawMacd[i].value;
+    }
+    if (macdRaw.length < sigP) return { macd, signal, hist };
+
+    const k = 2 / (sigP + 1);
+    let sig = 0;
+    for (let i = 0; i < sigP; i += 1) sig += macdRaw[i].value;
+    sig /= sigP;
+
+    for (let i = sigP - 1; i < macdRaw.length; i += 1) {
+      const mVal = macdRaw[i].value;
+      if (i > sigP - 1) sig = mVal * k + sig * (1 - k);
       const hVal = mVal - sig;
-      const t = rawMacd[i].time;
+      const t = macdRaw[i].time;
       macd.push({ time: t, value: mVal });
       signal.push({ time: t, value: sig });
       hist.push({
         time: t,
         value: hVal,
-        color: hVal >= 0 ? "rgba(38, 166, 154, 0.72)" : "rgba(239, 83, 80, 0.72)",
+        color: hVal >= 0 ? "rgba(38, 166, 154, 0.7)" : "rgba(239, 83, 80, 0.7)",
       });
     }
-    return { macd: macd, signal: signal, hist: hist };
+    return { macd, signal, hist };
+  }
+
+  function calcIchimoku(candles, convP, baseP, spanBP) {
+    const tenkan = [];
+    const kijun = [];
+    const spanA = [];
+    const spanB = [];
+    const cloud = []; // [{ idx, a, b }] for crisp canvas Kumo fill
+    const cp = Math.max(2, Math.round(Number(convP) || 9));
+    const bp = Math.max(cp + 1, Math.round(Number(baseP) || 26));
+    const sbp = Math.max(bp + 1, Math.round(Number(spanBP) || 52));
+    if (!candles || candles.length < bp) {
+      return { tenkan, kijun, spanA, spanB, cloud };
+    }
+
+    function donchianMid(endIdx, len) {
+      if (endIdx < len - 1) return null;
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let j = endIdx - len + 1; j <= endIdx; j += 1) {
+        if (candles[j].high > hi) hi = candles[j].high;
+        if (candles[j].low < lo) lo = candles[j].low;
+      }
+      return (hi + lo) * 0.5;
+    }
+
+    const n = candles.length;
+    const rawTenkan = new Array(n);
+    const rawKijun = new Array(n);
+    const rawSpanA = new Array(n);
+    const rawSpanB = new Array(n);
+
+    for (let i = 0; i < n; i += 1) {
+      const tk = donchianMid(i, cp);
+      const kj = donchianMid(i, bp);
+      const sb = donchianMid(i, sbp);
+      rawTenkan[i] = tk;
+      rawKijun[i] = kj;
+      rawSpanA[i] = tk !== null && kj !== null ? (tk + kj) * 0.5 : null;
+      rawSpanB[i] = sb;
+
+      if (tk !== null) tenkan.push({ time: candles[i].time, value: tk });
+      if (kj !== null) kijun.push({ time: candles[i].time, value: kj });
+
+      // Displaced forward by baseP bars (so candle i sees cloud computed at i - baseP)
+      const srcIdx = i - bp;
+      if (srcIdx >= 0) {
+        const aVal = rawSpanA[srcIdx];
+        const bVal = rawSpanB[srcIdx];
+        if (aVal !== null) spanA.push({ time: candles[i].time, value: aVal });
+        if (bVal !== null) spanB.push({ time: candles[i].time, value: bVal });
+        if (aVal !== null && bVal !== null) {
+          cloud.push({ idx: i, a: aVal, b: bVal });
+        }
+      }
+    }
+    return { tenkan, kijun, spanA, spanB, cloud };
+  }
+
+  function calcATR(candles, period) {
+    const out = [];
+    const p = Math.max(2, Math.round(Number(period) || 14));
+    if (!candles || candles.length <= p) return out;
+
+    const trs = new Array(candles.length);
+    trs[0] = candles[0].high - candles[0].low;
+    for (let i = 1; i < candles.length; i += 1) {
+      const c = candles[i];
+      const prevC = candles[i - 1].close;
+      trs[i] = Math.max(c.high - c.low, Math.abs(c.high - prevC), Math.abs(c.low - prevC));
+    }
+
+    let atr = 0;
+    for (let i = 1; i <= p; i += 1) atr += trs[i];
+    atr /= p;
+    out.push({ time: candles[p].time, value: atr });
+
+    for (let i = p + 1; i < candles.length; i += 1) {
+      atr = (atr * (p - 1) + trs[i]) / p;
+      out.push({ time: candles[i].time, value: atr });
+    }
+    return out;
+  }
+
+  function calcSuperTrend(candles, period, mult) {
+    const up = [];
+    const down = [];
+    const all = [];
+    const p = Math.max(2, Math.round(Number(period) || 10));
+    const m = Math.max(0.5, Number(mult) || 3);
+    if (!candles || candles.length <= p + 1) return { up, down, all };
+
+    const atrArr = calcATR(candles, p);
+    const atrByTime = new Map();
+    for (let i = 0; i < atrArr.length; i += 1) atrByTime.set(atrArr[i].time, atrArr[i].value);
+
+    let prevFinalUpper = 0;
+    let prevFinalLower = 0;
+    let prevTrend = 1;
+    let started = false;
+
+    for (let i = p; i < candles.length; i += 1) {
+      const c = candles[i];
+      const atr = atrByTime.get(c.time);
+      if (atr === undefined) continue;
+      const hl2 = (c.high + c.low) * 0.5;
+      const basicUpper = hl2 + m * atr;
+      const basicLower = hl2 - m * atr;
+
+      let finalUpper = basicUpper;
+      let finalLower = basicLower;
+      let trend = 1;
+
+      if (!started) {
+        trend = c.close >= hl2 ? 1 : -1;
+        started = true;
+      } else {
+        const prevClose = candles[i - 1].close;
+        finalUpper = (basicUpper < prevFinalUpper || prevClose > prevFinalUpper) ? basicUpper : prevFinalUpper;
+        finalLower = (basicLower > prevFinalLower || prevClose < prevFinalLower) ? basicLower : prevFinalLower;
+
+        if (prevTrend === 1) {
+          trend = c.close < finalLower ? -1 : 1;
+        } else {
+          trend = c.close > finalUpper ? 1 : -1;
+        }
+      }
+
+      prevFinalUpper = finalUpper;
+      prevFinalLower = finalLower;
+      prevTrend = trend;
+
+      const val = trend === 1 ? finalLower : finalUpper;
+      all.push({ time: c.time, value: val, trend: trend });
+      if (trend === 1) {
+        up.push({ time: c.time, value: val });
+        down.push({ time: c.time }); // whitespace breaks line cleanly
+      } else {
+        down.push({ time: c.time, value: val });
+        up.push({ time: c.time });
+      }
+    }
+    return { up, down, all };
+  }
+
+  function calcStochastic(candles, kPeriod, smoothK, dPeriod) {
+    const kOut = [];
+    const dOut = [];
+    const kp = Math.max(2, Math.round(Number(kPeriod) || 14));
+    const sk = Math.max(1, Math.round(Number(smoothK) || 3));
+    const dp = Math.max(1, Math.round(Number(dPeriod) || 3));
+    if (!candles || candles.length < kp + sk + dp) return { k: kOut, d: dOut };
+
+    const rawK = [];
+    for (let i = kp - 1; i < candles.length; i += 1) {
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let j = i - kp + 1; j <= i; j += 1) {
+        if (candles[j].high > hi) hi = candles[j].high;
+        if (candles[j].low < lo) lo = candles[j].low;
+      }
+      const span = hi - lo;
+      const val = span > 1e-9 ? ((candles[i].close - lo) / span) * 100 : 50;
+      rawK.push({ time: candles[i].time, value: Math.max(0, Math.min(100, val)) });
+    }
+
+    const smoothedK = [];
+    let sumK = 0;
+    for (let i = 0; i < rawK.length; i += 1) {
+      sumK += rawK[i].value;
+      if (i >= sk) sumK -= rawK[i - sk].value;
+      if (i >= sk - 1) {
+        const kv = sumK / sk;
+        smoothedK.push({ time: rawK[i].time, value: kv });
+        kOut.push({ time: rawK[i].time, value: kv });
+      }
+    }
+
+    let sumD = 0;
+    for (let i = 0; i < smoothedK.length; i += 1) {
+      sumD += smoothedK[i].value;
+      if (i >= dp) sumD -= smoothedK[i - dp].value;
+      if (i >= dp - 1) {
+        dOut.push({ time: smoothedK[i].time, value: sumD / dp });
+      }
+    }
+    return { k: kOut, d: dOut };
+  }
+
+  function calcVolumeProfile(candles, fromIdx, toIdx, rows) {
+    if (!candles || !candles.length) return null;
+    const nRows = Math.max(10, Math.min(60, Math.round(Number(rows) || 28)));
+    const start = Math.max(0, Math.min(candles.length - 1, Math.floor(Number.isFinite(fromIdx) ? fromIdx : 0)));
+    const end = Math.max(start, Math.min(candles.length - 1, Math.ceil(Number.isFinite(toIdx) ? toIdx : candles.length - 1)));
+    if (end - start < 2) return null;
+
+    let minLow = Infinity;
+    let maxHigh = -Infinity;
+    for (let i = start; i <= end; i += 1) {
+      if (candles[i].low < minLow) minLow = candles[i].low;
+      if (candles[i].high > maxHigh) maxHigh = candles[i].high;
+    }
+    const range = maxHigh - minLow;
+    if (!Number.isFinite(range) || range <= 1e-9) return null;
+
+    const step = range / nRows;
+    const bins = new Array(nRows);
+    for (let b = 0; b < nRows; b += 1) {
+      bins[b] = {
+        low: minLow + b * step,
+        high: minLow + (b + 1) * step,
+        upVol: 0,
+        dnVol: 0,
+        total: 0,
+      };
+    }
+
+    for (let i = start; i <= end; i += 1) {
+      const c = candles[i];
+      const vol = c.volume > 0 ? c.volume : 1;
+      const isUp = c.close >= c.open;
+      const b0 = Math.max(0, Math.min(nRows - 1, Math.floor((c.low - minLow) / step)));
+      const b1 = Math.max(b0, Math.min(nRows - 1, Math.floor((c.high - minLow) / step)));
+      const share = vol / (b1 - b0 + 1);
+      for (let b = b0; b <= b1; b += 1) {
+        if (isUp) bins[b].upVol += share;
+        else bins[b].dnVol += share;
+        bins[b].total += share;
+      }
+    }
+
+    let maxVol = 0;
+    let pocIdx = 0;
+    for (let b = 0; b < nRows; b += 1) {
+      if (bins[b].total > maxVol) {
+        maxVol = bins[b].total;
+        pocIdx = b;
+      }
+    }
+    if (maxVol <= 0) return null;
+
+    return {
+      bins: bins,
+      maxVol: maxVol,
+      pocPrice: (bins[pocIdx].low + bins[pocIdx].high) * 0.5,
+    };
   }
 
   function calcVolumeHistogram(candles, dark) {
-    const out = [];
-    if (!candles) return out;
     const upCol = dark ? "rgba(38, 166, 154, 0.34)" : "rgba(15, 123, 85, 0.28)";
     const dnCol = dark ? "rgba(239, 83, 80, 0.34)" : "rgba(201, 42, 42, 0.28)";
+    const out = [];
     for (let i = 0; i < candles.length; i += 1) {
-      const v = Number(candles[i].volume) || 0;
-      if (v <= 0) continue;
+      const c = candles[i];
       out.push({
-        time: candles[i].time,
-        value: v,
-        color: candles[i].close >= candles[i].open ? upCol : dnCol,
+        time: c.time,
+        value: c.volume || 0,
+        color: c.close >= c.open ? upCol : dnCol,
       });
     }
     return out;
@@ -169,6 +423,11 @@
     calcRollingVWAP: calcRollingVWAP,
     calcRSI: calcRSI,
     calcMACD: calcMACD,
+    calcIchimoku: calcIchimoku,
+    calcATR: calcATR,
+    calcSuperTrend: calcSuperTrend,
+    calcStochastic: calcStochastic,
+    calcVolumeProfile: calcVolumeProfile,
     calcVolumeHistogram: calcVolumeHistogram,
   };
 })();
