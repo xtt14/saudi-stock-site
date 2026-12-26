@@ -88,7 +88,7 @@ service cloud.firestore {
     //         'demand_zone' | 'supply_zone')
     //   - timeframe: string (required, immutable;
     //       price alert: 'all';
-    //       pattern alert: 'all' | '1d' | '1wk')
+    //       pattern alert: 'all' | '1d' | '1wk' | '1mo')
     //   - statusFilter: string (required, immutable;
     //       price alert: 'all';
     //       pattern alert: 'all' | 'breakout' | 'forming')
@@ -380,7 +380,7 @@ service cloud.firestore {
         data.targetPrice is number &&
         data.targetPrice == 0 &&
         isValidPatternKey(data.pattern) &&
-        data.timeframe in ['all', '1d', '1wk'] &&
+        data.timeframe in ['all', '1d', '1wk', '1mo'] &&
         data.statusFilter in ['all', 'breakout', 'forming'];
     }
 

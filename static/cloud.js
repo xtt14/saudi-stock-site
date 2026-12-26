@@ -6,7 +6,7 @@
   const SAFE_TG_ID = /^-?[0-9]{5,20}$/;
   const SAFE_LINK_CODE = /^zg_[0-9a-f]{20}$/;
   const VALID_MARKETS = new Set(["all", "saudi", "us", "global", "crypto"]);
-  const VALID_TFS = new Set(["all", "1d", "1wk"]);
+  const VALID_TFS = new Set(["all", "1d", "1wk", "1mo"]);
   const VALID_STATUS = new Set(["all", "breakout", "forming"]);
   const MAX_ALERTS = 30;
   const MAX_DRAWING_KEYS = 200;

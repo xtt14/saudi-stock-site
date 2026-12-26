@@ -370,7 +370,9 @@
         if (a.type === "price") {
           parts.push((t.markets && t.markets[a.market]) || a.market);
         } else {
-          if (a.timeframe && a.timeframe !== "all") parts.push(a.timeframe === "1wk" ? t.weekly : t.daily);
+          if (a.timeframe && a.timeframe !== "all") {
+            parts.push(a.timeframe === "1mo" ? t.monthly : (a.timeframe === "1wk" ? t.weekly : t.daily));
+          }
           if (a.statusFilter && a.statusFilter !== "all") parts.push(a.statusFilter === "breakout" ? t.breakoutShort : t.forming);
         }
         if (a.note) parts.push(a.note);

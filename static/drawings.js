@@ -88,6 +88,7 @@
       this.candleTimes = [];
       this.chartKey = "";
       this.drawings = [];
+      this.autoZones = [];
       this.undoStack = [];
       this.hidden = false;
       this.locked = false;
@@ -122,7 +123,7 @@
       this.chart.subscribeCrosshairMove(schedule);
       this.container.addEventListener("wheel", schedule, { passive: true });
       this.container.addEventListener("pointermove", function () {
-        if (self.drawings.length || self.draft) self.requestRender();
+        if (self.drawings.length || self.draft || self.autoZones.length) self.requestRender();
       }, { passive: true });
 
       if (typeof ResizeObserver === "function") {
@@ -164,9 +165,19 @@
       }
       this.selectedId = null;
       this.undoStack = [];
+      this.autoZones = [];
       this.drawings = this._loadFromStorage(this.chartKey);
       this._emitState();
       this.requestRender();
+    }
+
+    setAutoZones(zones) {
+      this.autoZones = Array.isArray(zones) ? zones.slice(0, 8) : [];
+      this.requestRender();
+    }
+
+    hasAutoZones() {
+      return this.autoZones.length > 0;
     }
 
     setTool(tool) {
@@ -549,10 +560,22 @@
       return { logical: snappedLogical, price: snappedPrice, x: x, y: y };
     }
 
+    _logicalToX(logIdx) {
+      if (typeof logIdx !== "number" || !Number.isFinite(logIdx)) return null;
+      const base = Math.floor(logIdx);
+      const frac = logIdx - base;
+      const x0 = this.chart.timeScale().logicalToCoordinate(base);
+      if (x0 === null || !Number.isFinite(x0)) return null;
+      if (Math.abs(frac) < 1e-6) return x0;
+      const x1 = this.chart.timeScale().logicalToCoordinate(base + 1);
+      if (x1 === null || !Number.isFinite(x1)) return x0;
+      return x0 + (x1 - x0) * frac;
+    }
+
     _pointToScreen(pt) {
       if (!pt) return null;
       const logIdx = this._resolveLogical(pt);
-      const x = this.chart.timeScale().logicalToCoordinate(logIdx);
+      const x = this._logicalToX(logIdx);
       const y = this.series.priceToCoordinate(pt.price);
       if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
       return { x: x, y: y };
@@ -1065,6 +1088,10 @@
       ctx.rect(0, 0, bounds.plotW, bounds.plotH);
       ctx.clip();
 
+      if (this.autoZones.length) {
+        this._drawAutoZones(ctx, bounds);
+      }
+
       if (!this.hidden) {
         for (let i = 0; i < this.drawings.length; i += 1) {
           this._drawItem(ctx, this.drawings[i], this.drawings[i].id === this.selectedId, bounds, false);
@@ -1113,6 +1140,85 @@
         ctx.strokeStyle = color;
         ctx.stroke();
       }
+    }
+
+    _drawAutoZones(ctx, bounds) {
+      if (!this.autoZones.length || !this.candles.length) return;
+      const dark = this.getTheme() === "dark";
+      const isEn = this.getLang() === "en";
+      const vis = this.chart.timeScale().getVisibleLogicalRange();
+      if (!vis) return;
+
+      ctx.save();
+      for (let i = 0; i < this.autoZones.length; i += 1) {
+        const z = this.autoZones[i];
+        if (!z || typeof z.t !== "number" || typeof z.b !== "number") continue;
+        const isDemand = z.k === "demand";
+        const col = isDemand ? (dark ? "#26a69a" : "#0f7b55") : (dark ? "#ef5350" : "#c92a2a");
+        const fill = isDemand
+          ? (dark ? "rgba(38, 166, 154, 0.16)" : "rgba(15, 123, 85, 0.14)")
+          : (dark ? "rgba(239, 83, 80, 0.16)" : "rgba(201, 42, 42, 0.14)");
+
+        const logStart = this._resolveLogical({ time: String(z.sd || ""), barOffset: 0 });
+        const logEnd = this._resolveLogical({ time: String(z.ed || ""), barOffset: 0.45 });
+        const x1Raw = this._logicalToX(logStart);
+        const x2Raw = this._logicalToX(logEnd);
+        const x1 = x1Raw !== null && Number.isFinite(x1Raw) ? Math.max(0, x1Raw) : (logStart <= vis.from ? 0 : bounds.plotW);
+        const x2 = x2Raw !== null && Number.isFinite(x2Raw) ? Math.min(bounds.plotW, x2Raw) : (logEnd >= vis.to ? bounds.plotW : 0);
+        if (x2 <= x1 + 2) continue;
+
+        const yTop = this.series.priceToCoordinate(z.t);
+        const yBot = this.series.priceToCoordinate(z.b);
+        const prVal = typeof z.pr === "number" ? z.pr : (isDemand ? z.t : z.b);
+        const dsVal = typeof z.ds === "number" ? z.ds : (isDemand ? z.b : z.t);
+        const yPr = this.series.priceToCoordinate(prVal);
+        const yDs = this.series.priceToCoordinate(dsVal);
+        if (yTop === null || yBot === null || !Number.isFinite(yTop) || !Number.isFinite(yBot)) continue;
+
+        const rectY = Math.min(yTop, yBot);
+        const rectH = Math.max(2, Math.abs(yBot - yTop));
+
+        // Shaded Demand/Supply zone rectangle
+        ctx.fillStyle = fill;
+        ctx.fillRect(x1, rectY, x2 - x1, rectH);
+
+        // Solid Proximal edge (body entry level)
+        if (yPr !== null && Number.isFinite(yPr)) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(x1, yPr);
+          ctx.lineTo(x2, yPr);
+          ctx.stroke();
+        }
+
+        // Dashed Distal edge (wick stop level)
+        if (yDs !== null && Number.isFinite(yDs)) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x1, yDs);
+          ctx.lineTo(x2, yDs);
+          ctx.stroke();
+        }
+
+        // Clean corner badge (Proximal price + book zone type)
+        let tagText = String(z.tag || (isDemand ? "طلب" : "عرض"));
+        if (isEn) {
+          tagText = tagText
+            .replace(/^طلب\s*/, "Demand ")
+            .replace(/^عرض\s*/, "Supply ")
+            .replace(/ابتلاعية/g, "Engulf")
+            .trim();
+        }
+        const label = tagText + " · " + fmtPrice(prVal);
+        ctx.setLineDash([]);
+        const tagY = rectH >= 20 ? (rectY + 10) : (isDemand ? Math.max(12, rectY - 10) : Math.min(bounds.plotH - 12, rectY + rectH + 10));
+        this._drawTag(ctx, Math.min(bounds.plotW - 110, x1 + 4), tagY, label, col, "#ffffff");
+      }
+      ctx.restore();
     }
 
     _drawTag(ctx, x, y, text, bgColor, textColor) {

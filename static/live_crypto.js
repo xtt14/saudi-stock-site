@@ -17,6 +17,7 @@
     "4h": { limit: 300, intraday: true },
     "1d": { limit: 220, intraday: false },
     "1w": { limit: 150, intraday: false },
+    "1M": { limit: 120, intraday: false },
   };
 
   const REST_BASE = "https://data-api.binance.vision/api/v3/klines";
@@ -24,6 +25,7 @@
 
   function mapTimeframe(tf) {
     if (tf === "1wk") return "1w";
+    if (tf === "1mo" || tf === "1M") return "1M";
     if (VALID_INTERVALS[tf]) return tf;
     return "1d";
   }

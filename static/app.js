@@ -152,6 +152,7 @@
     drawingManager: null,
     authUI: null,
     activeChartKey: "",
+    renderSeq: 0,
     liveFeed: typeof window.LiveCryptoFeed === "function" ? new window.LiveCryptoFeed() : null,
     pendingTextCallback: null,
     searchTimer: null,
@@ -285,6 +286,7 @@
 
   function tfLabel(tf) {
     const t = tr();
+    if (tf === "1mo" || tf === "1M") return t.monthly || "1M";
     if (tf === "1wk" || tf === "1w") return t.weekly || "1W";
     if (tf === "1d") return t.daily || "1D";
     return String(tf || "1d").toUpperCase();
@@ -1508,6 +1510,7 @@
 
   async function renderChart(item) {
     if (!item) return;
+    const renderToken = (state.renderSeq += 1);
     if (state.liveFeed) state.liveFeed.stop();
     if (els.liveBadge) els.liveBadge.classList.add("hidden");
 
@@ -1545,7 +1548,8 @@
       }
     }
 
-    if (state.selectedId !== item.id) return;
+    if (renderToken !== state.renderSeq || state.selectedId !== item.id) return;
+    clearPatternOverlays();
     state.currentCandles = candles;
     const curOpts = chartThemeOptions();
     state.chart.applyOptions({
@@ -1584,8 +1588,12 @@
 
     state.candleSeries.setData(formatMainSeriesData(candles));
 
+    const autoZones = (state.showAutoLines && !item.isFreeAsset && !isIntraday && Array.isArray(item.zn) && item.zn.length)
+      ? item.zn
+      : [];
+
     if (state.showAutoLines && !item.isFreeAsset && !isIntraday) {
-      const lines = Array.isArray(item.ln) ? item.ln : [];
+      const lines = (!autoZones.length && Array.isArray(item.ln)) ? item.ln : [];
       for (let i = 0; i < lines.length; i += 1) {
         const pair = lines[i];
         if (!Array.isArray(pair) || pair.length < 2) continue;
@@ -1664,6 +1672,7 @@
     state.activeChartKey = activeKey;
     if (state.drawingManager) {
       state.drawingManager.setContext(activeKey, candles);
+      state.drawingManager.setAutoZones(autoZones);
     }
     if (state.authUI) {
       state.authUI.onChartKeyLoaded(activeKey);
@@ -1756,7 +1765,7 @@
 
     let y = headerH;
     ctx.drawImage(mainShot, 0, y);
-    if (drawCanvas && !state.drawingManager.hidden) {
+    if (drawCanvas && (!state.drawingManager.hidden || state.drawingManager.hasAutoZones())) {
       ctx.drawImage(drawCanvas, 0, y, mainShot.width, mainShot.height);
     }
     y += mainShot.height;
@@ -1799,7 +1808,7 @@
     if (state.wlTab === "patterns") {
       return state.patternItems;
     }
-    const tfPref = state.chartTf === "1wk" ? "1wk" : "1d";
+    const tfPref = (state.chartTf === "1wk" || state.chartTf === "1mo") ? state.chartTf : "1d";
     const list = [];
     for (let i = 0; i < state.allSymbolItems.length; i += 1) {
       const symObj = state.allSymbolItems[i];
@@ -1897,7 +1906,10 @@
       clearPatternOverlays();
       clearIndicatorOverlays();
       if (state.candleSeries) state.candleSeries.setData([]);
-      if (state.drawingManager) state.drawingManager.setContext("", []);
+      if (state.drawingManager) {
+        state.drawingManager.setContext("", []);
+        state.drawingManager.setAutoZones([]);
+      }
     }
   }
 
@@ -2021,9 +2033,9 @@
       if (match) {
         state.wlTab = "patterns";
         state.filters.pattern = pat;
+        state.selectedId = match.id;
         syncWlTabs();
         applyFilters();
-        selectItem(match, state.filtered.indexOf(match));
         return true;
       }
     }
@@ -2031,7 +2043,7 @@
     const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
-      if (tf === "1d" || tf === "1wk") state.chartTf = tf;
+      if (tf === "1d" || tf === "1wk" || tf === "1mo") state.chartTf = tf;
       syncWlTabs();
       applyFilters();
       const target = state.filtered.find(function (it) { return it.s === sym; });
