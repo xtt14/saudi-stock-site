@@ -1,0 +1,1837 @@
+(function () {
+  "use strict";
+
+  const SAFE_CHART_KEY = /^[A-Za-z0-9._-]{1,32}$/;
+  const SAFE_SYM = /^[A-Za-z0-9._-]{1,20}$/;
+  const THEME_KEY = "tv_patterns_theme";
+  const LANG_KEY = "tv_patterns_lang";
+  const FAVS_KEY = "tv_patterns_favs";
+  const IND_KEY = "tv_patterns_inds";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  const PATTERN_CATEGORIES = [
+    { id: "wedges", i18nKey: "catWedges", keys: ["falling_wedge", "rising_wedge"] },
+    { id: "reversals", i18nKey: "catReversals", keys: ["head_and_shoulders", "inverse_head_and_shoulders", "double_bottom", "double_top"] },
+    { id: "triangles", i18nKey: "catTriangles", keys: ["ascending_triangle", "descending_triangle", "symmetrical_triangle"] },
+    { id: "continuation", i18nKey: "catContinuation", keys: ["cup_and_handle", "bull_flag", "bear_flag"] },
+    { id: "supply_demand", i18nKey: "catSupplyDemand", keys: ["demand_zone", "supply_zone"] },
+  ];
+
+  const COLOR_SWATCHES = [
+    { hex: "#2962ff", cls: "swatch-blue", label: "Blue" },
+    { hex: "#f59e0b", cls: "swatch-amber", label: "Amber" },
+    { hex: "#26a69a", cls: "swatch-teal", label: "Teal" },
+    { hex: "#ef5350", cls: "swatch-red", label: "Red" },
+    { hex: "#ab47bc", cls: "swatch-purple", label: "Purple" },
+    { hex: "#9aa0ae", cls: "swatch-gray", label: "Gray" },
+  ];
+
+  const TOOLBAR_SPEC = [
+    { kind: "tool", id: "cursor", paths: ["M5 3l11 8-5 1.5L9 18 5 3z"] },
+    { kind: "sep" },
+    { kind: "tool", id: "trendline", paths: ["M4 17L17 4"], circles: [[4, 17, 1.5], [17, 4, 1.5]] },
+    { kind: "tool", id: "ray", paths: ["M4 17L19 2", "M14 2h5v5"], circles: [[4, 17, 1.5]] },
+    { kind: "tool", id: "extended", paths: ["M2 19L19 2"], circles: [[7.5, 13.5, 1.4], [13.5, 7.5, 1.4]] },
+    { kind: "tool", id: "hline", paths: ["M2 10.5h17"], circles: [[10.5, 10.5, 1.5]] },
+    { kind: "tool", id: "hray", paths: ["M5 10.5h14"], circles: [[5, 10.5, 1.5]] },
+    { kind: "tool", id: "vline", paths: ["M10.5 2v17"], circles: [[10.5, 10.5, 1.5]] },
+    { kind: "tool", id: "channel", paths: ["M3 14L15 4", "M6 18L18 8", "M4.5 16L16.5 6"] },
+    { kind: "sep" },
+    { kind: "tool", id: "fib", paths: ["M3 4h15", "M3 8.5h15", "M3 13h15", "M3 17.5h15"] },
+    { kind: "tool", id: "fib_ext", paths: ["M3 16l5-9 4 5 6-8", "M11 6h8", "M11 10h8"] },
+    { kind: "sep" },
+    { kind: "tool", id: "rect", paths: ["M4 5h13v11H4z"] },
+    { kind: "tool", id: "ellipse", ellipses: [[10.5, 10.5, 7, 5]] },
+    { kind: "tool", id: "polyline", paths: ["M3 15l4-7 4 5 4-8 3 4"] },
+    { kind: "tool", id: "brush", paths: ["M4 16c2-5 4-5 6 0s4 2 7-9"] },
+    { kind: "tool", id: "text", paths: ["M4 5h13", "M10.5 5v12", "M8 17h5"] },
+    { kind: "sep" },
+    { kind: "tool", id: "long_pos", paths: ["M4 4h13v7H4z", "M4 11h13v6H4z", "M10.5 9V6", "M8.5 7.5L10.5 5.5 12.5 7.5"] },
+    { kind: "tool", id: "short_pos", paths: ["M4 4h13v6H4z", "M4 10h13v7H4z", "M10.5 12v3", "M8.5 13.5L10.5 15.5 12.5 13.5"] },
+    { kind: "tool", id: "measure", paths: ["M3 14L14 3l4 4L7 18z", "M7 10l2 2", "M10 7l2 2"] },
+    { kind: "sep" },
+    { kind: "action", id: "magnet", paths: ["M6 4v7a4.5 4.5 0 0 0 9 0V4", "M4.5 4h3", "M13.5 4h3"] },
+    { kind: "action", id: "hide", paths: ["M2.5 10.5S5.5 5 10.5 5s8 5.5 8 5.5-3 5.5-8 5.5-8-5.5-8-5.5z"], circles: [[10.5, 10.5, 2.2]] },
+    { kind: "action", id: "undo", paths: ["M7 7H4v3", "M4 10a6.5 6.5 0 1 1 2 5"] },
+    { kind: "action", id: "clear", paths: ["M4 6h13", "M8 6V4h5v2", "M6 6l1 12h7l1-12"] },
+  ];
+
+  const state = {
+    lang: "ar",
+    theme: "dark",
+    wlTab: "all", // Default calm TradingView view: all | favs | patterns
+    catalog: [],
+    catalogCounts: {},
+    metaInfo: { scanned: 0, at: "" },
+    patternItems: [],
+    allSymbolItems: [],
+    byId: new Map(),
+    filtered: [],
+    selectedId: null,
+    selectedItem: null,
+    currentCandles: [],
+    favorites: new Set(),
+    indicators: {
+      volume: true,
+      ema20: false,
+      ema50: false,
+      ema200: false,
+      sma20: false,
+      bb: false,
+      vwap: false,
+      rsi: false,
+      macd: false,
+    },
+    logScale: false,
+    showAutoLines: true,
+    chartTf: "1d",
+    filters: {
+      pattern: "all",
+      market: "all",
+      patTf: "all",
+      status: "all",
+      direction: "all",
+      search: "",
+    },
+    sortKey: "sc",
+    sortDir: "desc",
+    chartCache: new Map(),
+    inflight: new Map(),
+    chart: null,
+    candleSeries: null,
+    volumeSeries: null,
+    overlaySeries: [],
+    indicatorSeries: [],
+    priceLines: [],
+    rsiChart: null,
+    rsiSeries: null,
+    macdChart: null,
+    macdSeries: [],
+    syncingRange: false,
+    drawingManager: null,
+    liveFeed: typeof window.LiveCryptoFeed === "function" ? new window.LiveCryptoFeed() : null,
+    pendingTextCallback: null,
+    searchTimer: null,
+  };
+
+  const els = {
+    root: document.documentElement,
+    brandName: document.getElementById("brand-name"),
+    metaSummary: document.getElementById("meta-summary"),
+    liveBadge: document.getElementById("live-badge"),
+    themeToggle: document.getElementById("theme-toggle"),
+    themeIconSun: document.getElementById("theme-icon-sun"),
+    themeIconMoon: document.getElementById("theme-icon-moon"),
+    langToggle: document.getElementById("lang-toggle"),
+    toggleLog: document.getElementById("toggle-log"),
+    toggleAutoLines: document.getElementById("toggle-auto-lines"),
+    btnExportPng: document.getElementById("btn-export-png"),
+    btnShareLink: document.getElementById("btn-share-link"),
+    indicatorsBtn: document.getElementById("indicators-btn"),
+    indicatorsMenu: document.getElementById("indicators-menu"),
+    patternsOpenBtn: document.getElementById("patterns-open-btn"),
+    patternsBadge: document.getElementById("patterns-badge"),
+    patternsModalBackdrop: document.getElementById("patterns-modal-backdrop"),
+    patternsModalClose: document.getElementById("patterns-modal-close"),
+    pmTf: document.getElementById("pm-tf"),
+    pmStatus: document.getElementById("pm-status"),
+    pmDirection: document.getElementById("pm-direction"),
+    pmShowAll: document.getElementById("pm-show-all"),
+    pmGrid: document.getElementById("pm-grid"),
+    activePatternBar: document.getElementById("active-pattern-bar"),
+    activePatText: document.getElementById("active-pat-text"),
+    activePatChange: document.getElementById("active-pat-change"),
+    activePatClear: document.getElementById("active-pat-clear"),
+    btnExportDrawings: document.getElementById("btn-export-drawings"),
+    btnImportDrawings: document.getElementById("btn-import-drawings"),
+    importDrawingsFile: document.getElementById("import-drawings-file"),
+    filterSearch: document.getElementById("filter-search"),
+    watchlistCount: document.getElementById("watchlist-count"),
+    colSecondHead: document.getElementById("col-second-head"),
+    tbody: document.getElementById("watchlist-tbody"),
+    dtFavBtn: document.getElementById("dt-fav-btn"),
+    dtSymbol: document.getElementById("dt-symbol"),
+    dtName: document.getElementById("dt-name"),
+    dtStatus: document.getElementById("dt-status"),
+    dtPrice: document.getElementById("dt-price"),
+    dtChange: document.getElementById("dt-change"),
+    dtMeta: document.getElementById("dt-meta"),
+    dtLevelsGrid: document.getElementById("dt-levels-grid"),
+    dtBreakout: document.getElementById("dt-breakout"),
+    dtTarget: document.getElementById("dt-target"),
+    dtStop: document.getElementById("dt-stop"),
+    dtDates: document.getElementById("dt-dates"),
+    dtSummary: document.getElementById("dt-summary"),
+    chartHeadline: document.getElementById("chart-headline"),
+    chartOhlc: document.getElementById("chart-ohlc"),
+    chartIndLegend: document.getElementById("chart-ind-legend"),
+    chartBox: document.getElementById("chart-box"),
+    rsiPane: document.getElementById("rsi-pane"),
+    rsiBox: document.getElementById("rsi-box"),
+    macdPane: document.getElementById("macd-pane"),
+    macdBox: document.getElementById("macd-box"),
+    drawToolbar: document.getElementById("draw-toolbar"),
+    drawProps: document.getElementById("draw-props"),
+    drawToolLabel: document.getElementById("draw-tool-label"),
+    drawColors: document.getElementById("draw-colors"),
+    drawWidth: document.getElementById("draw-width"),
+    drawLineStyle: document.getElementById("draw-linestyle"),
+    drawDeleteSel: document.getElementById("draw-delete-sel"),
+    drawDone: document.getElementById("draw-done"),
+    textModal: document.getElementById("text-modal"),
+    textModalInput: document.getElementById("text-modal-input"),
+    textModalOk: document.getElementById("text-modal-ok"),
+    textModalCancel: document.getElementById("text-modal-cancel"),
+  };
+
+  function tr() {
+    const dict = window.APP_I18N || {};
+    return dict[state.lang] || dict.ar || {};
+  }
+
+  function patLabel(key) {
+    const t = tr();
+    return (t.patterns && t.patterns[key]) || key;
+  }
+
+  function mktLabel(code, fallback) {
+    const t = tr();
+    if (state.lang === "en") return (t.markets && t.markets[code]) || code;
+    return fallback || (t.markets && t.markets[code]) || code;
+  }
+
+  function tfLabel(tf) {
+    const t = tr();
+    if (tf === "1wk" || tf === "1w") return t.weekly || "1W";
+    if (tf === "1d") return t.daily || "1D";
+    return String(tf || "1d").toUpperCase();
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function fmtNum(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    return Math.abs(v) >= 10 ? v.toFixed(2) : v.toFixed(3);
+  }
+
+  function fmtPct(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    return (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+  }
+
+  function loadFavorites() {
+    try {
+      const raw = window.localStorage.getItem(FAVS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr)) {
+        for (let i = 0; i < arr.length; i += 1) {
+          if (typeof arr[i] === "string" && SAFE_SYM.test(arr[i])) state.favorites.add(arr[i]);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function saveFavorites() {
+    try {
+      window.localStorage.setItem(FAVS_KEY, JSON.stringify(Array.from(state.favorites)));
+    } catch (_) {}
+  }
+
+  function toggleFavorite(symbol) {
+    if (!symbol) return;
+    if (state.favorites.has(symbol)) state.favorites.delete(symbol);
+    else state.favorites.add(symbol);
+    saveFavorites();
+    if (state.selectedItem && state.selectedItem.s === symbol) {
+      updateFavStar(els.dtFavBtn, symbol);
+    }
+    if (state.wlTab === "favs") applyFilters();
+    else renderWatchlist();
+  }
+
+  function updateFavStar(btn, symbol) {
+    const starred = Boolean(symbol && state.favorites.has(symbol));
+    btn.textContent = starred ? "★" : "☆";
+    btn.classList.toggle("starred", starred);
+  }
+
+  function loadIndicators() {
+    try {
+      const raw = window.localStorage.getItem(IND_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === "object") {
+        const keys = Object.keys(state.indicators);
+        for (let i = 0; i < keys.length; i += 1) {
+          if (typeof obj[keys[i]] === "boolean") state.indicators[keys[i]] = obj[keys[i]];
+        }
+      }
+    } catch (_) {}
+  }
+
+  function saveIndicators() {
+    try {
+      window.localStorage.setItem(IND_KEY, JSON.stringify(state.indicators));
+    } catch (_) {}
+  }
+
+  function syncIndicatorCheckboxes() {
+    const boxes = els.indicatorsMenu.querySelectorAll("input[data-ind]");
+    let activeCount = 0;
+    for (let i = 0; i < boxes.length; i += 1) {
+      const k = boxes[i].dataset.ind;
+      const checked = Boolean(state.indicators[k]);
+      boxes[i].checked = checked;
+      if (checked) activeCount += 1;
+    }
+    els.indicatorsBtn.classList.toggle("active-soft", activeCount > 0);
+  }
+
+  function readInitialLang() {
+    const params = new URLSearchParams(window.location.search);
+    const urlLang = params.get("lang");
+    if (urlLang === "en" || urlLang === "ar") return urlLang;
+    try {
+      const saved = window.localStorage.getItem(LANG_KEY);
+      if (saved === "en" || saved === "ar") return saved;
+    } catch (_) {}
+    return "ar";
+  }
+
+  function applyLang(lang, rerender) {
+    state.lang = lang === "en" ? "en" : "ar";
+    const t = tr();
+    els.root.lang = state.lang;
+    els.root.dir = t.dir || "rtl";
+    document.title = t.pageTitle || t.brand;
+    els.brandName.textContent = t.brand;
+    els.langToggle.textContent = t.langBtn;
+    els.filterSearch.placeholder = t.searchPlaceholder;
+    els.textModalInput.placeholder = t.notePlaceholder;
+
+    const nodes = document.querySelectorAll("[data-i18n]");
+    for (let i = 0; i < nodes.length; i += 1) {
+      const key = nodes[i].dataset.i18n;
+      if (key && typeof t[key] === "string") {
+        nodes[i].textContent = t[key];
+      }
+    }
+
+    const toolBtns = els.drawToolbar.querySelectorAll("button[data-draw-tool], button[data-draw-action]");
+    for (let i = 0; i < toolBtns.length; i += 1) {
+      const id = toolBtns[i].dataset.drawTool || toolBtns[i].dataset.drawAction;
+      const tip = (t.tools && t.tools[id]) || id;
+      toolBtns[i].title = tip;
+      toolBtns[i].setAttribute("aria-label", tip);
+    }
+
+    updateMetaBanner();
+    try {
+      window.localStorage.setItem(LANG_KEY, state.lang);
+    } catch (_) {}
+
+    if (rerender) {
+      renderPatternsModalGrid();
+      updateActivePatternBar();
+      applyFilters();
+      if (state.selectedItem) updateShareUrl(state.selectedItem);
+      if (state.drawingManager) state.drawingManager.requestRender();
+    }
+  }
+
+  function updateMetaBanner() {
+    if (!state.metaInfo.scanned) return;
+    els.metaSummary.textContent = state.metaInfo.at;
+  }
+
+  function buildSvgIcon(spec) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 21 21");
+    svg.setAttribute("aria-hidden", "true");
+    if (spec.paths) {
+      for (let i = 0; i < spec.paths.length; i += 1) {
+        const p = document.createElementNS(SVG_NS, "path");
+        p.setAttribute("d", spec.paths[i]);
+        svg.appendChild(p);
+      }
+    }
+    if (spec.circles) {
+      for (let i = 0; i < spec.circles.length; i += 1) {
+        const c = document.createElementNS(SVG_NS, "circle");
+        c.setAttribute("cx", String(spec.circles[i][0]));
+        c.setAttribute("cy", String(spec.circles[i][1]));
+        c.setAttribute("r", String(spec.circles[i][2]));
+        svg.appendChild(c);
+      }
+    }
+    if (spec.ellipses) {
+      for (let i = 0; i < spec.ellipses.length; i += 1) {
+        const e = document.createElementNS(SVG_NS, "ellipse");
+        e.setAttribute("cx", String(spec.ellipses[i][0]));
+        e.setAttribute("cy", String(spec.ellipses[i][1]));
+        e.setAttribute("rx", String(spec.ellipses[i][2]));
+        e.setAttribute("ry", String(spec.ellipses[i][3]));
+        svg.appendChild(e);
+      }
+    }
+    return svg;
+  }
+
+  function buildDrawingToolbar() {
+    clearNode(els.drawToolbar);
+    for (let i = 0; i < TOOLBAR_SPEC.length; i += 1) {
+      const item = TOOLBAR_SPEC[i];
+      if (item.kind === "sep") {
+        const sep = document.createElement("div");
+        sep.className = "dt-sep";
+        els.drawToolbar.appendChild(sep);
+        continue;
+      }
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tool-btn";
+      if (item.kind === "tool") {
+        btn.dataset.drawTool = item.id;
+        if (item.id === "cursor") btn.classList.add("active");
+      } else {
+        btn.dataset.drawAction = item.id;
+        if (item.id === "magnet") btn.classList.add("active-toggle");
+      }
+      btn.appendChild(buildSvgIcon(item));
+      els.drawToolbar.appendChild(btn);
+    }
+
+    clearNode(els.drawColors);
+    for (let i = 0; i < COLOR_SWATCHES.length; i += 1) {
+      const sw = COLOR_SWATCHES[i];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "swatch " + sw.cls + (i === 0 ? " active" : "");
+      btn.dataset.colorHex = sw.hex;
+      btn.title = sw.label;
+      els.drawColors.appendChild(btn);
+    }
+  }
+
+  function renderPatternsModalGrid() {
+    const t = tr();
+    clearNode(els.pmGrid);
+
+    for (let i = 0; i < PATTERN_CATEGORIES.length; i += 1) {
+      const cat = PATTERN_CATEGORIES[i];
+      const section = document.createElement("div");
+
+      const heading = document.createElement("h3");
+      heading.className = "pm-cat-title";
+      heading.textContent = t[cat.i18nKey] || cat.id;
+      section.appendChild(heading);
+
+      const grid = document.createElement("div");
+      grid.className = "pm-cards";
+
+      for (let j = 0; j < cat.keys.length; j += 1) {
+        const key = cat.keys[j];
+        const cnt = Number(state.catalogCounts[key]) || 0;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "pm-card" + (state.wlTab === "patterns" && state.filters.pattern === key ? " active" : "");
+        card.dataset.pickPattern = key;
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "pm-card-name";
+        nameEl.textContent = patLabel(key);
+        card.appendChild(nameEl);
+
+        const cntEl = document.createElement("span");
+        cntEl.className = "pm-card-cnt";
+        cntEl.textContent = String(cnt);
+        card.appendChild(cntEl);
+
+        grid.appendChild(card);
+      }
+
+      section.appendChild(grid);
+      els.pmGrid.appendChild(section);
+    }
+  }
+
+  function openPatternsModal() {
+    els.pmTf.value = state.filters.patTf;
+    els.pmStatus.value = state.filters.status;
+    els.pmDirection.value = state.filters.direction;
+    renderPatternsModalGrid();
+    els.patternsModalBackdrop.classList.remove("hidden");
+  }
+
+  function closePatternsModal() {
+    els.patternsModalBackdrop.classList.add("hidden");
+  }
+
+  function updateActivePatternBar() {
+    const isPat = state.wlTab === "patterns";
+    els.activePatternBar.classList.toggle("hidden", !isPat);
+    els.patternsOpenBtn.classList.toggle("active-soft", isPat);
+    if (!isPat) return;
+
+    const t = tr();
+    const parts = [];
+    parts.push(state.filters.pattern === "all" ? t.allPatterns : patLabel(state.filters.pattern));
+    if (state.filters.patTf !== "all") parts.push(tfLabel(state.filters.patTf));
+    if (state.filters.status === "breakout") parts.push(t.breakoutShort);
+    else if (state.filters.status === "forming") parts.push(t.forming);
+    if (state.filters.direction === "bullish") parts.push(t.bullish);
+    else if (state.filters.direction === "bearish") parts.push(t.bearish);
+    els.activePatText.textContent = parts.join(" · ");
+  }
+
+  function syncDrawingUI(ds) {
+    const toolBtns = els.drawToolbar.querySelectorAll("button[data-draw-tool]");
+    for (let i = 0; i < toolBtns.length; i += 1) {
+      toolBtns[i].classList.toggle("active", toolBtns[i].dataset.drawTool === ds.tool);
+    }
+    const magBtn = els.drawToolbar.querySelector('button[data-draw-action="magnet"]');
+    if (magBtn) magBtn.classList.toggle("active-toggle", ds.magnet);
+    const hideBtn = els.drawToolbar.querySelector('button[data-draw-action="hide"]');
+    if (hideBtn) hideBtn.classList.toggle("active-toggle", ds.hidden);
+    const undoBtn = els.drawToolbar.querySelector('button[data-draw-action="undo"]');
+    if (undoBtn) undoBtn.disabled = !ds.canUndo;
+    const clearBtn = els.drawToolbar.querySelector('button[data-draw-action="clear"]');
+    if (clearBtn) clearBtn.disabled = ds.count === 0;
+
+    const showProps = ds.tool !== "cursor" || Boolean(ds.selected);
+    els.drawProps.classList.toggle("hidden", !showProps);
+
+    if (showProps) {
+      const t = tr();
+      const activeType = ds.selected ? ds.selected.type : ds.tool;
+      els.drawToolLabel.textContent = (t.tools && t.tools[activeType]) || activeType;
+
+      const curColor = (ds.selected && ds.selected.color) || ds.color;
+      const curWidth = String((ds.selected && ds.selected.width) || ds.width);
+      const curStyle = (ds.selected && ds.selected.lineStyle) || ds.lineStyle;
+
+      const swatches = els.drawColors.querySelectorAll("button.swatch");
+      for (let i = 0; i < swatches.length; i += 1) {
+        swatches[i].classList.toggle("active", swatches[i].dataset.colorHex === curColor);
+      }
+      els.drawWidth.value = curWidth;
+      els.drawLineStyle.value = curStyle;
+      els.drawDeleteSel.classList.toggle("hidden", !ds.selected);
+      els.drawDone.classList.toggle("hidden", ds.tool !== "polyline");
+    }
+  }
+
+  function openTextModal(callback) {
+    state.pendingTextCallback = callback;
+    els.textModalInput.value = "";
+    els.textModal.classList.remove("hidden");
+    els.textModalInput.focus();
+  }
+
+  function closeTextModal(submit) {
+    const cb = state.pendingTextCallback;
+    const val = els.textModalInput.value;
+    state.pendingTextCallback = null;
+    els.textModal.classList.add("hidden");
+    if (submit && typeof cb === "function") cb(val);
+  }
+
+  function readSavedTheme() {
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch (_) {}
+    return "dark";
+  }
+
+  function chartThemeOptions() {
+    const dark = state.theme === "dark";
+    return {
+      layout: {
+        background: { type: "solid", color: dark ? "#0c0e12" : "#ffffff" },
+        textColor: dark ? "#9aa0ae" : "#22272e",
+        fontFamily: 'Tahoma, "Segoe UI", Arial, sans-serif',
+        fontSize: 11,
+      },
+      grid: {
+        vertLines: { color: dark ? "#161a22" : "#f0f2f5" },
+        horzLines: { color: dark ? "#161a22" : "#f0f2f5" },
+      },
+      rightPriceScale: {
+        borderColor: dark ? "#242936" : "#dfe3e8",
+        mode: state.logScale ? 1 : 0,
+      },
+      timeScale: {
+        borderColor: dark ? "#242936" : "#dfe3e8",
+        timeVisible: false,
+      },
+      crosshair: { mode: 0 },
+    };
+  }
+
+  function applyTheme(theme) {
+    const next = theme === "light" ? "light" : "dark";
+    state.theme = next;
+    els.root.setAttribute("data-theme", next);
+    els.themeIconSun.classList.toggle("hidden", next !== "dark");
+    els.themeIconMoon.classList.toggle("hidden", next === "dark");
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch (_) {}
+
+    const opts = chartThemeOptions();
+    if (state.chart) state.chart.applyOptions(opts);
+    if (state.rsiChart) state.rsiChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
+    if (state.macdChart) state.macdChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
+
+    if (state.selectedItem) renderChart(state.selectedItem);
+    if (state.drawingManager) state.drawingManager.requestRender();
+  }
+
+  function syncSubChartsRange(sourceChart, range) {
+    if (state.syncingRange || !range) return;
+    state.syncingRange = true;
+    try {
+      if (state.chart && state.chart !== sourceChart) state.chart.timeScale().setVisibleLogicalRange(range);
+      if (state.rsiChart && state.rsiChart !== sourceChart && state.indicators.rsi) state.rsiChart.timeScale().setVisibleLogicalRange(range);
+      if (state.macdChart && state.macdChart !== sourceChart && state.indicators.macd) state.macdChart.timeScale().setVisibleLogicalRange(range);
+    } catch (_) {}
+    state.syncingRange = false;
+  }
+
+  function ensureChart() {
+    if (state.chart || !window.LightweightCharts) return;
+    const w = Math.max(300, els.chartBox.clientWidth || 700);
+    const h = Math.max(220, els.chartBox.clientHeight || 460);
+    state.chart = window.LightweightCharts.createChart(
+      els.chartBox,
+      Object.assign({ width: w, height: h }, chartThemeOptions())
+    );
+    state.candleSeries = state.chart.addCandlestickSeries({
+      upColor: "#26a69a",
+      downColor: "#ef5350",
+      borderUpColor: "#26a69a",
+      borderDownColor: "#ef5350",
+      wickUpColor: "#26a69a",
+      wickDownColor: "#ef5350",
+    });
+
+    state.chart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+      syncSubChartsRange(state.chart, range);
+    });
+
+    state.chart.subscribeCrosshairMove(function (param) {
+      if (!param || !param.time || !state.candleSeries) return;
+      const bar = param.seriesData.get(state.candleSeries);
+      if (!bar) return;
+      els.chartOhlc.textContent =
+        "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
+    });
+
+    if (typeof window.ChartDrawingManager === "function") {
+      state.drawingManager = new window.ChartDrawingManager({
+        container: els.chartBox,
+        chart: state.chart,
+        series: state.candleSeries,
+        getTheme: function () { return state.theme; },
+        getLang: function () { return state.lang; },
+        onStateChange: syncDrawingUI,
+        onRequestText: openTextModal,
+      });
+    }
+
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(function () {
+        if (state.chart) {
+          const cw = els.chartBox.clientWidth;
+          const ch = els.chartBox.clientHeight;
+          if (cw > 100 && ch > 100) {
+            state.chart.resize(cw, ch);
+            if (state.drawingManager) state.drawingManager.resize();
+          }
+        }
+        if (state.rsiChart && !els.rsiPane.classList.contains("hidden")) {
+          const rw = els.rsiBox.clientWidth;
+          const rh = els.rsiBox.clientHeight;
+          if (rw > 100 && rh > 40) state.rsiChart.resize(rw, rh);
+        }
+        if (state.macdChart && !els.macdPane.classList.contains("hidden")) {
+          const mw = els.macdBox.clientWidth;
+          const mh = els.macdBox.clientHeight;
+          if (mw > 100 && mh > 40) state.macdChart.resize(mw, mh);
+        }
+      });
+      ro.observe(els.chartBox);
+      ro.observe(els.rsiBox);
+      ro.observe(els.macdBox);
+    }
+  }
+
+  function ensureRsiChart() {
+    if (state.rsiChart || !window.LightweightCharts) return;
+    const opts = chartThemeOptions();
+    state.rsiChart = window.LightweightCharts.createChart(els.rsiBox, {
+      width: Math.max(300, els.rsiBox.clientWidth || 700),
+      height: Math.max(80, els.rsiBox.clientHeight || 118),
+      layout: opts.layout,
+      grid: opts.grid,
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
+      crosshair: { mode: 0 },
+    });
+    state.rsiSeries = state.rsiChart.addLineSeries({ color: "#ab47bc", lineWidth: 1.6, priceLineVisible: false });
+    state.rsiSeries.createPriceLine({ price: 70, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+    state.rsiSeries.createPriceLine({ price: 30, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+    state.rsiChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+      syncSubChartsRange(state.rsiChart, range);
+    });
+  }
+
+  function ensureMacdChart() {
+    if (state.macdChart || !window.LightweightCharts) return;
+    const opts = chartThemeOptions();
+    state.macdChart = window.LightweightCharts.createChart(els.macdBox, {
+      width: Math.max(300, els.macdBox.clientWidth || 700),
+      height: Math.max(80, els.macdBox.clientHeight || 118),
+      layout: opts.layout,
+      grid: opts.grid,
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
+      crosshair: { mode: 0 },
+    });
+    const histSeries = state.macdChart.addHistogramSeries({ priceLineVisible: false });
+    const macdLine = state.macdChart.addLineSeries({ color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
+    const sigLine = state.macdChart.addLineSeries({ color: "#f59e0b", lineWidth: 1.4, priceLineVisible: false });
+    state.macdSeries = [histSeries, macdLine, sigLine];
+    state.macdChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+      syncSubChartsRange(state.macdChart, range);
+    });
+  }
+
+  function clearPatternOverlays() {
+    if (!state.chart) return;
+    for (let i = 0; i < state.overlaySeries.length; i += 1) {
+      try { state.chart.removeSeries(state.overlaySeries[i]); } catch (_) {}
+    }
+    state.overlaySeries = [];
+    if (state.candleSeries) {
+      for (let i = 0; i < state.priceLines.length; i += 1) {
+        try { state.candleSeries.removePriceLine(state.priceLines[i]); } catch (_) {}
+      }
+      state.priceLines = [];
+    }
+  }
+
+  function clearIndicatorOverlays() {
+    if (!state.chart) return;
+    if (state.volumeSeries) {
+      try { state.chart.removeSeries(state.volumeSeries); } catch (_) {}
+      state.volumeSeries = null;
+    }
+    for (let i = 0; i < state.indicatorSeries.length; i += 1) {
+      try { state.chart.removeSeries(state.indicatorSeries[i]); } catch (_) {}
+    }
+    state.indicatorSeries = [];
+  }
+
+  function renderIndicators(candles) {
+    clearIndicatorOverlays();
+    const ind = state.indicators;
+    const TI = window.TechnicalIndicators;
+    if (!TI || !state.chart || !candles.length) {
+      els.rsiPane.classList.add("hidden");
+      els.macdPane.classList.add("hidden");
+      els.chartIndLegend.textContent = "";
+      return;
+    }
+
+    const legendParts = [];
+    if (ind.volume) {
+      const volData = TI.calcVolumeHistogram(candles, state.theme === "dark");
+      if (volData.length) {
+        state.volumeSeries = state.chart.addHistogramSeries({
+          priceFormat: { type: "volume" },
+          priceScaleId: "vol",
+          priceLineVisible: false,
+          lastValueVisible: false,
+        });
+        state.chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
+        state.volumeSeries.setData(volData);
+      }
+    }
+
+    const addOverlayLine = function (data, color, lineWidth, lineStyle) {
+      if (!data.length) return;
+      const s = state.chart.addLineSeries({
+        color: color,
+        lineWidth: lineWidth || 1.4,
+        lineStyle: lineStyle || 0,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      s.setData(data);
+      state.indicatorSeries.push(s);
+    };
+
+    if (ind.ema20) {
+      const d = TI.calcEMA(candles, 20);
+      addOverlayLine(d, "#f59e0b", 1.5);
+      if (d.length) legendParts.push("EMA20 " + fmtNum(d[d.length - 1].value));
+    }
+    if (ind.ema50) {
+      const d = TI.calcEMA(candles, 50);
+      addOverlayLine(d, "#2962ff", 1.5);
+      if (d.length) legendParts.push("EMA50 " + fmtNum(d[d.length - 1].value));
+    }
+    if (ind.ema200) {
+      const d = TI.calcEMA(candles, 200);
+      addOverlayLine(d, "#ab47bc", 1.7);
+      if (d.length) legendParts.push("EMA200 " + fmtNum(d[d.length - 1].value));
+    }
+    if (ind.sma20) {
+      const d = TI.calcSMA(candles, 20);
+      addOverlayLine(d, "#06b6d4", 1.4);
+      if (d.length) legendParts.push("SMA20 " + fmtNum(d[d.length - 1].value));
+    }
+    if (ind.bb) {
+      const bb = TI.calcBollinger(candles, 20, 2);
+      addOverlayLine(bb.upper, "#64748b", 1.1, 2);
+      addOverlayLine(bb.middle, "#94a3b8", 1.1, 0);
+      addOverlayLine(bb.lower, "#64748b", 1.1, 2);
+      if (bb.upper.length) legendParts.push("BB(20,2)");
+    }
+    if (ind.vwap) {
+      const d = TI.calcRollingVWAP(candles, 20);
+      addOverlayLine(d, "#ec4899", 1.4);
+      if (d.length) legendParts.push("VWAP " + fmtNum(d[d.length - 1].value));
+    }
+
+    els.rsiPane.classList.toggle("hidden", !ind.rsi);
+    if (ind.rsi) {
+      ensureRsiChart();
+      const rsiData = TI.calcRSI(candles, 14);
+      state.rsiSeries.setData(rsiData);
+      if (rsiData.length) legendParts.push("RSI " + rsiData[rsiData.length - 1].value.toFixed(1));
+      const rw = els.rsiBox.clientWidth;
+      const rh = els.rsiBox.clientHeight;
+      if (rw > 100 && rh > 40) state.rsiChart.resize(rw, rh);
+    }
+
+    els.macdPane.classList.toggle("hidden", !ind.macd);
+    if (ind.macd) {
+      ensureMacdChart();
+      const m = TI.calcMACD(candles, 12, 26, 9);
+      state.macdSeries[0].setData(m.hist);
+      state.macdSeries[1].setData(m.macd);
+      state.macdSeries[2].setData(m.signal);
+      if (m.macd.length) legendParts.push("MACD " + fmtNum(m.macd[m.macd.length - 1].value));
+      const mw = els.macdBox.clientWidth;
+      const mh = els.macdBox.clientHeight;
+      if (mw > 100 && mh > 40) state.macdChart.resize(mw, mh);
+    }
+
+    els.chartIndLegend.textContent = legendParts.join("  ·  ");
+
+    window.requestAnimationFrame(function () {
+      if (state.chart) {
+        const cw = els.chartBox.clientWidth;
+        const ch = els.chartBox.clientHeight;
+        if (cw > 100 && ch > 100) state.chart.resize(cw, ch);
+        const range = state.chart.timeScale().getVisibleLogicalRange();
+        syncSubChartsRange(state.chart, range);
+      }
+      if (state.drawingManager) state.drawingManager.resize();
+    });
+  }
+
+  function lineStyle(kind) {
+    const dark = state.theme === "dark";
+    if (kind === "resistance") return { color: dark ? "#ef5350" : "#c92a2a", lineWidth: 2, lineStyle: 0 };
+    if (kind === "support") return { color: dark ? "#26a69a" : "#0f7b55", lineWidth: 2, lineStyle: 0 };
+    if (kind === "neckline") return { color: dark ? "#f59e0b" : "#b45309", lineWidth: 2, lineStyle: 2 };
+    if (kind === "pole") return { color: dark ? "#4c8bf5" : "#1d4ed8", lineWidth: 2, lineStyle: 0 };
+    return { color: dark ? "#60a5fa" : "#2563eb", lineWidth: 2, lineStyle: 0 };
+  }
+
+  function fetchCandles(chartKey) {
+    if (typeof chartKey !== "string" || !SAFE_CHART_KEY.test(chartKey)) {
+      return Promise.reject(new Error("Invalid chart key"));
+    }
+    if (state.chartCache.has(chartKey)) return Promise.resolve(state.chartCache.get(chartKey));
+    if (state.inflight.has(chartKey)) return state.inflight.get(chartKey);
+
+    const req = fetch("data/charts/" + encodeURIComponent(chartKey) + ".json")
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        return resp.json();
+      })
+      .then(function (raw) {
+        const arr = Array.isArray(raw) ? raw : [];
+        const out = new Array(arr.length);
+        let len = 0;
+        for (let i = 0; i < arr.length; i += 1) {
+          const r = arr[i];
+          if (!Array.isArray(r) || r.length < 5) continue;
+          const o = Number(r[1]);
+          const h = Number(r[2]);
+          const l = Number(r[3]);
+          const c = Number(r[4]);
+          const v = r.length >= 6 ? Number(r[5]) : 0;
+          if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
+          out[len] = { time: String(r[0]), open: o, high: h, low: l, close: c, volume: Number.isFinite(v) ? v : 0 };
+          len += 1;
+        }
+        out.length = len;
+        state.chartCache.set(chartKey, out);
+        state.inflight.delete(chartKey);
+        return out;
+      })
+      .catch(function (err) {
+        state.inflight.delete(chartKey);
+        throw err;
+      });
+    state.inflight.set(chartKey, req);
+    return req;
+  }
+
+  function prefetchNeighbors(index) {
+    for (let offset = 1; offset <= 2; offset += 1) {
+      const next = state.filtered[index + offset];
+      if (next && !state.chartCache.has(next.ck) && !state.inflight.has(next.ck)) {
+        fetchCandles(next.ck).catch(function () {});
+      }
+    }
+  }
+
+  function updateShareUrl(item) {
+    if (!item || !window.history || typeof window.history.replaceState !== "function") return;
+    const params = new URLSearchParams();
+    params.set("s", item.s);
+    params.set("tf", item.tf);
+    if (item.p && !item.isFreeAsset) params.set("p", item.p);
+    params.set("lang", state.lang);
+    try {
+      window.history.replaceState(null, "", "?" + params.toString());
+    } catch (_) {}
+  }
+
+  function syncTopTfButtons(tf, isCrypto) {
+    const tfBtns = document.querySelectorAll("button[data-tf]");
+    for (let i = 0; i < tfBtns.length; i += 1) {
+      const btn = tfBtns[i];
+      if (btn.classList.contains("crypto-only")) {
+        btn.classList.toggle("hidden", !isCrypto);
+      }
+      btn.classList.toggle("active", btn.dataset.tf === tf);
+    }
+  }
+
+  function updateDetails(item) {
+    const t = tr();
+    const isFree = Boolean(item.isFreeAsset);
+    const displayName = state.lang === "en" && item.ne ? item.ne : item.n;
+    const tfName = tfLabel(item.tf);
+    const mkt = mktLabel(item.m, item.ml);
+
+    updateFavStar(els.dtFavBtn, item.s);
+    els.dtSymbol.textContent = item.s;
+    els.dtName.textContent = displayName;
+    els.dtName.title = displayName;
+    els.dtName.dir = "auto";
+
+    els.dtPrice.textContent = fmtNum(item.lp);
+    els.dtChange.textContent = fmtPct(item.cp);
+    els.dtChange.className = "dt-change num " + (item.cp > 0 ? "c-up" : item.cp < 0 ? "c-down" : "c-neutral");
+
+    if (isFree) {
+      els.dtStatus.textContent = t.noPattern;
+      els.dtStatus.className = "status-tag status-forming";
+      els.dtMeta.textContent = mkt + " · " + tfName;
+      els.dtLevelsGrid.classList.add("hidden");
+      els.dtSummary.textContent = t.freeChartNote;
+      els.chartHeadline.textContent = item.s + " · " + displayName + " · " + tfName;
+    } else {
+      const pName = patLabel(item.p);
+      els.dtStatus.textContent = item.st === "breakout" ? t.breakout : t.forming;
+      els.dtStatus.className = "status-tag " + (item.st === "breakout" ? "status-breakout" : "status-forming");
+      els.dtMeta.textContent = mkt + " · " + tfName + " · " + pName;
+      els.dtLevelsGrid.classList.remove("hidden");
+      els.dtBreakout.textContent = fmtNum(item.bk);
+      els.dtTarget.textContent = fmtNum(item.tg);
+      els.dtStop.textContent = fmtNum(item.sl);
+      els.dtDates.textContent = item.sd.slice(2) + " ← " + item.ed.slice(2);
+      els.dtSummary.textContent = state.lang === "en"
+        ? (pName + " (" + (item.st === "breakout" ? "Breakout" : "Forming") + ") · Level " + fmtNum(item.bk) + " · Target " + fmtNum(item.tg))
+        : (item.sm || "");
+      els.chartHeadline.textContent = item.s + " · " + displayName + " · " + tfName + " · " + pName;
+    }
+  }
+
+  async function renderChart(item) {
+    if (!item) return;
+    if (state.liveFeed) state.liveFeed.stop();
+    if (els.liveBadge) els.liveBadge.classList.add("hidden");
+
+    const isLiveCrypto = Boolean(state.liveFeed && item.m === "crypto" && state.liveFeed.supports(item.s));
+    const activeTf = isLiveCrypto && item.isFreeAsset ? state.chartTf : item.tf;
+    syncTopTfButtons(activeTf, isLiveCrypto);
+    updateDetails(Object.assign({}, item, { tf: activeTf }));
+    updateShareUrl(Object.assign({}, item, { tf: activeTf }));
+    ensureChart();
+    if (!state.chart || !state.candleSeries) return;
+
+    clearPatternOverlays();
+
+    let candles = [];
+    let isIntraday = false;
+    let usingBinance = false;
+
+    if (isLiveCrypto) {
+      try {
+        const res = await state.liveFeed.fetchKlines(item.s, activeTf);
+        candles = res.candles;
+        isIntraday = res.isIntraday;
+        usingBinance = true;
+      } catch (_) {
+        // Fallback to static daily/weekly JSON if Binance REST is unreachable
+      }
+    }
+
+    if (!candles.length) {
+      try {
+        candles = await fetchCandles(item.ck);
+      } catch (_) {
+        els.chartOhlc.textContent = "—";
+        return;
+      }
+    }
+
+    if (state.selectedId !== item.id) return;
+    state.currentCandles = candles;
+    state.chart.applyOptions({ timeScale: { timeVisible: isIntraday, secondsVisible: false } });
+
+    if (!candles.length) {
+      state.candleSeries.setData([]);
+      renderIndicators([]);
+      if (state.drawingManager) state.drawingManager.setContext(item.s + "_" + activeTf, []);
+      return;
+    }
+
+    const validDates = new Set();
+    for (let i = 0; i < candles.length; i += 1) validDates.add(candles[i].time);
+    const firstDate = candles[0].time;
+    const lastDate = candles[candles.length - 1].time;
+    const lastBar = candles[candles.length - 1];
+
+    els.chartOhlc.textContent =
+      "O " + fmtNum(lastBar.open) + "   H " + fmtNum(lastBar.high) + "   L " + fmtNum(lastBar.low) + "   C " + fmtNum(lastBar.close);
+
+    if (usingBinance && candles.length >= 2) {
+      const prevC = candles[candles.length - 2].close;
+      const pct = prevC > 0 ? ((lastBar.close - prevC) / prevC) * 100 : 0;
+      els.dtPrice.textContent = fmtNum(lastBar.close);
+      els.dtChange.textContent = fmtPct(pct);
+      els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
+    }
+
+    state.candleSeries.setData(candles);
+
+    if (state.showAutoLines && !item.isFreeAsset && !isIntraday) {
+      const lines = Array.isArray(item.ln) ? item.ln : [];
+      for (let i = 0; i < lines.length; i += 1) {
+        const pair = lines[i];
+        if (!Array.isArray(pair) || pair.length < 2) continue;
+        const kind = String(pair[0]);
+        const pts = Array.isArray(pair[1]) ? pair[1] : [];
+        const seriesPts = [];
+        for (let j = 0; j < pts.length; j += 1) {
+          const pt = pts[j];
+          if (!Array.isArray(pt) || pt.length < 2) continue;
+          let dt = String(pt[0]);
+          const v = Number(pt[1]);
+          if (!Number.isFinite(v)) continue;
+          if (!validDates.has(dt)) {
+            if (dt < firstDate) dt = firstDate;
+            else if (dt > lastDate) dt = lastDate;
+            else continue;
+          }
+          if (seriesPts.length && seriesPts[seriesPts.length - 1].time === dt) continue;
+          seriesPts.push({ time: dt, value: v });
+        }
+        if (seriesPts.length < 2) continue;
+        const st = lineStyle(kind);
+        const ls = state.chart.addLineSeries({
+          color: st.color,
+          lineWidth: st.lineWidth,
+          lineStyle: st.lineStyle,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        ls.setData(seriesPts);
+        state.overlaySeries.push(ls);
+      }
+
+      const dark = state.theme === "dark";
+      if (typeof item.tg === "number" && Number.isFinite(item.tg)) {
+        state.priceLines.push(
+          state.candleSeries.createPriceLine({
+            price: item.tg,
+            color: dark ? "#26a69a" : "#0f7b55",
+            lineWidth: 1,
+            lineStyle: 3,
+            axisLabelVisible: true,
+            title: "",
+          })
+        );
+      }
+      if (typeof item.sl === "number" && Number.isFinite(item.sl)) {
+        state.priceLines.push(
+          state.candleSeries.createPriceLine({
+            price: item.sl,
+            color: dark ? "#ef5350" : "#c92a2a",
+            lineWidth: 1,
+            lineStyle: 3,
+            axisLabelVisible: true,
+            title: "",
+          })
+        );
+      }
+    }
+
+    renderIndicators(candles);
+    state.chart.timeScale().fitContent();
+    const range = state.chart.timeScale().getVisibleLogicalRange();
+    syncSubChartsRange(state.chart, range);
+
+    if (state.drawingManager) {
+      state.drawingManager.setContext(item.s + "_" + activeTf, candles);
+    }
+
+    if (isLiveCrypto && usingBinance) {
+      const liveItemId = item.id;
+      const dark = state.theme === "dark";
+      const upVolCol = dark ? "rgba(38, 166, 154, 0.34)" : "rgba(15, 123, 85, 0.28)";
+      const dnVolCol = dark ? "rgba(239, 83, 80, 0.34)" : "rgba(201, 42, 42, 0.28)";
+
+      state.liveFeed.subscribe(item.s, activeTf, {
+        onStatus: function (st) {
+          if (state.selectedId !== liveItemId || !els.liveBadge) return;
+          els.liveBadge.classList.toggle("hidden", st !== "live");
+        },
+        onBar: function (bar) {
+          if (state.selectedId !== liveItemId || !state.candleSeries) return;
+          state.candleSeries.update({
+            time: bar.time,
+            open: bar.open,
+            high: bar.high,
+            low: bar.low,
+            close: bar.close,
+          });
+          if (state.volumeSeries && state.indicators.volume) {
+            state.volumeSeries.update({
+              time: bar.time,
+              value: bar.volume,
+              color: bar.close >= bar.open ? upVolCol : dnVolCol,
+            });
+          }
+
+          const arr = state.currentCandles;
+          let isNewBar = false;
+          if (arr.length && arr[arr.length - 1].time === bar.time) {
+            arr[arr.length - 1] = bar;
+          } else {
+            arr.push(bar);
+            isNewBar = true;
+          }
+
+          els.dtPrice.textContent = fmtNum(bar.close);
+          els.chartOhlc.textContent =
+            "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
+
+          if (arr.length >= 2) {
+            const prev = arr[arr.length - 2].close;
+            const pct = prev > 0 ? ((bar.close - prev) / prev) * 100 : 0;
+            els.dtChange.textContent = fmtPct(pct);
+            els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
+          }
+
+          if (isNewBar) {
+            renderIndicators(arr);
+          }
+          if (state.drawingManager) state.drawingManager.requestRender();
+        },
+      });
+    }
+  }
+
+  function exportChartPNG() {
+    if (!state.chart || !state.selectedItem) return;
+    const mainShot = state.chart.takeScreenshot();
+    const rsiShot = state.indicators.rsi && state.rsiChart ? state.rsiChart.takeScreenshot() : null;
+    const macdShot = state.indicators.macd && state.macdChart ? state.macdChart.takeScreenshot() : null;
+    const drawCanvas = state.drawingManager ? state.drawingManager.getCanvas() : null;
+
+    const headerH = 34;
+    const totalW = mainShot.width;
+    const totalH = headerH + mainShot.height + (rsiShot ? rsiShot.height : 0) + (macdShot ? macdShot.height : 0);
+
+    const out = document.createElement("canvas");
+    out.width = totalW;
+    out.height = totalH;
+    const ctx = out.getContext("2d");
+    const dark = state.theme === "dark";
+
+    ctx.fillStyle = dark ? "#0c0e12" : "#ffffff";
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    ctx.fillStyle = dark ? "#131722" : "#f7f8fa";
+    ctx.fillRect(0, 0, totalW, headerH);
+    ctx.fillStyle = dark ? "#eef0f4" : "#0d1015";
+    ctx.font = 'bold 14px Tahoma, "Segoe UI", Arial, sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    ctx.fillText(els.chartHeadline.textContent || state.selectedItem.s, 14, headerH / 2);
+
+    ctx.fillStyle = dark ? "#868c9a" : "#606975";
+    ctx.font = '12px Tahoma, "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(tr().brand, totalW - 14, headerH / 2);
+
+    let y = headerH;
+    ctx.drawImage(mainShot, 0, y);
+    if (drawCanvas && !state.drawingManager.hidden) {
+      ctx.drawImage(drawCanvas, 0, y, mainShot.width, mainShot.height);
+    }
+    y += mainShot.height;
+    if (rsiShot) {
+      ctx.drawImage(rsiShot, 0, y);
+      y += rsiShot.height;
+    }
+    if (macdShot) {
+      ctx.drawImage(macdShot, 0, y);
+    }
+
+    const filename = state.selectedItem.s + "_" + state.selectedItem.tf + "_chart.png";
+    out.toBlob(function (blob) {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }, "image/png");
+  }
+
+  function getActiveSourceList() {
+    if (state.wlTab === "patterns") {
+      return state.patternItems;
+    }
+    const tfPref = state.chartTf === "1wk" ? "1wk" : "1d";
+    const list = [];
+    for (let i = 0; i < state.allSymbolItems.length; i += 1) {
+      const symObj = state.allSymbolItems[i];
+      if (state.wlTab === "favs" && !state.favorites.has(symObj.s)) continue;
+      const tf = symObj.tfs.indexOf(tfPref) !== -1 ? tfPref : symObj.tfs[0];
+      if (!tf) continue;
+      const id = "free_" + symObj.s + "_" + tf;
+      const entry = {
+        id: id,
+        isFreeAsset: true,
+        s: symObj.s,
+        n: symObj.n,
+        ne: symObj.ne || symObj.n,
+        m: symObj.m,
+        ml: symObj.ml,
+        tf: tf,
+        p: "",
+        d: "neutral",
+        st: "forming",
+        sc: symObj.pc || 0,
+        lp: symObj.lp,
+        cp: symObj.cp,
+        ck: symObj.s + "_" + tf,
+        _q: symObj._q,
+      };
+      state.byId.set(id, entry);
+      list.push(entry);
+    }
+    return list;
+  }
+
+  function applyFilters() {
+    const t = tr();
+    const f = state.filters;
+    const q = f.search.trim().toLowerCase();
+    const source = getActiveSourceList();
+    const isPatternMode = state.wlTab === "patterns";
+
+    els.colSecondHead.textContent = isPatternMode ? t.colPattern : t.colMarket;
+    updateActivePatternBar();
+
+    const out = [];
+    for (let i = 0; i < source.length; i += 1) {
+      const it = source[i];
+      if (f.market !== "all" && it.m !== f.market) continue;
+      if (isPatternMode) {
+        if (f.pattern !== "all" && it.p !== f.pattern) continue;
+        if (f.patTf !== "all" && it.tf !== f.patTf) continue;
+        if (f.status !== "all" && it.st !== f.status) continue;
+        if (f.direction !== "all" && it.d !== f.direction) continue;
+      }
+      if (q && it._q.indexOf(q) === -1) continue;
+      out.push(it);
+    }
+
+    const key = state.sortKey;
+    const dir = state.sortDir === "asc" ? 1 : -1;
+    if (isPatternMode || key !== "sc") {
+      out.sort(function (a, b) {
+        const va = a[key];
+        const vb = b[key];
+        if (typeof va === "number" && typeof vb === "number") return (va - vb) * dir;
+        return String(va || "").localeCompare(String(vb || ""), state.lang) * dir;
+      });
+    }
+
+    state.filtered = out;
+    els.watchlistCount.textContent = out.length + " " + t.stockUnit;
+    renderWatchlist();
+
+    if (out.length > 0) {
+      const existing = out.find(function (x) { return x.id === state.selectedId; });
+      if (existing) selectItem(existing, out.indexOf(existing));
+      else {
+        const sameSym = state.selectedItem ? out.find(function (x) { return x.s === state.selectedItem.s; }) : null;
+        if (sameSym) selectItem(sameSym, out.indexOf(sameSym));
+        else selectItem(out[0], 0);
+      }
+    } else {
+      state.selectedId = null;
+      state.selectedItem = null;
+      els.dtSymbol.textContent = "—";
+      els.dtName.textContent = state.wlTab === "favs" ? t.noFavs : t.noMatches;
+      els.dtPrice.textContent = "—";
+      els.dtChange.textContent = "—";
+      els.dtMeta.textContent = "—";
+      els.dtSummary.textContent = "";
+      els.chartHeadline.textContent = t.noMatches;
+      els.chartOhlc.textContent = "";
+      els.chartIndLegend.textContent = "";
+      clearPatternOverlays();
+      clearIndicatorOverlays();
+      if (state.candleSeries) state.candleSeries.setData([]);
+      if (state.drawingManager) state.drawingManager.setContext("", []);
+    }
+  }
+
+  function renderWatchlist() {
+    const t = tr();
+    clearNode(els.tbody);
+    if (!state.filtered.length) {
+      const trEl = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.className = "empty-cell";
+      td.textContent = state.wlTab === "favs" ? t.noFavs : t.noMatches;
+      trEl.appendChild(td);
+      els.tbody.appendChild(trEl);
+      return;
+    }
+
+    const isPatternMode = state.wlTab === "patterns";
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < state.filtered.length; i += 1) {
+      const it = state.filtered[i];
+      const row = document.createElement("tr");
+      row.dataset.id = it.id;
+      row.dataset.idx = String(i);
+      if (it.id === state.selectedId) row.className = "selected";
+
+      const tdSym = document.createElement("td");
+      const symWrap = document.createElement("div");
+      symWrap.className = "sym-row";
+
+      const star = document.createElement("button");
+      star.type = "button";
+      star.className = "star-btn";
+      star.dataset.favSym = it.s;
+      updateFavStar(star, it.s);
+      symWrap.appendChild(star);
+
+      const sMain = document.createElement("span");
+      sMain.className = "sym-main";
+      sMain.textContent = it.s;
+      symWrap.appendChild(sMain);
+      tdSym.appendChild(symWrap);
+
+      const sSub = document.createElement("span");
+      sSub.className = "sym-sub";
+      sSub.textContent = mktLabel(it.m, it.ml) + " · " + tfLabel(it.tf);
+      tdSym.appendChild(sSub);
+      row.appendChild(tdSym);
+
+      const tdSecond = document.createElement("td");
+      const pMain = document.createElement("span");
+      if (isPatternMode) {
+        pMain.className = "pat-cell-main " + (it.d === "bullish" ? "c-up" : it.d === "bearish" ? "c-down" : "c-neutral");
+        pMain.textContent = patLabel(it.p);
+        const pSub = document.createElement("span");
+        pSub.className = "pat-cell-sub";
+        pSub.textContent = it.st === "breakout" ? t.breakoutShort : t.forming;
+        tdSecond.appendChild(pMain);
+        tdSecond.appendChild(pSub);
+      } else {
+        pMain.className = "pat-cell-main";
+        pMain.textContent = state.lang === "en" && it.ne ? it.ne : it.n;
+        pMain.title = pMain.textContent;
+        const pSub = document.createElement("span");
+        pSub.className = "pat-cell-sub";
+        pSub.textContent = it.sc > 0 ? (it.sc + " " + t.tabPatterns) : mktLabel(it.m, it.ml);
+        tdSecond.appendChild(pMain);
+        tdSecond.appendChild(pSub);
+      }
+      row.appendChild(tdSecond);
+
+      const tdPrice = document.createElement("td");
+      tdPrice.className = "num";
+      tdPrice.textContent = fmtNum(it.lp);
+      row.appendChild(tdPrice);
+
+      const tdChg = document.createElement("td");
+      tdChg.className = "num " + (it.cp > 0 ? "c-up" : it.cp < 0 ? "c-down" : "c-neutral");
+      tdChg.textContent = fmtPct(it.cp);
+      row.appendChild(tdChg);
+
+      frag.appendChild(row);
+    }
+    els.tbody.appendChild(frag);
+  }
+
+  function selectItem(item, idx) {
+    if (!item) return;
+    const prevRow = els.tbody.querySelector("tr.selected");
+    if (prevRow) prevRow.classList.remove("selected");
+
+    state.selectedId = item.id;
+    state.selectedItem = item;
+    const nextRow = els.tbody.querySelector('tr[data-id="' + CSS.escape(item.id) + '"]');
+    if (nextRow) {
+      nextRow.classList.add("selected");
+      nextRow.scrollIntoView({ block: "nearest" });
+    }
+    renderChart(item);
+    if (typeof idx === "number" && idx >= 0) prefetchNeighbors(idx);
+  }
+
+  function syncWlTabs() {
+    const tabs = document.querySelectorAll("button[data-wl-tab]");
+    for (let i = 0; i < tabs.length; i += 1) {
+      tabs[i].classList.toggle("active", tabs[i].dataset.wlTab === state.wlTab);
+    }
+  }
+
+  function applyUrlSelection() {
+    const params = new URLSearchParams(window.location.search);
+    const sym = (params.get("s") || "").trim().toUpperCase();
+    const tf = (params.get("tf") || "").trim();
+    const pat = (params.get("p") || "").trim();
+    if (!sym || !SAFE_SYM.test(sym)) return false;
+
+    if (pat) {
+      const match = state.patternItems.find(function (it) {
+        return it.s === sym && (!tf || it.tf === tf) && it.p === pat;
+      });
+      if (match) {
+        state.wlTab = "patterns";
+        state.filters.pattern = pat;
+        syncWlTabs();
+        applyFilters();
+        selectItem(match, state.filtered.indexOf(match));
+        return true;
+      }
+    }
+
+    const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
+    if (symObj) {
+      state.wlTab = "all";
+      if (tf === "1d" || tf === "1wk") state.chartTf = tf;
+      syncWlTabs();
+      applyFilters();
+      const target = state.filtered.find(function (it) { return it.s === sym; });
+      if (target) {
+        selectItem(target, state.filtered.indexOf(target));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function bindEvents() {
+    els.themeToggle.addEventListener("click", function () {
+      applyTheme(state.theme === "dark" ? "light" : "dark");
+    });
+
+    els.langToggle.addEventListener("click", function () {
+      applyLang(state.lang === "ar" ? "en" : "ar", true);
+    });
+
+    els.toggleLog.addEventListener("click", function () {
+      state.logScale = !state.logScale;
+      els.toggleLog.classList.toggle("active-soft", state.logScale);
+      if (state.chart) state.chart.priceScale("right").applyOptions({ mode: state.logScale ? 1 : 0 });
+      if (state.drawingManager) state.drawingManager.requestRender();
+    });
+
+    els.toggleAutoLines.addEventListener("click", function () {
+      state.showAutoLines = !state.showAutoLines;
+      els.toggleAutoLines.classList.toggle("active-soft", state.showAutoLines);
+      if (state.selectedItem) renderChart(state.selectedItem);
+    });
+
+    els.btnExportPng.addEventListener("click", exportChartPNG);
+
+    els.btnShareLink.addEventListener("click", function () {
+      const url = window.location.href;
+      const btn = els.btnShareLink;
+      btn.classList.add("active-soft");
+      setTimeout(function () { btn.classList.remove("active-soft"); }, 1200);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).catch(function () {});
+      }
+    });
+
+    // Topbar timeframe toggle (supports intraday 1m/5m/15m/1h/4h for crypto + 1d/1wk for all)
+    const tfBtns = document.querySelectorAll("button[data-tf]");
+    for (let i = 0; i < tfBtns.length; i += 1) {
+      tfBtns[i].addEventListener("click", function (ev) {
+        const val = ev.currentTarget.dataset.tf;
+        const isCrypto = Boolean(state.selectedItem && state.selectedItem.m === "crypto");
+        state.chartTf = val;
+        if (isCrypto && state.selectedItem) {
+          renderChart(Object.assign({}, state.selectedItem, { tf: val, isFreeAsset: true }));
+          return;
+        }
+        if (state.wlTab === "patterns") {
+          state.filters.patTf = val;
+        }
+        syncTopTfButtons(val, false);
+        applyFilters();
+      });
+    }
+
+    // Indicators dropdown
+    els.indicatorsBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      els.indicatorsMenu.classList.toggle("hidden");
+    });
+
+    document.addEventListener("click", function (ev) {
+      if (!els.indicatorsMenu.classList.contains("hidden") && !ev.target.closest(".popover-anchor")) {
+        els.indicatorsMenu.classList.add("hidden");
+      }
+    });
+
+    els.indicatorsMenu.addEventListener("change", function (ev) {
+      const box = ev.target.closest("input[data-ind]");
+      if (!box) return;
+      state.indicators[box.dataset.ind] = Boolean(box.checked);
+      saveIndicators();
+      syncIndicatorCheckboxes();
+      renderIndicators(state.currentCandles);
+    });
+
+    // Pattern Scanner Modal (on-demand!)
+    els.patternsOpenBtn.addEventListener("click", openPatternsModal);
+    els.activePatChange.addEventListener("click", openPatternsModal);
+    els.patternsModalClose.addEventListener("click", closePatternsModal);
+    els.patternsModalBackdrop.addEventListener("click", function (ev) {
+      if (ev.target === els.patternsModalBackdrop) closePatternsModal();
+    });
+
+    els.pmShowAll.addEventListener("click", function () {
+      state.filters.pattern = "all";
+      state.filters.patTf = els.pmTf.value;
+      state.filters.status = els.pmStatus.value;
+      state.filters.direction = els.pmDirection.value;
+      state.wlTab = "patterns";
+      syncWlTabs();
+      closePatternsModal();
+      applyFilters();
+    });
+
+    els.pmGrid.addEventListener("click", function (ev) {
+      const card = ev.target.closest("button[data-pick-pattern]");
+      if (!card) return;
+      state.filters.pattern = card.dataset.pickPattern;
+      state.filters.patTf = els.pmTf.value;
+      state.filters.status = els.pmStatus.value;
+      state.filters.direction = els.pmDirection.value;
+      state.wlTab = "patterns";
+      syncWlTabs();
+      closePatternsModal();
+      applyFilters();
+    });
+
+    els.activePatClear.addEventListener("click", function () {
+      state.filters.pattern = "all";
+      state.filters.patTf = "all";
+      state.filters.status = "all";
+      state.filters.direction = "all";
+      applyFilters();
+    });
+
+    // Drawings Backup Export/Import
+    els.btnExportDrawings.addEventListener("click", function () {
+      if (!state.drawingManager) return;
+      const txt = state.drawingManager.exportAllJSON();
+      const blob = new Blob([txt], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "chart_drawings_backup.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    });
+
+    els.btnImportDrawings.addEventListener("click", function () {
+      els.importDrawingsFile.click();
+    });
+
+    els.importDrawingsFile.addEventListener("change", function () {
+      const file = els.importDrawingsFile.files && els.importDrawingsFile.files[0];
+      if (!file || !state.drawingManager) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        state.drawingManager.importAllJSON(String(reader.result || ""));
+        els.importDrawingsFile.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    // Watchlist tabs
+    const wlTabs = document.querySelectorAll("button[data-wl-tab]");
+    for (let i = 0; i < wlTabs.length; i += 1) {
+      wlTabs[i].addEventListener("click", function (ev) {
+        state.wlTab = ev.currentTarget.dataset.wlTab;
+        syncWlTabs();
+        applyFilters();
+      });
+    }
+
+    // Market pills inside Watchlist
+    const mktBtns = document.querySelectorAll("button[data-market]");
+    for (let i = 0; i < mktBtns.length; i += 1) {
+      mktBtns[i].addEventListener("click", function (ev) {
+        const val = ev.currentTarget.dataset.market;
+        state.filters.market = val;
+        for (let j = 0; j < mktBtns.length; j += 1) {
+          mktBtns[j].classList.toggle("active", mktBtns[j].dataset.market === val);
+        }
+        applyFilters();
+      });
+    }
+
+    els.dtFavBtn.addEventListener("click", function () {
+      if (state.selectedItem) toggleFavorite(state.selectedItem.s);
+    });
+
+    // Drawing toolbar
+    els.drawToolbar.addEventListener("click", function (ev) {
+      const btn = ev.target.closest("button");
+      if (!btn || !state.drawingManager) return;
+      if (btn.dataset.drawTool) {
+        state.drawingManager.setTool(btn.dataset.drawTool);
+        return;
+      }
+      const action = btn.dataset.drawAction;
+      if (action === "magnet") state.drawingManager.setMagnet(!state.drawingManager.magnet);
+      else if (action === "hide") state.drawingManager.setHidden(!state.drawingManager.hidden);
+      else if (action === "undo") state.drawingManager.undo();
+      else if (action === "clear") state.drawingManager.clearAll();
+    });
+
+    els.drawColors.addEventListener("click", function (ev) {
+      const btn = ev.target.closest("button[data-color-hex]");
+      if (!btn || !state.drawingManager) return;
+      state.drawingManager.setStyle({ color: btn.dataset.colorHex });
+    });
+    els.drawWidth.addEventListener("change", function () {
+      if (state.drawingManager) state.drawingManager.setStyle({ width: Number(els.drawWidth.value) });
+    });
+    els.drawLineStyle.addEventListener("change", function () {
+      if (state.drawingManager) state.drawingManager.setStyle({ lineStyle: els.drawLineStyle.value });
+    });
+    els.drawDeleteSel.addEventListener("click", function () {
+      if (state.drawingManager) state.drawingManager.deleteSelected();
+    });
+    els.drawDone.addEventListener("click", function () {
+      if (state.drawingManager) state.drawingManager.finishDraft(false);
+    });
+
+    els.textModalOk.addEventListener("click", function () { closeTextModal(true); });
+    els.textModalCancel.addEventListener("click", function () { closeTextModal(false); });
+    els.textModalInput.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); closeTextModal(true); }
+      else if (ev.key === "Escape") { ev.preventDefault(); closeTextModal(false); }
+    });
+
+    // Watchlist clicks + hover prefetch
+    els.tbody.addEventListener("click", function (ev) {
+      const starBtn = ev.target.closest("button[data-fav-sym]");
+      if (starBtn) {
+        ev.stopPropagation();
+        toggleFavorite(starBtn.dataset.favSym);
+        return;
+      }
+      const trEl = ev.target.closest("tr[data-id]");
+      if (!trEl) return;
+      const it = state.byId.get(trEl.dataset.id);
+      if (it) selectItem(it, Number(trEl.dataset.idx));
+    });
+
+    els.tbody.addEventListener("mouseover", function (ev) {
+      const trEl = ev.target.closest("tr[data-id]");
+      if (!trEl) return;
+      const it = state.byId.get(trEl.dataset.id);
+      if (it && !state.chartCache.has(it.ck) && !state.inflight.has(it.ck)) {
+        fetchCandles(it.ck).catch(function () {});
+      }
+    });
+
+    els.filterSearch.addEventListener("input", function () {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(function () {
+        state.filters.search = els.filterSearch.value;
+        applyFilters();
+      }, 60);
+    });
+
+    const ths = document.querySelectorAll("th.sortable");
+    for (let i = 0; i < ths.length; i += 1) {
+      ths[i].addEventListener("click", function (ev) {
+        const key = ev.currentTarget.dataset.sort;
+        if (!key) return;
+        if (state.sortKey === key) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        else {
+          state.sortKey = key;
+          state.sortDir = key === "s" || key === "p" ? "asc" : "desc";
+        }
+        applyFilters();
+      });
+    }
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT" || ev.target.tagName === "TEXTAREA")) {
+        return;
+      }
+      if (ev.key === "Escape") {
+        closePatternsModal();
+        els.indicatorsMenu.classList.add("hidden");
+        if (state.drawingManager) state.drawingManager.setTool("cursor");
+        return;
+      }
+      if (!els.patternsModalBackdrop.classList.contains("hidden")) return;
+
+      if (state.drawingManager) {
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+          ev.preventDefault();
+          state.drawingManager.undo();
+          return;
+        }
+        if (ev.key === "Enter" && state.drawingManager.draft && state.drawingManager.draft.type === "polyline") {
+          ev.preventDefault();
+          state.drawingManager.finishDraft(false);
+          return;
+        }
+        if ((ev.key === "Delete" || ev.key === "Backspace") && state.drawingManager.selectedId) {
+          ev.preventDefault();
+          state.drawingManager.deleteSelected();
+          return;
+        }
+      }
+      if (!state.filtered.length || (ev.key !== "ArrowDown" && ev.key !== "ArrowUp")) return;
+      ev.preventDefault();
+      const idx = state.filtered.findIndex(function (x) { return x.id === state.selectedId; });
+      const next = ev.key === "ArrowDown" ? Math.min(state.filtered.length - 1, Math.max(0, idx + 1)) : Math.max(0, idx - 1);
+      selectItem(state.filtered[next], next);
+    });
+  }
+
+  async function init() {
+    loadFavorites();
+    loadIndicators();
+    buildDrawingToolbar();
+    syncIndicatorCheckboxes();
+    applyTheme(readSavedTheme());
+    applyLang(readInitialLang(), false);
+    bindEvents();
+
+    try {
+      const results = await Promise.all([
+        fetch("data/patterns.json", { cache: "no-cache" }).then(function (r) {
+          if (!r.ok) throw new Error("patterns HTTP " + r.status);
+          return r.json();
+        }),
+        fetch("data/symbols.json", { cache: "no-cache" })
+          .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+          .catch(function () { return { items: [] }; }),
+      ]);
+
+      const pData = results[0];
+      const sData = results[1];
+      const pItems = Array.isArray(pData && pData.items) ? pData.items : [];
+      const sItems = Array.isArray(sData && sData.items) ? sData.items : [];
+
+      for (let i = 0; i < pItems.length; i += 1) {
+        const it = pItems[i];
+        const arP = (window.APP_I18N && window.APP_I18N.ar.patterns[it.p]) || "";
+        const enP = (window.APP_I18N && window.APP_I18N.en.patterns[it.p]) || "";
+        it._q = (it.s + " " + it.n + " " + arP + " " + enP).toLowerCase();
+        state.byId.set(it.id, it);
+      }
+      for (let i = 0; i < sItems.length; i += 1) {
+        const it = sItems[i];
+        it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + it.ml).toLowerCase();
+      }
+
+      state.patternItems = pItems;
+      state.allSymbolItems = sItems;
+      state.catalog = Array.isArray(pData.catalog) ? pData.catalog : [];
+      state.catalogCounts = {};
+      for (let i = 0; i < state.catalog.length; i += 1) {
+        state.catalogCounts[state.catalog[i].k] = state.catalog[i].c;
+      }
+      state.metaInfo = { scanned: Number(pData.scanned) || sItems.length, at: String(pData.at || "—") };
+      els.patternsBadge.textContent = String(pItems.length);
+
+      updateMetaBanner();
+      renderPatternsModalGrid();
+
+      if (!applyUrlSelection()) {
+        applyFilters();
+      }
+    } catch (_) {
+      els.metaSummary.textContent = "—";
+      clearNode(els.tbody);
+      const trEl = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.className = "empty-cell";
+      td.textContent = tr().noMatches;
+      trEl.appendChild(td);
+      els.tbody.appendChild(trEl);
+    }
+  }
+
+  init();
+})();

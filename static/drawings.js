@@ -1,0 +1,1187 @@
+(function () {
+  "use strict";
+
+  const STORAGE_PREFIX = "tv_drawings_v1_";
+  const FIB_RETRACE_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618];
+  const FIB_EXT_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2.618];
+
+  const TOOL_META = {
+    cursor: { ar: "تحديد / تحريك", points: 0 },
+    trendline: { ar: "خط اتجاه", points: 2 },
+    ray: { ar: "شعاع اتجاه", points: 2 },
+    extended: { ar: "خط ممتد", points: 2 },
+    hline: { ar: "خط أفقي", points: 1 },
+    hray: { ar: "شعاع أفقي", points: 1 },
+    vline: { ar: "خط عمودي", points: 1 },
+    channel: { ar: "قناة متوازية", points: 3 },
+    rect: { ar: "مستطيل / منطقة", points: 2 },
+    fib: { ar: "تصحيح فيبوناتشي", points: 2 },
+    fib_ext: { ar: "امتداد فيبوناتشي", points: 3 },
+    long_pos: { ar: "صفقة شراء (R:R)", points: 1 },
+    short_pos: { ar: "صفقة بيع (R:R)", points: 1 },
+    measure: { ar: "مسطرة قياس", points: 2 },
+    polyline: { ar: "مسار / موجات", points: -1 },
+    ellipse: { ar: "دائرة / بيضاوي", points: 2 },
+    brush: { ar: "فرشاة حرة", points: -2 },
+    text: { ar: "نص / ملاحظة", points: 1 },
+  };
+
+  function fmtPrice(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "";
+    return Math.abs(v) >= 10 ? v.toFixed(2) : v.toFixed(3);
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function distToInfiniteLine(px, py, x1, y1, x2, y2, rayOnly) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+    if (rayOnly && t < 0) t = 0;
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = String(hex || "#2962ff").replace("#", "");
+    if (clean.length !== 6) return "rgba(41, 98, 255, " + alpha + ")";
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+      return "rgba(41, 98, 255, " + alpha + ")";
+    }
+    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+  }
+
+  function makeId() {
+    return "d_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+  }
+
+  class ChartDrawingManager {
+    constructor(options) {
+      this.container = options.container;
+      this.chart = options.chart;
+      this.series = options.series;
+      this.getTheme = options.getTheme || function () { return "dark"; };
+      this.getLang = options.getLang || function () { return "ar"; };
+      this.onStateChange = options.onStateChange || function () {};
+      this.onRequestText = options.onRequestText || null;
+
+      this.candles = [];
+      this.chartKey = "";
+      this.drawings = [];
+      this.undoStack = [];
+      this.hidden = false;
+      this.magnet = true;
+      this.activeTool = "cursor";
+      this.defaultColor = "#2962ff";
+      this.defaultWidth = 2;
+      this.defaultLineStyle = "solid"; // solid | dashed | dotted
+
+      this.selectedId = null;
+      this.draft = null; // drawing currently being placed
+      this.hoverPt = null; // { logical, price, x, y }
+      this.dragState = null; // { mode: 'handle'|'move', id, handleIdx, startPt, origPts }
+      this.rafId = null;
+
+      this.canvas = document.createElement("canvas");
+      this.canvas.className = "draw-canvas";
+      this.container.appendChild(this.canvas);
+      this.ctx = this.canvas.getContext("2d");
+
+      this._bindChartSync();
+      this._bindPointerEvents();
+      this.resize();
+      this._updateInteractivity();
+    }
+
+    _bindChartSync() {
+      const self = this;
+      const schedule = function () { self.requestRender(); };
+      this.chart.timeScale().subscribeVisibleLogicalRangeChange(schedule);
+      this.chart.timeScale().subscribeVisibleTimeRangeChange(schedule);
+      this.chart.subscribeCrosshairMove(schedule);
+      this.container.addEventListener("wheel", schedule, { passive: true });
+      this.container.addEventListener("pointermove", function () {
+        if (self.drawings.length || self.draft) self.requestRender();
+      }, { passive: true });
+
+      if (typeof ResizeObserver === "function") {
+        this._ro = new ResizeObserver(function () {
+          self.resize();
+        });
+        this._ro.observe(this.container);
+      }
+    }
+
+    resize() {
+      const w = Math.max(1, this.container.clientWidth);
+      const h = Math.max(1, this.container.clientHeight);
+      const dpr = window.devicePixelRatio || 1;
+      this.width = w;
+      this.height = h;
+      this.dpr = dpr;
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+      this.requestRender();
+    }
+
+    setContext(chartKey, candles) {
+      this.finishDraft(true);
+      this.chartKey = String(chartKey || "");
+      this.candles = Array.isArray(candles) ? candles : [];
+      this.selectedId = null;
+      this.undoStack = [];
+      this.drawings = this._loadFromStorage(this.chartKey);
+      this._emitState();
+      this.requestRender();
+    }
+
+    setTool(tool) {
+      if (!TOOL_META[tool]) return;
+      this.finishDraft(true);
+      this.activeTool = tool;
+      if (tool !== "cursor") {
+        this.selectedId = null;
+      }
+      this._updateInteractivity();
+      this._emitState();
+      this.requestRender();
+    }
+
+    setMagnet(enabled) {
+      this.magnet = Boolean(enabled);
+      this._emitState();
+    }
+
+    setHidden(hidden) {
+      this.hidden = Boolean(hidden);
+      if (this.hidden) this.selectedId = null;
+      this._emitState();
+      this.requestRender();
+    }
+
+    setStyle(patch) {
+      if (patch.color) this.defaultColor = patch.color;
+      if (patch.width) this.defaultWidth = Number(patch.width) || 2;
+      if (patch.lineStyle) this.defaultLineStyle = patch.lineStyle;
+
+      if (this.selectedId) {
+        const item = this.drawings.find(function (d) { return d.id === this.selectedId; }, this);
+        if (item) {
+          this._pushUndo();
+          if (patch.color) item.color = patch.color;
+          if (patch.width) item.width = Number(patch.width) || 2;
+          if (patch.lineStyle) item.lineStyle = patch.lineStyle;
+          this._saveToStorage();
+        }
+      }
+      this._emitState();
+      this.requestRender();
+    }
+
+    getSelected() {
+      if (!this.selectedId) return null;
+      return this.drawings.find(function (d) { return d.id === this.selectedId; }, this) || null;
+    }
+
+    deleteSelected() {
+      if (!this.selectedId) return false;
+      const idx = this.drawings.findIndex(function (d) { return d.id === this.selectedId; }, this);
+      if (idx === -1) return false;
+      this._pushUndo();
+      this.drawings.splice(idx, 1);
+      this.selectedId = null;
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
+    }
+
+    clearAll() {
+      if (!this.drawings.length && !this.draft) return;
+      this.finishDraft(true);
+      this._pushUndo();
+      this.drawings = [];
+      this.selectedId = null;
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+    }
+
+    undo() {
+      if (this.draft) {
+        this.finishDraft(true);
+        return true;
+      }
+      if (!this.undoStack.length) return false;
+      this.drawings = this.undoStack.pop();
+      this.selectedId = null;
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
+    }
+
+    getCanvas() {
+      return this.canvas;
+    }
+
+    exportAllJSON() {
+      const bundle = { v: 1, drawings: {} };
+      try {
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+          const k = window.localStorage.key(i);
+          if (k && k.indexOf(STORAGE_PREFIX) === 0) {
+            const symKey = k.slice(STORAGE_PREFIX.length);
+            const raw = window.localStorage.getItem(k);
+            if (raw) bundle.drawings[symKey] = JSON.parse(raw);
+          }
+        }
+      } catch (_) {}
+      return JSON.stringify(bundle, null, 2);
+    }
+
+    importAllJSON(text) {
+      try {
+        const parsed = JSON.parse(String(text || ""));
+        const map = parsed && parsed.drawings && typeof parsed.drawings === "object" ? parsed.drawings : null;
+        if (!map) return 0;
+        let count = 0;
+        const keys = Object.keys(map);
+        for (let i = 0; i < keys.length; i += 1) {
+          const k = keys[i];
+          if (!/^[A-Za-z0-9._-]{1,32}$/.test(k)) continue;
+          const arr = Array.isArray(map[k]) ? map[k] : [];
+          const valid = arr.filter(function (d) {
+            return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
+          });
+          if (valid.length) {
+            window.localStorage.setItem(STORAGE_PREFIX + k, JSON.stringify(valid));
+            count += valid.length;
+          }
+        }
+        if (this.chartKey) {
+          this.drawings = this._loadFromStorage(this.chartKey);
+          this._emitState();
+          this.requestRender();
+        }
+        return count;
+      } catch (_) {
+        return -1;
+      }
+    }
+
+    _pushUndo() {
+      const snap = JSON.parse(JSON.stringify(this.drawings));
+      this.undoStack.push(snap);
+      if (this.undoStack.length > 40) this.undoStack.shift();
+    }
+
+    _updateInteractivity() {
+      // Capture pointer events directly on canvas when drawing; in cursor mode, intercept on container capture phase.
+      if (this.activeTool !== "cursor") {
+        this.canvas.classList.add("drawing-active");
+        this.canvas.style.cursor = this.activeTool === "text" ? "text" : "crosshair";
+      } else {
+        this.canvas.classList.remove("drawing-active");
+        this.canvas.style.cursor = "default";
+      }
+    }
+
+    _emitState() {
+      this.onStateChange({
+        tool: this.activeTool,
+        magnet: this.magnet,
+        hidden: this.hidden,
+        count: this.drawings.length,
+        canUndo: this.undoStack.length > 0 || Boolean(this.draft),
+        selected: this.getSelected(),
+        color: this.defaultColor,
+        width: this.defaultWidth,
+        lineStyle: this.defaultLineStyle,
+      });
+    }
+
+    _loadFromStorage(key) {
+      if (!key) return [];
+      try {
+        const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(function (d) {
+          return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
+        });
+      } catch (_) {
+        return [];
+      }
+    }
+
+    _saveToStorage() {
+      if (!this.chartKey) return;
+      try {
+        if (!this.drawings.length) {
+          window.localStorage.removeItem(STORAGE_PREFIX + this.chartKey);
+        } else {
+          window.localStorage.setItem(STORAGE_PREFIX + this.chartKey, JSON.stringify(this.drawings));
+        }
+      } catch (_) {
+        // Ignore quota / private browsing errors.
+      }
+    }
+
+    _getPlotBounds() {
+      const psWidth = this.chart.priceScale("right").width() || 56;
+      const tsHeight = this.chart.timeScale().height() || 26;
+      return {
+        plotW: Math.max(40, this.width - psWidth),
+        plotH: Math.max(40, this.height - tsHeight),
+      };
+    }
+
+    _screenToPoint(clientX, clientY, allowMagnet) {
+      const rect = this.container.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const bounds = this._getPlotBounds();
+      if (x < 0 || y < 0 || x > bounds.plotW || y > bounds.plotH) {
+        return null;
+      }
+
+      const logical = this.chart.timeScale().coordinateToLogical(x);
+      let price = this.series.coordinateToPrice(y);
+      if (logical === null || price === null || !Number.isFinite(logical) || !Number.isFinite(price)) {
+        return null;
+      }
+
+      let snappedLogical = logical;
+      let snappedPrice = price;
+
+      if (allowMagnet && this.magnet && this.candles.length) {
+        const idx = Math.round(logical);
+        if (idx >= 0 && idx < this.candles.length) {
+          const c = this.candles[idx];
+          const candidates = [c.high, c.low, c.open, c.close];
+          let bestDist = Infinity;
+          let bestVal = price;
+          for (let i = 0; i < candidates.length; i += 1) {
+            const cy = this.series.priceToCoordinate(candidates[i]);
+            if (cy === null) continue;
+            const d = Math.abs(cy - y);
+            if (d < bestDist) {
+              bestDist = d;
+              bestVal = candidates[i];
+            }
+          }
+          if (bestDist <= 28) {
+            snappedLogical = idx;
+            snappedPrice = bestVal;
+          }
+        }
+      }
+
+      return { logical: snappedLogical, price: snappedPrice, x: x, y: y };
+    }
+
+    _pointToScreen(pt) {
+      if (!pt) return null;
+      const x = this.chart.timeScale().logicalToCoordinate(pt.logical);
+      const y = this.series.priceToCoordinate(pt.price);
+      if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+      return { x: x, y: y };
+    }
+
+    _handlePointsForDrawing(d) {
+      const pts = [];
+      for (let i = 0; i < d.points.length; i += 1) {
+        const sc = this._pointToScreen(d.points[i]);
+        if (!sc) return null;
+        pts.push(sc);
+      }
+      return pts;
+    }
+
+    _hitTest(mx, my) {
+      if (this.hidden) return null;
+      const bounds = this._getPlotBounds();
+      const HANDLE_R = 9;
+      const LINE_TOL = 8;
+
+      // 1) Check handles of currently selected drawing first
+      const sel = this.getSelected();
+      if (sel && sel.type !== "brush") {
+        const hpts = this._handlePointsForDrawing(sel);
+        if (hpts) {
+          for (let i = 0; i < hpts.length; i += 1) {
+            if (Math.hypot(mx - hpts[i].x, my - hpts[i].y) <= HANDLE_R) {
+              return { id: sel.id, handleIdx: i };
+            }
+          }
+        }
+      }
+
+      // 2) Check drawing bodies from top to bottom
+      for (let i = this.drawings.length - 1; i >= 0; i -= 1) {
+        const d = this.drawings[i];
+        const pts = this._handlePointsForDrawing(d);
+        if (!pts || !pts.length) continue;
+
+        if (d.type === "hline" && Math.abs(my - pts[0].y) <= LINE_TOL) {
+          return { id: d.id, handleIdx: -1 };
+        }
+        if (d.type === "hray" && mx >= pts[0].x - LINE_TOL && Math.abs(my - pts[0].y) <= LINE_TOL) {
+          return { id: d.id, handleIdx: -1 };
+        }
+        if (d.type === "vline" && Math.abs(mx - pts[0].x) <= LINE_TOL) {
+          return { id: d.id, handleIdx: -1 };
+        }
+        if (d.type === "trendline" && pts.length >= 2) {
+          if (distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= LINE_TOL) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if ((d.type === "ray" || d.type === "extended") && pts.length >= 2) {
+          if (distToInfiniteLine(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y, d.type === "ray") <= LINE_TOL) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if ((d.type === "rect" || d.type === "measure") && pts.length >= 2) {
+          const minX = Math.min(pts[0].x, pts[1].x) - 4;
+          const maxX = Math.max(pts[0].x, pts[1].x) + 4;
+          const minY = Math.min(pts[0].y, pts[1].y) - 4;
+          const maxY = Math.max(pts[0].y, pts[1].y) + 4;
+          if (mx >= minX && mx <= maxX && my >= minY && my <= maxY) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if (d.type === "ellipse" && pts.length >= 2) {
+          const cx = (pts[0].x + pts[1].x) / 2;
+          const cy = (pts[0].y + pts[1].y) / 2;
+          const rx = Math.max(8, Math.abs(pts[1].x - pts[0].x) / 2);
+          const ry = Math.max(8, Math.abs(pts[1].y - pts[0].y) / 2);
+          const norm = ((mx - cx) * (mx - cx)) / (rx * rx) + ((my - cy) * (my - cy)) / (ry * ry);
+          if (norm <= 1.15) return { id: d.id, handleIdx: -1 };
+        }
+        if (d.type === "channel" && pts.length >= 3) {
+          const dy = pts[2].y - (pts[0].y + (pts[1].y - pts[0].y) * ((pts[2].x - pts[0].x) / (pts[1].x - pts[0].x || 1)));
+          const d1 = distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+          const d2 = distToSegment(mx, my, pts[0].x, pts[0].y + dy, pts[1].x, pts[1].y + dy);
+          if (d1 <= LINE_TOL || d2 <= LINE_TOL) return { id: d.id, handleIdx: -1 };
+        }
+        if (d.type === "fib" && pts.length >= 2) {
+          const minX = Math.min(pts[0].x, pts[1].x);
+          const maxX = Math.max(pts[0].x, pts[1].x, bounds.plotW * 0.98);
+          if (mx >= minX - 4 && mx <= maxX) {
+            for (let k = 0; k < FIB_RETRACE_LEVELS.length; k += 1) {
+              const lvlY = pts[1].y + (pts[0].y - pts[1].y) * FIB_RETRACE_LEVELS[k];
+              if (Math.abs(my - lvlY) <= 6) return { id: d.id, handleIdx: -1 };
+            }
+          }
+        }
+        if (d.type === "fib_ext" && pts.length >= 3) {
+          const minX = Math.min(pts[0].x, pts[1].x, pts[2].x);
+          if (mx >= minX - 4) {
+            const diffY = pts[1].y - pts[0].y;
+            for (let k = 0; k < FIB_EXT_LEVELS.length; k += 1) {
+              const lvlY = pts[2].y + diffY * FIB_EXT_LEVELS[k];
+              if (Math.abs(my - lvlY) <= 6) return { id: d.id, handleIdx: -1 };
+            }
+          }
+        }
+        if ((d.type === "long_pos" || d.type === "short_pos") && pts.length >= 3) {
+          // pts[0]=entry, pts[1]=target, pts[2]=stop, pts[3]=rightEdge
+          const x1 = pts[0].x;
+          const x2 = pts.length >= 4 ? pts[3].x : pts[0].x + 120;
+          const topY = Math.min(pts[0].y, pts[1].y, pts[2].y);
+          const botY = Math.max(pts[0].y, pts[1].y, pts[2].y);
+          if (mx >= Math.min(x1, x2) - 4 && mx <= Math.max(x1, x2) + 4 && my >= topY - 4 && my <= botY + 4) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if ((d.type === "polyline" || d.type === "brush") && pts.length >= 2) {
+          for (let k = 0; k < pts.length - 1; k += 1) {
+            if (distToSegment(mx, my, pts[k].x, pts[k].y, pts[k + 1].x, pts[k + 1].y) <= LINE_TOL) {
+              return { id: d.id, handleIdx: -1 };
+            }
+          }
+        }
+        if (d.type === "text" && pts.length >= 1) {
+          if (mx >= pts[0].x - 10 && mx <= pts[0].x + 140 && my >= pts[0].y - 18 && my <= pts[0].y + 10) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+      }
+      return null;
+    }
+
+    _bindPointerEvents() {
+      const self = this;
+
+      // Capture pointerdown on container so we can select/drag drawings even in cursor mode without breaking chart pan
+      this.container.addEventListener("pointerdown", function (ev) {
+        if (ev.button !== 0) return;
+
+        if (self.activeTool === "cursor") {
+          const rect = self.container.getBoundingClientRect();
+          const mx = ev.clientX - rect.left;
+          const my = ev.clientY - rect.top;
+          const hit = self._hitTest(mx, my);
+          if (hit) {
+            ev.stopPropagation();
+            ev.preventDefault();
+            self.selectedId = hit.id;
+            const item = self.getSelected();
+            const startPt = self._screenToPoint(ev.clientX, ev.clientY, false);
+            if (item && startPt) {
+              self._pushUndo();
+              self.dragState = {
+                mode: hit.handleIdx >= 0 ? "handle" : "move",
+                id: item.id,
+                handleIdx: hit.handleIdx,
+                startPt: startPt,
+                origPts: item.points.map(function (p) { return { logical: p.logical, price: p.price }; }),
+              };
+            }
+            self._emitState();
+            self.requestRender();
+          } else if (self.selectedId) {
+            self.selectedId = null;
+            self._emitState();
+            self.requestRender();
+          }
+          return;
+        }
+
+        // Active drawing tool
+        const pt = self._screenToPoint(ev.clientX, ev.clientY, self.activeTool !== "brush" && self.activeTool !== "text");
+        if (!pt) return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        self._handleToolClick(pt);
+      }, true);
+
+      window.addEventListener("pointermove", function (ev) {
+        if (self.dragState) {
+          const item = self.drawings.find(function (d) { return d.id === self.dragState.id; });
+          const curPt = self._screenToPoint(ev.clientX, ev.clientY, self.dragState.mode === "handle");
+          if (item && curPt) {
+            if (self.dragState.mode === "handle") {
+              const hIdx = self.dragState.handleIdx;
+              if (item.type === "long_pos" || item.type === "short_pos") {
+                if (hIdx === 0) {
+                  // Move entire position vertically/horizontally from entry handle
+                  const dl = curPt.logical - self.dragState.startPt.logical;
+                  const dp = curPt.price - self.dragState.startPt.price;
+                  for (let i = 0; i < item.points.length; i += 1) {
+                    item.points[i].logical = self.dragState.origPts[i].logical + dl;
+                    item.points[i].price = self.dragState.origPts[i].price + dp;
+                  }
+                } else if (hIdx === 1 || hIdx === 2) {
+                  item.points[hIdx].price = curPt.price;
+                } else if (hIdx === 3) {
+                  item.points[3].logical = Math.max(item.points[0].logical + 3, curPt.logical);
+                }
+              } else {
+                item.points[hIdx] = { logical: curPt.logical, price: curPt.price };
+              }
+            } else {
+              const dl = curPt.logical - self.dragState.startPt.logical;
+              const dp = curPt.price - self.dragState.startPt.price;
+              for (let i = 0; i < item.points.length; i += 1) {
+                item.points[i].logical = self.dragState.origPts[i].logical + dl;
+                item.points[i].price = self.dragState.origPts[i].price + dp;
+              }
+            }
+            self.requestRender();
+          }
+          return;
+        }
+
+        if (self.activeTool !== "cursor") {
+          const pt = self._screenToPoint(ev.clientX, ev.clientY, self.activeTool !== "brush" && self.activeTool !== "text");
+          self.hoverPt = pt;
+          if (self.draft && self.draft.type === "brush" && pt) {
+            const last = self.draft.points[self.draft.points.length - 1];
+            const ls = self._pointToScreen(last);
+            if (!ls || Math.hypot(pt.x - ls.x, pt.y - ls.y) >= 4) {
+              self.draft.points.push({ logical: pt.logical, price: pt.price });
+            }
+          }
+          self.requestRender();
+        }
+      });
+
+      window.addEventListener("pointerup", function () {
+        if (self.dragState) {
+          self.dragState = null;
+          self._saveToStorage();
+          self._emitState();
+          self.requestRender();
+          return;
+        }
+        if (self.draft && self.draft.type === "brush") {
+          self.finishDraft(false);
+        }
+      });
+
+      this.canvas.addEventListener("dblclick", function (ev) {
+        if (self.draft && self.draft.type === "polyline") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          self.finishDraft(false);
+        }
+      });
+    }
+
+    _handleToolClick(pt) {
+      const tool = this.activeTool;
+      const meta = TOOL_META[tool];
+      if (!meta) return;
+
+      // Text tool asks caller for input text
+      if (tool === "text") {
+        const self = this;
+        const placeText = function (label) {
+          const clean = String(label || "").trim();
+          if (!clean) return;
+          self._pushUndo();
+          const d = {
+            id: makeId(),
+            type: "text",
+            color: self.defaultColor,
+            width: self.defaultWidth,
+            lineStyle: "solid",
+            text: clean,
+            points: [{ logical: pt.logical, price: pt.price }],
+          };
+          self.drawings.push(d);
+          self.selectedId = d.id;
+          self._saveToStorage();
+          self.setTool("cursor");
+        };
+        if (this.onRequestText) {
+          this.onRequestText(placeText);
+        }
+        return;
+      }
+
+      // Risk/Reward Long & Short position: 1 click places entry + default 2:1 R/R box immediately draggable
+      if (tool === "long_pos" || tool === "short_pos") {
+        const step = Math.max(pt.price * 0.03, 0.05);
+        const dir = tool === "long_pos" ? 1 : -1;
+        const entry = pt.price;
+        const target = entry + dir * step * 2.0;
+        const stop = Math.max(0.001, entry - dir * step);
+        const rightLog = pt.logical + 16;
+        this._pushUndo();
+        const d = {
+          id: makeId(),
+          type: tool,
+          color: this.defaultColor,
+          width: this.defaultWidth,
+          lineStyle: "solid",
+          points: [
+            { logical: pt.logical, price: entry },
+            { logical: pt.logical, price: target },
+            { logical: pt.logical, price: stop },
+            { logical: rightLog, price: entry },
+          ],
+        };
+        this.drawings.push(d);
+        this.selectedId = d.id;
+        this._saveToStorage();
+        this.setTool("cursor");
+        return;
+      }
+
+      // Single-point tools (hline, hray, vline)
+      if (meta.points === 1) {
+        this._pushUndo();
+        const d = {
+          id: makeId(),
+          type: tool,
+          color: this.defaultColor,
+          width: this.defaultWidth,
+          lineStyle: this.defaultLineStyle,
+          points: [{ logical: pt.logical, price: pt.price }],
+        };
+        this.drawings.push(d);
+        this.selectedId = d.id;
+        this._saveToStorage();
+        this.setTool("cursor");
+        return;
+      }
+
+      // Brush starts on pointerdown and finishes on pointerup
+      if (tool === "brush") {
+        this.draft = {
+          id: makeId(),
+          type: "brush",
+          color: this.defaultColor,
+          width: this.defaultWidth,
+          lineStyle: "solid",
+          points: [{ logical: pt.logical, price: pt.price }],
+        };
+        this._emitState();
+        this.requestRender();
+        return;
+      }
+
+      // Polyline: unlimited clicks until Enter/Esc/DoubleClick
+      if (tool === "polyline") {
+        if (!this.draft) {
+          this.draft = {
+            id: makeId(),
+            type: "polyline",
+            color: this.defaultColor,
+            width: this.defaultWidth,
+            lineStyle: this.defaultLineStyle,
+            points: [{ logical: pt.logical, price: pt.price }],
+          };
+        } else {
+          this.draft.points.push({ logical: pt.logical, price: pt.price });
+        }
+        this._emitState();
+        this.requestRender();
+        return;
+      }
+
+      // 2-point or 3-point tools
+      if (!this.draft) {
+        this.draft = {
+          id: makeId(),
+          type: tool,
+          color: this.defaultColor,
+          width: this.defaultWidth,
+          lineStyle: this.defaultLineStyle,
+          points: [{ logical: pt.logical, price: pt.price }],
+        };
+        this._emitState();
+        this.requestRender();
+        return;
+      }
+
+      this.draft.points.push({ logical: pt.logical, price: pt.price });
+      if (this.draft.points.length >= meta.points) {
+        this.finishDraft(false);
+      } else {
+        this.requestRender();
+      }
+    }
+
+    finishDraft(cancel) {
+      if (!this.draft) return;
+      const d = this.draft;
+      this.draft = null;
+      if (!cancel && d.points.length >= 2) {
+        this._pushUndo();
+        this.drawings.push(d);
+        this.selectedId = d.id;
+        this._saveToStorage();
+        this.activeTool = "cursor";
+        this._updateInteractivity();
+      }
+      this._emitState();
+      this.requestRender();
+    }
+
+    requestRender() {
+      if (this.rafId !== null) return;
+      const self = this;
+      this.rafId = window.requestAnimationFrame(function () {
+        self.rafId = null;
+        self.render();
+      });
+    }
+
+    render() {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.direction = "ltr";
+      ctx.textAlign = "left";
+      ctx.clearRect(0, 0, this.width, this.height);
+
+      const bounds = this._getPlotBounds();
+      ctx.beginPath();
+      ctx.rect(0, 0, bounds.plotW, bounds.plotH);
+      ctx.clip();
+
+      if (!this.hidden) {
+        for (let i = 0; i < this.drawings.length; i += 1) {
+          this._drawItem(ctx, this.drawings[i], this.drawings[i].id === this.selectedId, bounds, false);
+        }
+      }
+
+      if (this.draft) {
+        const preview = Object.assign({}, this.draft, {
+          points: this.draft.points.slice(),
+        });
+        if (this.hoverPt && this.draft.type !== "brush") {
+          preview.points.push({ logical: this.hoverPt.logical, price: this.hoverPt.price });
+        }
+        this._drawItem(ctx, preview, true, bounds, true);
+      }
+
+      // Magnet snap indicator dot while hovering with an active drawing tool
+      if (this.activeTool !== "cursor" && this.hoverPt) {
+        const sp = this._pointToScreen(this.hoverPt);
+        if (sp) {
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = this.defaultColor;
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    _applyLineDash(ctx, lineStyle) {
+      if (lineStyle === "dashed") ctx.setLineDash([7, 5]);
+      else if (lineStyle === "dotted") ctx.setLineDash([2, 4]);
+      else ctx.setLineDash([]);
+    }
+
+    _drawHandles(ctx, pts, color) {
+      const dark = this.getTheme() === "dark";
+      ctx.setLineDash([]);
+      for (let i = 0; i < pts.length; i += 1) {
+        ctx.beginPath();
+        ctx.arc(pts[i].x, pts[i].y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = dark ? "#131722" : "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+    }
+
+    _drawTag(ctx, x, y, text, bgColor, textColor) {
+      ctx.font = '11px Tahoma, "Segoe UI", Arial, sans-serif';
+      const padX = 5;
+      const w = ctx.measureText(text).width + padX * 2;
+      const h = 18;
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(x, y - h / 2, w, h);
+      ctx.fillStyle = textColor;
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x + padX, y);
+    }
+
+    _drawItem(ctx, d, isSelected, bounds, isDraft) {
+      const pts = this._handlePointsForDrawing(d);
+      if (!pts || !pts.length) return;
+      const dark = this.getTheme() === "dark";
+      const col = d.color || "#2962ff";
+      const lw = d.width || 2;
+
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = lw;
+      this._applyLineDash(ctx, d.lineStyle);
+
+      if (d.type === "hline") {
+        const y = pts[0].y;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(bounds.plotW, y);
+        ctx.stroke();
+        this._drawTag(ctx, 6, y - 11, fmtPrice(d.points[0].price), col, "#ffffff");
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "hray") {
+        const y = pts[0].y;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, y);
+        ctx.lineTo(bounds.plotW, y);
+        ctx.stroke();
+        this._drawTag(ctx, pts[0].x + 6, y - 11, fmtPrice(d.points[0].price), col, "#ffffff");
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "vline") {
+        const x = pts[0].x;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, bounds.plotH);
+        ctx.stroke();
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "trendline" && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if ((d.type === "ray" || d.type === "extended") && pts.length >= 2) {
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        if (Math.hypot(dx, dy) > 0.5) {
+          const scale = Math.max(bounds.plotW, bounds.plotH) * 2.5 / Math.hypot(dx, dy);
+          const xStart = d.type === "extended" ? pts[0].x - dx * scale : pts[0].x;
+          const yStart = d.type === "extended" ? pts[0].y - dy * scale : pts[0].y;
+          const xEnd = pts[0].x + dx * scale;
+          const yEnd = pts[0].y + dy * scale;
+          ctx.beginPath();
+          ctx.moveTo(xStart, yStart);
+          ctx.lineTo(xEnd, yEnd);
+          ctx.stroke();
+        }
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "channel" && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        if (pts.length >= 3) {
+          const dx = pts[1].x - pts[0].x || 1;
+          const baseYAt2 = pts[0].y + (pts[1].y - pts[0].y) * ((pts[2].x - pts[0].x) / dx);
+          const dy = pts[2].y - baseYAt2;
+
+          ctx.fillStyle = hexToRgba(col, 0.11);
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.lineTo(pts[1].x, pts[1].y + dy);
+          ctx.lineTo(pts[0].x, pts[0].y + dy);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y + dy);
+          ctx.lineTo(pts[1].x, pts[1].y + dy);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y + dy * 0.5);
+          ctx.lineTo(pts[1].x, pts[1].y + dy * 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "rect" && pts.length >= 2) {
+        const x = Math.min(pts[0].x, pts[1].x);
+        const y = Math.min(pts[0].y, pts[1].y);
+        const w = Math.abs(pts[1].x - pts[0].x);
+        const h = Math.abs(pts[1].y - pts[0].y);
+        ctx.fillStyle = hexToRgba(col, 0.14);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "ellipse" && pts.length >= 2) {
+        const cx = (pts[0].x + pts[1].x) / 2;
+        const cy = (pts[0].y + pts[1].y) / 2;
+        const rx = Math.max(2, Math.abs(pts[1].x - pts[0].x) / 2);
+        const ry = Math.max(2, Math.abs(pts[1].y - pts[0].y) / 2);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(col, 0.12);
+        ctx.fill();
+        ctx.stroke();
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "fib" && pts.length >= 2) {
+        const x1 = Math.min(pts[0].x, pts[1].x);
+        const x2 = Math.max(pts[0].x, pts[1].x);
+        const p0 = d.points[0].price;
+        const p1 = d.points[1].price;
+
+        // Guide diagonal
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = dark ? "#5b6375" : "#9aa3b2";
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        ctx.restore();
+
+        const levelColors = ["#787b86", "#ef5350", "#ff9800", "#4caf50", "#26a69a", "#2962ff", "#787b86", "#ab47bc", "#ec407a"];
+        ctx.font = '11px Tahoma, "Segoe UI", Arial, sans-serif';
+        ctx.textBaseline = "bottom";
+
+        for (let k = 0; k < FIB_RETRACE_LEVELS.length; k += 1) {
+          const lvl = FIB_RETRACE_LEVELS[k];
+          const priceVal = p1 + (p0 - p1) * lvl;
+          const y = this.series.priceToCoordinate(priceVal);
+          if (y === null) continue;
+          const lc = levelColors[k % levelColors.length];
+
+          if (k > 0 && lvl <= 1) {
+            const prevPrice = p1 + (p0 - p1) * FIB_RETRACE_LEVELS[k - 1];
+            const prevY = this.series.priceToCoordinate(prevPrice);
+            if (prevY !== null) {
+              ctx.fillStyle = hexToRgba(lc, 0.06);
+              ctx.fillRect(x1, Math.min(y, prevY), Math.max(40, x2 - x1), Math.abs(y - prevY));
+            }
+          }
+
+          ctx.strokeStyle = lc;
+          ctx.lineWidth = lvl === 0 || lvl === 0.5 || lvl === 0.618 || lvl === 1 ? 1.5 : 1;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(x1, y);
+          ctx.lineTo(Math.max(x2, x1 + 90), y);
+          ctx.stroke();
+
+          ctx.fillStyle = lc;
+          ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(priceVal) + ")", x1 + 4, y - 2);
+        }
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "fib_ext" && pts.length >= 2) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        if (pts.length >= 3) ctx.lineTo(pts[2].x, pts[2].y);
+        ctx.stroke();
+        ctx.restore();
+
+        if (pts.length >= 3) {
+          const p0 = d.points[0].price;
+          const p1 = d.points[1].price;
+          const p2 = d.points[2].price;
+          const diff = p1 - p0;
+          const xStart = pts[2].x;
+          const xEnd = Math.min(bounds.plotW - 10, Math.max(pts[2].x + 160, bounds.plotW * 0.92));
+          ctx.font = '11px Tahoma, "Segoe UI", Arial, sans-serif';
+          ctx.textBaseline = "bottom";
+
+          for (let k = 0; k < FIB_EXT_LEVELS.length; k += 1) {
+            const lvl = FIB_EXT_LEVELS[k];
+            const val = p2 + diff * lvl;
+            const y = this.series.priceToCoordinate(val);
+            if (y === null) continue;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = lvl === 1 || lvl === 1.618 ? 1.6 : 1;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(xStart, y);
+            ctx.lineTo(xEnd, y);
+            ctx.stroke();
+            ctx.fillStyle = col;
+            ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(val) + ")", xStart + 4, y - 2);
+          }
+        }
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if ((d.type === "long_pos" || d.type === "short_pos") && pts.length >= 3) {
+        const entry = d.points[0].price;
+        const target = d.points[1].price;
+        const stop = d.points[2].price;
+        const x1 = pts[0].x;
+        const x2 = pts.length >= 4 ? pts[3].x : x1 + 120;
+        const left = Math.min(x1, x2);
+        const width = Math.max(40, Math.abs(x2 - x1));
+        const yEntry = pts[0].y;
+        const yTarget = pts[1].y;
+        const yStop = pts[2].y;
+
+        // Profit zone (green)
+        ctx.fillStyle = "rgba(38, 166, 154, 0.22)";
+        ctx.fillRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
+        ctx.strokeStyle = "#26a69a";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([]);
+        ctx.strokeRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
+
+        // Risk zone (red)
+        ctx.fillStyle = "rgba(239, 83, 80, 0.22)";
+        ctx.fillRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
+        ctx.strokeStyle = "#ef5350";
+        ctx.strokeRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
+
+        // Entry middle line
+        ctx.strokeStyle = dark ? "#d1d4dc" : "#1c2026";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(left, yEntry);
+        ctx.lineTo(left + width, yEntry);
+        ctx.stroke();
+
+        const reward = Math.abs(target - entry);
+        const risk = Math.abs(entry - stop);
+        const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
+        const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
+        const riskPct = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
+
+        const isAr = this.getLang() !== "en";
+        const tpLbl = (isAr ? "هدف " : "TP ") + fmtPrice(target) + " (+" + rewPct + "%)";
+        const slLbl = (isAr ? "وقف " : "SL ") + fmtPrice(stop) + " (-" + riskPct + "%)";
+        const enLbl = "R:R " + rr + " | " + (isAr ? "دخول " : "Entry ") + fmtPrice(entry);
+
+        this._drawTag(ctx, left + 4, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, "#167a63", "#ffffff");
+        this._drawTag(ctx, left + 4, yStop + (yStop > yEntry ? 10 : -10), slLbl, "#b91c1c", "#ffffff");
+        this._drawTag(ctx, left + 4, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff");
+
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "measure" && pts.length >= 2) {
+        const x = Math.min(pts[0].x, pts[1].x);
+        const y = Math.min(pts[0].y, pts[1].y);
+        const w = Math.abs(pts[1].x - pts[0].x);
+        const h = Math.abs(pts[1].y - pts[0].y);
+        const diff = d.points[1].price - d.points[0].price;
+        const pct = d.points[0].price > 0 ? (diff / d.points[0].price) * 100 : 0;
+        const bars = Math.abs(Math.round(d.points[1].logical - d.points[0].logical));
+        const up = diff >= 0;
+        const boxCol = up ? "#26a69a" : "#ef5350";
+
+        ctx.fillStyle = hexToRgba(boxCol, 0.16);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = boxCol;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(x, y, w, h);
+
+        const barUnit = this.getLang() === "en" ? " bars" : " شمعة";
+        const label =
+          (diff >= 0 ? "+" : "") + fmtPrice(diff) + " (" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%) | " + bars + barUnit;
+        const tagX = Math.max(4, Math.min(bounds.plotW - 190, x + w / 2 - 80));
+        const tagY = up ? Math.max(14, y - 12) : Math.min(bounds.plotH - 14, y + h + 12);
+        this._drawTag(ctx, tagX, tagY, label, boxCol, "#ffffff");
+        if (isSelected && !isDraft) this._drawHandles(ctx, pts, boxCol);
+      } else if ((d.type === "polyline" || d.type === "brush") && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k += 1) {
+          ctx.lineTo(pts[k].x, pts[k].y);
+        }
+        ctx.stroke();
+        if (isSelected && d.type === "polyline") this._drawHandles(ctx, pts, col);
+      } else if (d.type === "text" && pts.length >= 1) {
+        const label = String(d.text || "");
+        ctx.font = 'bold 12px Tahoma, "Segoe UI", Arial, sans-serif';
+        const padX = 6;
+        const tw = ctx.measureText(label).width + padX * 2;
+        ctx.fillStyle = dark ? "rgba(19, 23, 34, 0.88)" : "rgba(255, 255, 255, 0.92)";
+        ctx.fillRect(pts[0].x, pts[0].y - 11, tw, 22);
+        ctx.strokeStyle = isSelected ? col : (dark ? "#343b4d" : "#c2c8d1");
+        ctx.lineWidth = 1;
+        ctx.setLineDash([]);
+        ctx.strokeRect(pts[0].x, pts[0].y - 11, tw, 22);
+        ctx.fillStyle = col;
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, pts[0].x + padX, pts[0].y);
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  window.ChartDrawingManager = ChartDrawingManager;
+  window.CHART_DRAWING_TOOLS = TOOL_META;
+})();
