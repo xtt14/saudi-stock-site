@@ -1792,6 +1792,19 @@ body {
   margin-top: 3px;
 }
 
+.manual-tg-details {
+  margin-top: 4px;
+}
+
+.manual-tg-details summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.manual-tg-details summary::-webkit-details-marker {
+  display: none;
+}
+
 @media (max-width: 960px) {
   .app-layout {
     height: auto;

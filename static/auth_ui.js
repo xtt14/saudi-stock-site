@@ -104,8 +104,11 @@
       afMsg: document.getElementById("af-msg"),
 
       deliveryTgInput: document.getElementById("delivery-tg-input"),
-      deliveryTgBotWrap: document.getElementById("delivery-tg-bot-wrap"),
-      deliveryTgBotLink: document.getElementById("delivery-tg-bot-link"),
+      deliveryTgBadge: document.getElementById("delivery-tg-badge"),
+      deliveryTgDesc: document.getElementById("delivery-tg-desc"),
+      deliveryTgAutoLink: document.getElementById("delivery-tg-autolink"),
+      deliveryTgDeepLink: document.getElementById("delivery-tg-deeplink"),
+      deliveryTgUnlink: document.getElementById("delivery-tg-unlink"),
       deliveryTgSave: document.getElementById("delivery-tg-save"),
       deliveryTgMsg: document.getElementById("delivery-tg-msg"),
       deliveryPushBadge: document.getElementById("delivery-push-badge"),
@@ -413,14 +416,38 @@
       const t = tr();
       const prof = cloud.profile;
       const botUser = String(cloud.telegramBotUsername || "").replace(/[^A-Za-z0-9_]/g, "");
-      if (el.deliveryTgBotWrap && el.deliveryTgBotLink) {
-        if (botUser) {
-          el.deliveryTgBotWrap.classList.remove("hidden");
-          el.deliveryTgBotLink.href = "https://t.me/" + botUser + "?start=alerts";
-          el.deliveryTgBotLink.textContent = (t.tgOpenBotBtn || "Telegram Bot") + " (@" + botUser + ")";
+      const hasChat = Boolean(prof && typeof prof.telegramChatId === "string" && prof.telegramChatId.trim());
+      const hasPending = Boolean(!hasChat && prof && typeof prof.telegramLinkCode === "string" && prof.telegramLinkCode.trim());
+
+      if (el.deliveryTgBadge) {
+        if (hasChat) {
+          el.deliveryTgBadge.textContent = t.tgStatusLinked;
+          el.deliveryTgBadge.className = "status-tag status-breakout";
+        } else if (hasPending) {
+          el.deliveryTgBadge.textContent = t.tgStatusPending;
+          el.deliveryTgBadge.className = "status-tag status-forming";
         } else {
-          el.deliveryTgBotWrap.classList.add("hidden");
+          el.deliveryTgBadge.textContent = t.tgStatusOff;
+          el.deliveryTgBadge.className = "status-tag status-forming";
         }
+      }
+      if (el.deliveryTgDesc) {
+        el.deliveryTgDesc.textContent = hasChat ? t.tgLinkedNote : (hasPending ? t.tgPendingNote : t.tgDesc);
+      }
+      if (el.deliveryTgAutoLink) {
+        const baseLbl = hasChat ? t.tgRelinkBtn : t.tgAutoLinkBtn;
+        el.deliveryTgAutoLink.textContent = botUser ? (baseLbl + " (@" + botUser + ")") : baseLbl;
+      }
+      if (el.deliveryTgDeepLink) {
+        if (hasPending && botUser) {
+          el.deliveryTgDeepLink.href = "https://t.me/" + botUser + "?start=" + encodeURIComponent(prof.telegramLinkCode.trim());
+          el.deliveryTgDeepLink.classList.remove("hidden");
+        } else {
+          el.deliveryTgDeepLink.classList.add("hidden");
+        }
+      }
+      if (el.deliveryTgUnlink) {
+        el.deliveryTgUnlink.classList.toggle("hidden", !hasChat);
       }
       if (el.deliveryTgInput && prof && typeof prof.telegramChatId === "string") {
         el.deliveryTgInput.value = prof.telegramChatId;
@@ -630,7 +657,39 @@
       }
     });
 
-    // Delivery settings: Telegram + Web Push
+    // Delivery settings: Telegram 1-Click Auto-Link + Manual + Web Push
+    if (el.deliveryTgAutoLink) {
+      el.deliveryTgAutoLink.addEventListener("click", async function () {
+        const t = tr();
+        showMsg(el.deliveryTgMsg, "", "");
+        el.deliveryTgAutoLink.disabled = true;
+        try {
+          const res = await cloud.startTelegramAutoLink();
+          if (res && res.url) {
+            window.open(res.url, "_blank", "noopener,noreferrer");
+          }
+          showMsg(el.deliveryTgMsg, t.tgPendingNote, "ok");
+        } catch (_) {
+          showMsg(el.deliveryTgMsg, t.authErrGeneric, "error");
+        } finally {
+          el.deliveryTgAutoLink.disabled = false;
+        }
+      });
+    }
+
+    if (el.deliveryTgUnlink) {
+      el.deliveryTgUnlink.addEventListener("click", async function () {
+        const t = tr();
+        showMsg(el.deliveryTgMsg, "", "");
+        try {
+          await cloud.unlinkTelegram();
+          showMsg(el.deliveryTgMsg, t.tgUnlinkedOk, "ok");
+        } catch (_) {
+          showMsg(el.deliveryTgMsg, t.authErrGeneric, "error");
+        }
+      });
+    }
+
     el.deliveryTgSave.addEventListener("click", async function () {
       const t = tr();
       showMsg(el.deliveryTgMsg, "", "");

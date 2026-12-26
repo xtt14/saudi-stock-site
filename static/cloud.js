@@ -4,6 +4,7 @@
   const SAFE_SYM = /^[A-Za-z0-9._-]{1,20}$/;
   const SAFE_CHART_KEY = /^[A-Za-z0-9._-]{1,32}$/;
   const SAFE_TG_ID = /^-?[0-9]{5,20}$/;
+  const SAFE_LINK_CODE = /^zg_[0-9a-f]{20}$/;
   const VALID_MARKETS = new Set(["all", "saudi", "us", "global", "crypto"]);
   const VALID_TFS = new Set(["all", "1d", "1wk"]);
   const VALID_STATUS = new Set(["all", "breakout", "forming"]);
@@ -248,6 +249,7 @@
             favorites: [],
             drawingKeys: [],
             telegramChatId: "",
+            telegramLinkCode: "",
             pushEnabled: false,
             createdAt: this.sdk.serverTimestamp(),
             updatedAt: this.sdk.serverTimestamp(),
@@ -295,11 +297,53 @@
       const ref = this.sdk.doc(this.db, "users", user.uid);
       await this.sdk.updateDoc(ref, {
         telegramChatId: val,
+        telegramLinkCode: "",
         updatedAt: this.sdk.serverTimestamp(),
       });
-      if (this.profile) this.profile.telegramChatId = val;
+      if (this.profile) {
+        this.profile.telegramChatId = val;
+        this.profile.telegramLinkCode = "";
+      }
       this._emit("profile", this.profile);
       return val;
+    }
+
+    async startTelegramAutoLink() {
+      const user = this._requireUser();
+      const bytes = new Uint8Array(10);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      let hex = "";
+      for (let i = 0; i < bytes.length; i += 1) {
+        hex += bytes[i].toString(16).padStart(2, "0");
+      }
+      const code = "zg_" + hex;
+      if (!SAFE_LINK_CODE.test(code)) {
+        const err = new Error("INVALID_LINK_CODE");
+        err.code = "app/invalid-link-code";
+        throw err;
+      }
+
+      const ref = this.sdk.doc(this.db, "users", user.uid);
+      await this.sdk.updateDoc(ref, {
+        telegramLinkCode: code,
+        updatedAt: this.sdk.serverTimestamp(),
+      });
+      if (this.profile) this.profile.telegramLinkCode = code;
+      this._emit("profile", this.profile);
+
+      const botUser = String(this.telegramBotUsername || "").replace(/[^A-Za-z0-9_]/g, "");
+      return {
+        code: code,
+        url: botUser ? ("https://t.me/" + botUser + "?start=" + code) : "",
+      };
+    }
+
+    async unlinkTelegram() {
+      return this.saveTelegramChatId("");
     }
 
     async loadChartDrawings(chartKey) {

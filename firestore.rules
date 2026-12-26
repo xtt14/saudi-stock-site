@@ -38,6 +38,10 @@ service cloud.firestore {
     //       subcollection reads on charts without drawings).
     //   - telegramChatId: string (required, "" or ^-?[0-9]{5,20}$, 0..21 chars)
     //       Optional Telegram chat ID for mobile alert delivery (PII).
+    //   - telegramLinkCode: string (required == "" on create; optional on update
+    //       only for legacy docs predating this field and non-removable once
+    //       present; "" or ^zg_[0-9a-f]{20}$, 0 or 23 chars)
+    //       One-click Telegram Start deep-link token consumed by the bot.
     //   - pushEnabled: bool (required)
     //       Whether browser Web Push notifications are enabled.
     //   - createdAt: timestamp (required, immutable, == request.time on create)
@@ -216,6 +220,17 @@ service cloud.firestore {
         );
     }
 
+    function isValidTelegramLinkCode(val) {
+      return val is string &&
+        (
+          val == '' ||
+          (
+            val.size() == 23 &&
+            val.matches('^zg_[0-9a-f]{20}$')
+          )
+        );
+    }
+
     // Strict HTTPS push endpoint validation (blocks http://, localhost,
     // numeric IP literals like 127.0.0.1 / 169.254.169.254, and whitespace).
     function isValidHttpsUrl(url) {
@@ -298,6 +313,7 @@ service cloud.firestore {
         'favorites',
         'drawingKeys',
         'telegramChatId',
+        'telegramLinkCode',
         'pushEnabled',
         'createdAt',
         'updatedAt'
@@ -320,6 +336,7 @@ service cloud.firestore {
         isValidFavoritesList(data.favorites) &&
         (!('drawingKeys' in data) || isValidDrawingKeysList(data.drawingKeys)) &&
         isValidTelegramChatId(data.telegramChatId) &&
+        (!('telegramLinkCode' in data) || isValidTelegramLinkCode(data.telegramLinkCode)) &&
         data.pushEnabled is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -454,20 +471,32 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         uidUnchanged() &&
         'drawingKeys' in request.resource.data &&
+        'telegramLinkCode' in request.resource.data &&
+        request.resource.data.telegramLinkCode == '' &&
         isValidUser(request.resource.data, userId) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
 
       // Owner-only preference & index updates (favorites, drawingKeys, telegramChatId,
-      // pushEnabled, displayName). Protects uid and createdAt from modification,
-      // prevents removing drawingKeys once present, and re-validates the full document.
+      // telegramLinkCode, pushEnabled, displayName). Protects uid and createdAt from
+      // modification, prevents removing drawingKeys or telegramLinkCode once present,
+      // and re-validates the full document.
       allow update: if isOwner(userId) &&
         isDocOwner() &&
         uidNotModified() &&
         (!('drawingKeys' in resource.data) || 'drawingKeys' in request.resource.data) &&
+        (!('telegramLinkCode' in resource.data) || 'telegramLinkCode' in request.resource.data) &&
         isValidUser(request.resource.data, userId) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
-        onlyFieldsChanged(['displayName', 'favorites', 'drawingKeys', 'telegramChatId', 'pushEnabled', 'updatedAt']) &&
+        onlyFieldsChanged([
+          'displayName',
+          'favorites',
+          'drawingKeys',
+          'telegramChatId',
+          'telegramLinkCode',
+          'pushEnabled',
+          'updatedAt'
+        ]) &&
         request.resource.data.updatedAt == request.time;
 
       // Client profile deletion is denied to prevent orphaning subcollections.

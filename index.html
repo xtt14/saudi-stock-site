@@ -580,17 +580,23 @@
           <!-- Tab 3: Mobile Delivery (Telegram + PWA Push) -->
           <div id="alerts-panel-delivery" class="alerts-panel hidden">
             <div class="delivery-card">
-              <h3 class="delivery-title" data-i18n="tgTitle">إشعارات تليجرام (Telegram Bot)</h3>
-              <p class="delivery-desc" data-i18n="tgDesc">أسرع طريقة لوصول التنبيهات لجوالك (آيفون وأندرويد). أدخل رقم المعرّف (Chat ID) بعد بدء المحادثة مع البوت:</p>
-              <p class="delivery-step" data-i18n="tgStep1">1. افتح البوت في تليجرام واضغط Start، أو احصل على رقم حسابك من @userinfobot.</p>
-              <div id="delivery-tg-bot-wrap" class="inline-form-row hidden">
-                <a id="delivery-tg-bot-link" class="ctrl-btn active-soft" href="https://t.me/oFinancial_bot?start=alerts" target="_blank" rel="noopener noreferrer" data-i18n="tgOpenBotBtn">فتح البوت في تليجرام (@oFinancial_bot)</a>
+              <div class="delivery-head-row">
+                <h3 class="delivery-title" data-i18n="tgTitle">إشعارات تليجرام (Telegram Bot)</h3>
+                <span id="delivery-tg-badge" class="status-tag status-forming" data-i18n="tgStatusOff">غير مربوط</span>
               </div>
-              <p class="delivery-step" data-i18n="tgStep2">2. الصق رقم Chat ID هنا واضغط حفظ.</p>
+              <p id="delivery-tg-desc" class="delivery-desc" data-i18n="tgDesc">اربط حسابك في تليجرام بضغطة زر واحدة بدون كتابة أي أرقام — فقط افتح البوت واضغط Start.</p>
               <div class="inline-form-row">
-                <input id="delivery-tg-input" type="text" class="field-input" maxlength="20" placeholder="مثال: 123456789" dir="ltr">
-                <button id="delivery-tg-save" type="button" class="primary-btn compact-btn" data-i18n="saveBtn">حفظ</button>
+                <button id="delivery-tg-autolink" type="button" class="primary-btn compact-btn" data-i18n="tgAutoLinkBtn">ربط تليجرام تلقائياً بضغطة زر</button>
+                <a id="delivery-tg-deeplink" class="ctrl-btn active-soft hidden" href="#" target="_blank" rel="noopener noreferrer" data-i18n="tgOpenLinkNow">افتح تليجرام الآن ←</a>
+                <button id="delivery-tg-unlink" type="button" class="ctrl-btn hidden" data-i18n="tgUnlinkBtn">فك الربط</button>
               </div>
+              <details class="manual-tg-details">
+                <summary class="text-link-btn" data-i18n="tgManualToggle">أو أدخل Chat ID يدوياً (اختياري للمتقدمين)</summary>
+                <div class="inline-form-row">
+                  <input id="delivery-tg-input" type="text" class="field-input" maxlength="20" placeholder="مثال: 123456789" dir="ltr">
+                  <button id="delivery-tg-save" type="button" class="ctrl-btn" data-i18n="saveBtn">حفظ</button>
+                </div>
+              </details>
               <div id="delivery-tg-msg" class="form-msg hidden" role="alert"></div>
             </div>
 
@@ -615,12 +621,12 @@
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=7"></script>
+  <script src="static/i18n.js?v=8"></script>
   <script src="static/indicators.js?v=1"></script>
   <script src="static/live_crypto.js?v=1"></script>
   <script src="static/drawings.js?v=3"></script>
-  <script src="static/cloud.js?v=2"></script>
-  <script src="static/auth_ui.js?v=3"></script>
+  <script src="static/cloud.js?v=3"></script>
+  <script src="static/auth_ui.js?v=4"></script>
   <script src="static/app.js?v=8"></script>
 </body>
 </html>
