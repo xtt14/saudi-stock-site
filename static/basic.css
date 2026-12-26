@@ -1805,6 +1805,158 @@ body {
   display: none;
 }
 
+/* Right-Click Chart Context Menu */
+.ctx-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 225px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.ctx-item {
+  appearance: none;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  border-radius: 2px;
+  padding: 6px 9px;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.ctx-item:hover {
+  background: var(--hover);
+  color: var(--text-strong);
+}
+
+.ctx-item.danger {
+  color: var(--down);
+}
+
+.ctx-check {
+  width: 14px;
+  text-align: center;
+  color: var(--accent);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 3px 2px;
+}
+
+/* Chart Settings Modal */
+.settings-modal {
+  width: min(520px, 100%);
+}
+
+.cs-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+.cs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.cs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}
+
+.cs-label {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.cs-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cs-check-label input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.cs-select {
+  width: 210px;
+  height: 30px;
+}
+
+.cs-colors-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-input {
+  width: 34px;
+  height: 26px;
+  padding: 1px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.cs-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--border);
+}
+
+.cs-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cs-range {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cs-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
 @media (max-width: 960px) {
   .app-layout {
     height: auto;

@@ -83,6 +83,11 @@
         alerts: [],
       };
       this.drawingSyncTimers = new Map();
+      this.pendingDrawingPayloads = new Map();
+      this.settingsSyncTimer = null;
+      this.pendingSettingsPayload = null;
+      this.indicatorsSyncTimer = null;
+      this.pendingIndicatorsPayload = null;
       this.swRegistration = null;
       this.configured = Boolean(
         this.sdk &&
@@ -171,6 +176,13 @@
       this.alertsLoadedAt = 0;
       this.drawingSyncTimers.forEach((t) => clearTimeout(t));
       this.drawingSyncTimers.clear();
+      this.pendingDrawingPayloads.clear();
+      if (this.settingsSyncTimer) clearTimeout(this.settingsSyncTimer);
+      this.settingsSyncTimer = null;
+      this.pendingSettingsPayload = null;
+      if (this.indicatorsSyncTimer) clearTimeout(this.indicatorsSyncTimer);
+      this.indicatorsSyncTimer = null;
+      this.pendingIndicatorsPayload = null;
     }
 
     _requireReady() {
@@ -223,6 +235,7 @@
     }
 
     async signOut() {
+      await this.flushPendingSaves();
       if (!this.auth) return;
       await this.sdk.signOut(this.auth);
     }
@@ -251,6 +264,8 @@
             telegramChatId: "",
             telegramLinkCode: "",
             pushEnabled: false,
+            chartSettings: "",
+            indicators: "",
             createdAt: this.sdk.serverTimestamp(),
             updatedAt: this.sdk.serverTimestamp(),
           };
@@ -402,34 +417,117 @@
       const prev = this.drawingSyncTimers.get(key);
       if (prev) clearTimeout(prev);
       const uid = this.user.uid;
-      const timer = setTimeout(async () => {
+      this.pendingDrawingPayloads.set(key, { uid: uid, items: items });
+      const timer = setTimeout(() => {
+        this._commitDrawingSave(key);
+      }, 350);
+      this.drawingSyncTimers.set(key, timer);
+    }
+
+    async _commitDrawingSave(key) {
+      const timer = this.drawingSyncTimers.get(key);
+      if (timer) {
+        clearTimeout(timer);
         this.drawingSyncTimers.delete(key);
-        if (!this.user || this.user.uid !== uid) return;
-        const ref = this.sdk.doc(this.db, "users", uid, "drawings", key);
-        try {
-          if (!items.length) {
-            await this.sdk.deleteDoc(ref);
-            if (this.drawingKeysSet.delete(key)) {
-              await this._syncDrawingKeysIndex(uid);
-            }
-            return;
-          }
-          const payload = JSON.stringify(items);
-          if (payload.length > 145000) return;
-          await this.sdk.setDoc(ref, {
-            uid: uid,
-            chartKey: key,
-            payload: payload,
-            count: items.length,
-            updatedAt: this.sdk.serverTimestamp(),
-          });
-          if (!this.drawingKeysSet.has(key) && this.drawingKeysSet.size < MAX_DRAWING_KEYS) {
-            this.drawingKeysSet.add(key);
+      }
+      const pending = this.pendingDrawingPayloads.get(key);
+      this.pendingDrawingPayloads.delete(key);
+      if (!pending || !this.user || this.user.uid !== pending.uid || !this.db) return;
+
+      const uid = pending.uid;
+      const items = pending.items;
+      const ref = this.sdk.doc(this.db, "users", uid, "drawings", key);
+      try {
+        if (!items.length) {
+          await this.sdk.deleteDoc(ref);
+          if (this.drawingKeysSet.delete(key)) {
             await this._syncDrawingKeysIndex(uid);
           }
-        } catch (_) {}
-      }, 1000);
-      this.drawingSyncTimers.set(key, timer);
+          return;
+        }
+        const payload = JSON.stringify(items);
+        if (payload.length > 145000) return;
+        await this.sdk.setDoc(ref, {
+          uid: uid,
+          chartKey: key,
+          payload: payload,
+          count: items.length,
+          updatedAt: this.sdk.serverTimestamp(),
+        });
+        if (!this.drawingKeysSet.has(key) && this.drawingKeysSet.size < MAX_DRAWING_KEYS) {
+          this.drawingKeysSet.add(key);
+          await this._syncDrawingKeysIndex(uid);
+        }
+      } catch (_) {}
+    }
+
+    scheduleSaveChartSettings(settingsObj) {
+      if (!this.isSignedIn() || !this.db || !settingsObj || typeof settingsObj !== "object") return;
+      const payload = JSON.stringify(settingsObj);
+      if (payload.length > 3900) return;
+      if (this.settingsSyncTimer) clearTimeout(this.settingsSyncTimer);
+      this.pendingSettingsPayload = { uid: this.user.uid, payload: payload };
+      this.settingsSyncTimer = setTimeout(() => {
+        this._commitChartSettingsSave();
+      }, 450);
+    }
+
+    async _commitChartSettingsSave() {
+      if (this.settingsSyncTimer) {
+        clearTimeout(this.settingsSyncTimer);
+        this.settingsSyncTimer = null;
+      }
+      const pending = this.pendingSettingsPayload;
+      this.pendingSettingsPayload = null;
+      if (!pending || !this.user || this.user.uid !== pending.uid || !this.db) return;
+      try {
+        await this.sdk.updateDoc(this.sdk.doc(this.db, "users", pending.uid), {
+          chartSettings: pending.payload,
+          updatedAt: this.sdk.serverTimestamp(),
+        });
+        if (this.profile) this.profile.chartSettings = pending.payload;
+      } catch (_) {}
+    }
+
+    scheduleSaveIndicators(indObj) {
+      if (!this.isSignedIn() || !this.db || !indObj || typeof indObj !== "object") return;
+      const payload = JSON.stringify(indObj);
+      if (payload.length > 480) return;
+      if (this.indicatorsSyncTimer) clearTimeout(this.indicatorsSyncTimer);
+      this.pendingIndicatorsPayload = { uid: this.user.uid, payload: payload };
+      this.indicatorsSyncTimer = setTimeout(() => {
+        this._commitIndicatorsSave();
+      }, 450);
+    }
+
+    async _commitIndicatorsSave() {
+      if (this.indicatorsSyncTimer) {
+        clearTimeout(this.indicatorsSyncTimer);
+        this.indicatorsSyncTimer = null;
+      }
+      const pending = this.pendingIndicatorsPayload;
+      this.pendingIndicatorsPayload = null;
+      if (!pending || !this.user || this.user.uid !== pending.uid || !this.db) return;
+      try {
+        await this.sdk.updateDoc(this.sdk.doc(this.db, "users", pending.uid), {
+          indicators: pending.payload,
+          updatedAt: this.sdk.serverTimestamp(),
+        });
+        if (this.profile) this.profile.indicators = pending.payload;
+      } catch (_) {}
+    }
+
+    async flushPendingSaves() {
+      const jobs = [];
+      const keys = Array.from(this.pendingDrawingPayloads.keys());
+      for (let i = 0; i < keys.length; i += 1) {
+        jobs.push(this._commitDrawingSave(keys[i]));
+      }
+      if (this.pendingSettingsPayload) jobs.push(this._commitChartSettingsSave());
+      if (this.pendingIndicatorsPayload) jobs.push(this._commitIndicatorsSave());
+      if (jobs.length) {
+        try { await Promise.all(jobs); } catch (_) {}
+      }
     }
 
     async refreshAlerts(force) {

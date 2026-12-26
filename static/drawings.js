@@ -10,20 +10,26 @@
     trendline: { ar: "خط اتجاه", points: 2 },
     ray: { ar: "شعاع اتجاه", points: 2 },
     extended: { ar: "خط ممتد", points: 2 },
+    arrow: { ar: "سهم اتجاهي", points: 2 },
     hline: { ar: "خط أفقي", points: 1 },
     hray: { ar: "شعاع أفقي", points: 1 },
     vline: { ar: "خط عمودي", points: 1 },
     channel: { ar: "قناة متوازية", points: 3 },
+    pitchfork: { ar: "شوكة أندروز", points: 3 },
     rect: { ar: "مستطيل / منطقة", points: 2 },
+    triangle: { ar: "مثلث فني", points: 3 },
+    ellipse: { ar: "دائرة / بيضاوي", points: 2 },
     fib: { ar: "تصحيح فيبوناتشي", points: 2 },
     fib_ext: { ar: "امتداد فيبوناتشي", points: 3 },
     long_pos: { ar: "صفقة شراء (R:R)", points: 1 },
     short_pos: { ar: "صفقة بيع (R:R)", points: 1 },
+    price_range: { ar: "مدى السعر", points: 2 },
+    date_range: { ar: "مدى الزمن", points: 2 },
     measure: { ar: "مسطرة قياس", points: 2 },
     polyline: { ar: "مسار / موجات", points: -1 },
-    ellipse: { ar: "دائرة / بيضاوي", points: 2 },
     brush: { ar: "فرشاة حرة", points: -2 },
     text: { ar: "نص / ملاحظة", points: 1 },
+    callout: { ar: "ملاحظة بسهم", points: 2 },
   };
 
   function fmtPrice(v) {
@@ -78,10 +84,13 @@
       this.onDrawingsChange = options.onDrawingsChange || null;
 
       this.candles = [];
+      this.timeToIdx = new Map();
+      this.candleTimes = [];
       this.chartKey = "";
       this.drawings = [];
       this.undoStack = [];
       this.hidden = false;
+      this.locked = false;
       this.magnet = true;
       this.activeTool = "cursor";
       this.defaultColor = "#2962ff";
@@ -136,10 +145,23 @@
       this.requestRender();
     }
 
+    setSeries(newSeries) {
+      if (!newSeries) return;
+      this.series = newSeries;
+      this.requestRender();
+    }
+
     setContext(chartKey, candles) {
       this.finishDraft(true);
       this.chartKey = String(chartKey || "");
       this.candles = Array.isArray(candles) ? candles : [];
+      this.timeToIdx = new Map();
+      this.candleTimes = new Array(this.candles.length);
+      for (let i = 0; i < this.candles.length; i += 1) {
+        const key = String(this.candles[i].time);
+        this.timeToIdx.set(key, i);
+        this.candleTimes[i] = key;
+      }
       this.selectedId = null;
       this.undoStack = [];
       this.drawings = this._loadFromStorage(this.chartKey);
@@ -169,6 +191,53 @@
       if (this.hidden) this.selectedId = null;
       this._emitState();
       this.requestRender();
+    }
+
+    setLocked(locked) {
+      this.locked = Boolean(locked);
+      if (this.locked) {
+        this.selectedId = null;
+        this.dragState = null;
+      }
+      this._emitState();
+      this.requestRender();
+    }
+
+    hitTestAtClient(clientX, clientY) {
+      const rect = this.container.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      return this._hitTest(mx, my);
+    }
+
+    deleteById(id) {
+      const idx = this.drawings.findIndex(function (d) { return d.id === id; });
+      if (idx === -1) return false;
+      this._pushUndo();
+      this.drawings.splice(idx, 1);
+      if (this.selectedId === id) this.selectedId = null;
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
+    }
+
+    duplicateById(id) {
+      const orig = this.drawings.find(function (d) { return d.id === id; });
+      if (!orig) return false;
+      this._pushUndo();
+      const clone = JSON.parse(JSON.stringify(orig));
+      clone.id = makeId();
+      for (let i = 0; i < clone.points.length; i += 1) {
+        const curLog = this._resolveLogical(clone.points[i]) + 3;
+        clone.points[i] = this._anchorPoint(curLog, clone.points[i].price);
+      }
+      this.drawings.push(clone);
+      this.selectedId = clone.id;
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
     }
 
     setStyle(patch) {
@@ -304,6 +373,7 @@
         tool: this.activeTool,
         magnet: this.magnet,
         hidden: this.hidden,
+        locked: this.locked,
         count: this.drawings.length,
         canUndo: this.undoStack.length > 0 || Boolean(this.draft),
         selected: this.getSelected(),
@@ -328,8 +398,69 @@
       }
     }
 
+    _anchorPoint(logical, price) {
+      const cleanLog = Number(logical);
+      const cleanPrice = Number(price);
+      const pt = { logical: cleanLog, price: cleanPrice };
+      if (this.candles.length && Number.isFinite(cleanLog)) {
+        const clampedIdx = Math.max(0, Math.min(this.candles.length - 1, Math.round(cleanLog)));
+        pt.time = this.candleTimes[clampedIdx];
+        pt.barOffset = Math.round((cleanLog - clampedIdx) * 1000) / 1000;
+      }
+      return pt;
+    }
+
+    _resolveLogical(pt) {
+      if (!pt) return 0;
+      if (pt.time !== undefined && pt.time !== null && this.candles.length) {
+        const tKey = String(pt.time);
+        const exact = this.timeToIdx.get(tKey);
+        if (exact !== undefined) {
+          return exact + (Number(pt.barOffset) || 0);
+        }
+        // Binary search nearest candle timestamp so drawings stay aligned across rolling windows
+        let lo = 0;
+        let hi = this.candleTimes.length - 1;
+        if (tKey <= this.candleTimes[0]) {
+          // Estimate bars before window start
+          if (/^\d{4}-\d{2}-\d{2}$/.test(tKey) && /^\d{4}-\d{2}-\d{2}$/.test(this.candleTimes[0])) {
+            const diffDays = (Date.parse(tKey) - Date.parse(this.candleTimes[0])) / 86400000;
+            const estBars = Math.round(diffDays * 0.71);
+            return estBars + (Number(pt.barOffset) || 0);
+          }
+          return (Number(pt.barOffset) || 0);
+        }
+        if (tKey >= this.candleTimes[hi]) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(tKey) && /^\d{4}-\d{2}-\d{2}$/.test(this.candleTimes[hi])) {
+            const diffDays = (Date.parse(tKey) - Date.parse(this.candleTimes[hi])) / 86400000;
+            const estBars = Math.round(diffDays * 0.71);
+            return hi + estBars + (Number(pt.barOffset) || 0);
+          }
+          return hi + (Number(pt.barOffset) || 0);
+        }
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (this.candleTimes[mid] < tKey) lo = mid + 1;
+          else hi = mid - 1;
+        }
+        return lo + (Number(pt.barOffset) || 0);
+      }
+      return Number(pt.logical) || 0;
+    }
+
+    _anchorDrawingPoints(d) {
+      if (!d || !Array.isArray(d.points)) return;
+      for (let i = 0; i < d.points.length; i += 1) {
+        const p = d.points[i];
+        d.points[i] = this._anchorPoint(this._resolveLogical(p), p.price);
+      }
+    }
+
     _saveToStorage(skipCloudNotify) {
       if (!this.chartKey) return;
+      for (let i = 0; i < this.drawings.length; i += 1) {
+        this._anchorDrawingPoints(this.drawings[i]);
+      }
       try {
         if (!this.drawings.length) {
           window.localStorage.removeItem(STORAGE_PREFIX + this.chartKey);
@@ -420,7 +551,8 @@
 
     _pointToScreen(pt) {
       if (!pt) return null;
-      const x = this.chart.timeScale().logicalToCoordinate(pt.logical);
+      const logIdx = this._resolveLogical(pt);
+      const x = this.chart.timeScale().logicalToCoordinate(logIdx);
       const y = this.series.priceToCoordinate(pt.price);
       if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
       return { x: x, y: y };
@@ -470,8 +602,11 @@
         if (d.type === "vline" && Math.abs(mx - pts[0].x) <= LINE_TOL) {
           return { id: d.id, handleIdx: -1 };
         }
-        if (d.type === "trendline" && pts.length >= 2) {
+        if ((d.type === "trendline" || d.type === "arrow" || d.type === "callout") && pts.length >= 2) {
           if (distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= LINE_TOL) {
+            return { id: d.id, handleIdx: -1 };
+          }
+          if (d.type === "callout" && mx >= pts[1].x - 10 && mx <= pts[1].x + 150 && my >= pts[1].y - 18 && my <= pts[1].y + 12) {
             return { id: d.id, handleIdx: -1 };
           }
         }
@@ -480,12 +615,34 @@
             return { id: d.id, handleIdx: -1 };
           }
         }
-        if ((d.type === "rect" || d.type === "measure") && pts.length >= 2) {
+        if ((d.type === "rect" || d.type === "measure" || d.type === "price_range" || d.type === "date_range") && pts.length >= 2) {
           const minX = Math.min(pts[0].x, pts[1].x) - 4;
           const maxX = Math.max(pts[0].x, pts[1].x) + 4;
           const minY = Math.min(pts[0].y, pts[1].y) - 4;
           const maxY = Math.max(pts[0].y, pts[1].y) + 4;
           if (mx >= minX && mx <= maxX && my >= minY && my <= maxY) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if (d.type === "triangle" && pts.length >= 3) {
+          if (
+            distToSegment(mx, my, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= LINE_TOL ||
+            distToSegment(mx, my, pts[1].x, pts[1].y, pts[2].x, pts[2].y) <= LINE_TOL ||
+            distToSegment(mx, my, pts[2].x, pts[2].y, pts[0].x, pts[0].y) <= LINE_TOL
+          ) {
+            return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if (d.type === "pitchfork" && pts.length >= 3) {
+          const midX = (pts[1].x + pts[2].x) / 2;
+          const midY = (pts[1].y + pts[2].y) / 2;
+          const dx = midX - pts[0].x;
+          const dy = midY - pts[0].y;
+          if (
+            distToInfiniteLine(mx, my, pts[0].x, pts[0].y, midX, midY, true) <= LINE_TOL ||
+            distToInfiniteLine(mx, my, pts[1].x, pts[1].y, pts[1].x + dx, pts[1].y + dy, true) <= LINE_TOL ||
+            distToInfiniteLine(mx, my, pts[2].x, pts[2].y, pts[2].x + dx, pts[2].y + dy, true) <= LINE_TOL
+          ) {
             return { id: d.id, handleIdx: -1 };
           }
         }
@@ -557,6 +714,7 @@
         if (ev.button !== 0) return;
 
         if (self.activeTool === "cursor") {
+          if (self.locked) return;
           const rect = self.container.getBoundingClientRect();
           const mx = ev.clientX - rect.left;
           const my = ev.clientY - rect.top;
@@ -574,7 +732,7 @@
                 id: item.id,
                 handleIdx: hit.handleIdx,
                 startPt: startPt,
-                origPts: item.points.map(function (p) { return { logical: p.logical, price: p.price }; }),
+                origPts: item.points.map(function (p) { return { logical: self._resolveLogical(p), price: p.price }; }),
               };
             }
             self._emitState();
@@ -608,23 +766,22 @@
                   const dl = curPt.logical - self.dragState.startPt.logical;
                   const dp = curPt.price - self.dragState.startPt.price;
                   for (let i = 0; i < item.points.length; i += 1) {
-                    item.points[i].logical = self.dragState.origPts[i].logical + dl;
-                    item.points[i].price = self.dragState.origPts[i].price + dp;
+                    item.points[i] = self._anchorPoint(self.dragState.origPts[i].logical + dl, self.dragState.origPts[i].price + dp);
                   }
                 } else if (hIdx === 1 || hIdx === 2) {
                   item.points[hIdx].price = curPt.price;
                 } else if (hIdx === 3) {
-                  item.points[3].logical = Math.max(item.points[0].logical + 3, curPt.logical);
+                  const baseLog = self._resolveLogical(item.points[0]);
+                  item.points[3] = self._anchorPoint(Math.max(baseLog + 3, curPt.logical), item.points[3].price);
                 }
               } else {
-                item.points[hIdx] = { logical: curPt.logical, price: curPt.price };
+                item.points[hIdx] = self._anchorPoint(curPt.logical, curPt.price);
               }
             } else {
               const dl = curPt.logical - self.dragState.startPt.logical;
               const dp = curPt.price - self.dragState.startPt.price;
               for (let i = 0; i < item.points.length; i += 1) {
-                item.points[i].logical = self.dragState.origPts[i].logical + dl;
-                item.points[i].price = self.dragState.origPts[i].price + dp;
+                item.points[i] = self._anchorPoint(self.dragState.origPts[i].logical + dl, self.dragState.origPts[i].price + dp);
               }
             }
             self.requestRender();
@@ -659,11 +816,30 @@
         }
       });
 
-      this.canvas.addEventListener("dblclick", function (ev) {
+      this.container.addEventListener("dblclick", function (ev) {
         if (self.draft && self.draft.type === "polyline") {
           ev.preventDefault();
           ev.stopPropagation();
           self.finishDraft(false);
+          return;
+        }
+        if (self.activeTool === "cursor" && !self.locked && self.onRequestText) {
+          const hit = self.hitTestAtClient(ev.clientX, ev.clientY);
+          if (hit) {
+            const item = self.drawings.find(function (d) { return d.id === hit.id; });
+            if (item && (item.type === "text" || item.type === "callout")) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              self.onRequestText(function (nextVal) {
+                const clean = String(nextVal || "").trim();
+                if (!clean) return;
+                self._pushUndo();
+                item.text = clean;
+                self._saveToStorage();
+                self.requestRender();
+              }, item.text || "");
+            }
+          }
         }
       });
     }
@@ -726,6 +902,52 @@
         this.selectedId = d.id;
         this._saveToStorage();
         this.setTool("cursor");
+        return;
+      }
+
+      // Callout tool: 2 points (anchor + box) then prompts for text
+      if (tool === "callout") {
+        if (!this.draft) {
+          this.draft = {
+            id: makeId(),
+            type: "callout",
+            color: this.defaultColor,
+            width: this.defaultWidth,
+            lineStyle: "solid",
+            text: "...",
+            points: [this._anchorPoint(pt.logical, pt.price)],
+          };
+          this._emitState();
+          this.requestRender();
+          return;
+        }
+        const firstPt = this.draft.points[0];
+        const secondPt = this._anchorPoint(pt.logical, pt.price);
+        this.draft = null;
+        const self = this;
+        const placeCallout = function (label) {
+          const clean = String(label || "").trim();
+          if (!clean) {
+            self._emitState();
+            self.requestRender();
+            return;
+          }
+          self._pushUndo();
+          const d = {
+            id: makeId(),
+            type: "callout",
+            color: self.defaultColor,
+            width: self.defaultWidth,
+            lineStyle: "solid",
+            text: clean,
+            points: [firstPt, secondPt],
+          };
+          self.drawings.push(d);
+          self.selectedId = d.id;
+          self._saveToStorage();
+          self.setTool("cursor");
+        };
+        if (this.onRequestText) this.onRequestText(placeCallout, "");
         return;
       }
 
@@ -947,6 +1169,156 @@
         ctx.lineTo(pts[1].x, pts[1].y);
         ctx.stroke();
         if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "arrow" && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        const ang = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        const head = Math.max(9, lw * 4.2);
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(pts[1].x, pts[1].y);
+        ctx.lineTo(pts[1].x - head * Math.cos(ang - 0.42), pts[1].y - head * Math.sin(ang - 0.42));
+        ctx.lineTo(pts[1].x - head * Math.cos(ang + 0.42), pts[1].y - head * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.fill();
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "triangle" && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        if (pts.length >= 3) {
+          ctx.lineTo(pts[2].x, pts[2].y);
+          ctx.closePath();
+          ctx.fillStyle = hexToRgba(col, 0.14);
+          ctx.fill();
+        }
+        ctx.stroke();
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "pitchfork" && pts.length >= 2) {
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        if (pts.length >= 3) {
+          ctx.moveTo(pts[1].x, pts[1].y);
+          ctx.lineTo(pts[2].x, pts[2].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        if (pts.length >= 3) {
+          const midX = (pts[1].x + pts[2].x) / 2;
+          const midY = (pts[1].y + pts[2].y) / 2;
+          const dx = midX - pts[0].x;
+          const dy = midY - pts[0].y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.5) {
+            const scale = Math.max(bounds.plotW, bounds.plotH) * 2.2 / dist;
+            const ex = dx * scale;
+            const ey = dy * scale;
+            ctx.fillStyle = hexToRgba(col, 0.08);
+            ctx.beginPath();
+            ctx.moveTo(pts[1].x, pts[1].y);
+            ctx.lineTo(pts[1].x + ex, pts[1].y + ey);
+            ctx.lineTo(pts[2].x + ex, pts[2].y + ey);
+            ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[0].x + ex, pts[0].y + ey);
+            ctx.moveTo(pts[1].x, pts[1].y);
+            ctx.lineTo(pts[1].x + ex, pts[1].y + ey);
+            ctx.moveTo(pts[2].x, pts[2].y);
+            ctx.lineTo(pts[2].x + ex, pts[2].y + ey);
+            ctx.stroke();
+          }
+        }
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "price_range" && pts.length >= 2) {
+        const x = Math.min(pts[0].x, pts[1].x);
+        const y = Math.min(pts[0].y, pts[1].y);
+        const w = Math.max(36, Math.abs(pts[1].x - pts[0].x));
+        const h = Math.abs(pts[1].y - pts[0].y);
+        const diff = d.points[1].price - d.points[0].price;
+        const pct = d.points[0].price > 0 ? (diff / d.points[0].price) * 100 : 0;
+        const up = diff >= 0;
+        const rCol = up ? "#26a69a" : "#ef5350";
+        ctx.fillStyle = hexToRgba(rCol, 0.14);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = rCol;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x, pts[0].y);
+        ctx.lineTo(x + w, pts[0].y);
+        ctx.moveTo(x, pts[1].y);
+        ctx.lineTo(x + w, pts[1].y);
+        ctx.moveTo(x + w / 2, pts[0].y);
+        ctx.lineTo(x + w / 2, pts[1].y);
+        ctx.stroke();
+        const label = (diff >= 0 ? "+" : "") + fmtPrice(diff) + " (" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%)";
+        this._drawTag(ctx, Math.max(4, x + 4), up ? Math.max(14, y - 12) : Math.min(bounds.plotH - 14, y + h + 12), label, rCol, "#ffffff");
+        if (isSelected) this._drawHandles(ctx, pts, rCol);
+      } else if (d.type === "date_range" && pts.length >= 2) {
+        const x = Math.min(pts[0].x, pts[1].x);
+        const y = Math.min(pts[0].y, pts[1].y);
+        const w = Math.abs(pts[1].x - pts[0].x);
+        const h = Math.max(36, Math.abs(pts[1].y - pts[0].y));
+        const l0 = this._resolveLogical(d.points[0]);
+        const l1 = this._resolveLogical(d.points[1]);
+        const bars = Math.abs(Math.round(l1 - l0));
+        let daysText = "";
+        if (d.points[0].time && d.points[1].time && /^\d{4}-\d{2}-\d{2}$/.test(String(d.points[0].time)) && /^\d{4}-\d{2}-\d{2}$/.test(String(d.points[1].time))) {
+          const days = Math.abs(Math.round((Date.parse(String(d.points[1].time)) - Date.parse(String(d.points[0].time))) / 86400000));
+          daysText = " · " + days + (this.getLang() === "en" ? "d" : " يوم");
+        }
+        ctx.fillStyle = hexToRgba(col, 0.14);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, y);
+        ctx.lineTo(pts[0].x, y + h);
+        ctx.moveTo(pts[1].x, y);
+        ctx.lineTo(pts[1].x, y + h);
+        ctx.moveTo(pts[0].x, y + h / 2);
+        ctx.lineTo(pts[1].x, y + h / 2);
+        ctx.stroke();
+        const barUnit = this.getLang() === "en" ? " bars" : " شمعة";
+        this._drawTag(ctx, Math.max(4, x + 4), Math.min(bounds.plotH - 14, y + h + 12), bars + barUnit + daysText, col, "#ffffff");
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "callout" && pts.length >= 2) {
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+
+        const label = String(d.text || "...");
+        ctx.font = 'bold 12px Tahoma, "Segoe UI", Arial, sans-serif';
+        const padX = 7;
+        const tw = Math.max(36, ctx.measureText(label).width + padX * 2);
+        ctx.fillStyle = dark ? "rgba(19, 23, 34, 0.94)" : "rgba(255, 255, 255, 0.96)";
+        ctx.fillRect(pts[1].x, pts[1].y - 12, tw, 24);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(pts[1].x, pts[1].y - 12, tw, 24);
+        ctx.fillStyle = dark ? "#eef0f4" : "#0d1015";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, pts[1].x + padX, pts[1].y);
+        if (isSelected) this._drawHandles(ctx, pts, col);
       } else if ((d.type === "ray" || d.type === "extended") && pts.length >= 2) {
         const dx = pts[1].x - pts[0].x;
         const dy = pts[1].y - pts[0].y;
@@ -1160,7 +1532,7 @@
         const h = Math.abs(pts[1].y - pts[0].y);
         const diff = d.points[1].price - d.points[0].price;
         const pct = d.points[0].price > 0 ? (diff / d.points[0].price) * 100 : 0;
-        const bars = Math.abs(Math.round(d.points[1].logical - d.points[0].logical));
+        const bars = Math.abs(Math.round(this._resolveLogical(d.points[1]) - this._resolveLogical(d.points[0])));
         const up = diff >= 0;
         const boxCol = up ? "#26a69a" : "#ef5350";
 

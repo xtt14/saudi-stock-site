@@ -7,7 +7,39 @@
   const LANG_KEY = "tv_patterns_lang";
   const FAVS_KEY = "tv_patterns_favs";
   const IND_KEY = "tv_patterns_inds";
+  const CHART_SETTINGS_KEY = "zg_chart_settings_v1";
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+  const VALID_CHART_TYPES = new Set(["candles", "hollow", "bars", "line", "area"]);
+  const VALID_PRICE_MODES = new Set(["normal", "log", "percent"]);
   const SVG_NS = "http://www.w3.org/2000/svg";
+
+  const DEFAULT_CHART_SETTINGS = {
+    chartType: "candles",
+    upColor: "#26a69a",
+    downColor: "#ef5350",
+    borderVisible: true,
+    borderUpColor: "#26a69a",
+    borderDownColor: "#ef5350",
+    wickVisible: true,
+    wickUpColor: "#26a69a",
+    wickDownColor: "#ef5350",
+    lastPriceLine: true,
+    priceMode: "normal",
+    autoScale: true,
+    invertScale: false,
+    rightOffset: 8,
+    marginTop: 8,
+    marginBottom: 8,
+    barSpacing: 8,
+    useCustomBg: false,
+    bgColor: "#0c0e12",
+    vertGrid: true,
+    horzGrid: true,
+    useCustomGrid: false,
+    gridColor: "#161a22",
+    crosshairMagnet: false,
+    watermark: false,
+  };
 
   const PATTERN_CATEGORIES = [
     { id: "wedges", i18nKey: "catWedges", keys: ["falling_wedge", "rising_wedge"] },
@@ -32,25 +64,32 @@
     { kind: "tool", id: "trendline", paths: ["M4 17L17 4"], circles: [[4, 17, 1.5], [17, 4, 1.5]] },
     { kind: "tool", id: "ray", paths: ["M4 17L19 2", "M14 2h5v5"], circles: [[4, 17, 1.5]] },
     { kind: "tool", id: "extended", paths: ["M2 19L19 2"], circles: [[7.5, 13.5, 1.4], [13.5, 7.5, 1.4]] },
+    { kind: "tool", id: "arrow", paths: ["M4 17L17 4", "M11 4h6v6"] },
     { kind: "tool", id: "hline", paths: ["M2 10.5h17"], circles: [[10.5, 10.5, 1.5]] },
     { kind: "tool", id: "hray", paths: ["M5 10.5h14"], circles: [[5, 10.5, 1.5]] },
     { kind: "tool", id: "vline", paths: ["M10.5 2v17"], circles: [[10.5, 10.5, 1.5]] },
     { kind: "tool", id: "channel", paths: ["M3 14L15 4", "M6 18L18 8", "M4.5 16L16.5 6"] },
+    { kind: "tool", id: "pitchfork", paths: ["M3 17l7-7", "M7 6l11-2", "M10 10l9-2", "M13 14l6-1"] },
     { kind: "sep" },
     { kind: "tool", id: "fib", paths: ["M3 4h15", "M3 8.5h15", "M3 13h15", "M3 17.5h15"] },
     { kind: "tool", id: "fib_ext", paths: ["M3 16l5-9 4 5 6-8", "M11 6h8", "M11 10h8"] },
     { kind: "sep" },
     { kind: "tool", id: "rect", paths: ["M4 5h13v11H4z"] },
+    { kind: "tool", id: "triangle", paths: ["M10.5 4L18 17H3z"] },
     { kind: "tool", id: "ellipse", ellipses: [[10.5, 10.5, 7, 5]] },
     { kind: "tool", id: "polyline", paths: ["M3 15l4-7 4 5 4-8 3 4"] },
     { kind: "tool", id: "brush", paths: ["M4 16c2-5 4-5 6 0s4 2 7-9"] },
     { kind: "tool", id: "text", paths: ["M4 5h13", "M10.5 5v12", "M8 17h5"] },
+    { kind: "tool", id: "callout", paths: ["M4 16l4-5h10V4H6v7"] },
     { kind: "sep" },
     { kind: "tool", id: "long_pos", paths: ["M4 4h13v7H4z", "M4 11h13v6H4z", "M10.5 9V6", "M8.5 7.5L10.5 5.5 12.5 7.5"] },
     { kind: "tool", id: "short_pos", paths: ["M4 4h13v6H4z", "M4 10h13v7H4z", "M10.5 12v3", "M8.5 13.5L10.5 15.5 12.5 13.5"] },
+    { kind: "tool", id: "price_range", paths: ["M4 5h13", "M4 16h13", "M10.5 5v11", "M8.5 7.5L10.5 5 12.5 7.5"] },
+    { kind: "tool", id: "date_range", paths: ["M4 4v13", "M17 4v13", "M4 10.5h13", "M14.5 8.5L17 10.5 14.5 12.5"] },
     { kind: "tool", id: "measure", paths: ["M3 14L14 3l4 4L7 18z", "M7 10l2 2", "M10 7l2 2"] },
     { kind: "sep" },
     { kind: "action", id: "magnet", paths: ["M6 4v7a4.5 4.5 0 0 0 9 0V4", "M4.5 4h3", "M13.5 4h3"] },
+    { kind: "action", id: "lock", paths: ["M5.5 10h10v7h-10z", "M7.5 10V7a3 3 0 0 1 6 0v3"] },
     { kind: "action", id: "hide", paths: ["M2.5 10.5S5.5 5 10.5 5s8 5.5 8 5.5-3 5.5-8 5.5-8-5.5-8-5.5z"], circles: [[10.5, 10.5, 2.2]] },
     { kind: "action", id: "undo", paths: ["M7 7H4v3", "M4 10a6.5 6.5 0 1 1 2 5"] },
     { kind: "action", id: "clear", paths: ["M4 6h13", "M8 6V4h5v2", "M6 6l1 12h7l1-12"] },
@@ -83,6 +122,8 @@
       macd: false,
     },
     logScale: false,
+    chartSettings: Object.assign({}, DEFAULT_CHART_SETTINGS),
+    activeSeriesType: "candles",
     showAutoLines: true,
     chartTf: "1d",
     filters: {
@@ -126,6 +167,7 @@
     themeIconMoon: document.getElementById("theme-icon-moon"),
     langToggle: document.getElementById("lang-toggle"),
     toggleLog: document.getElementById("toggle-log"),
+    btnChartSettings: document.getElementById("btn-chart-settings"),
     toggleAutoLines: document.getElementById("toggle-auto-lines"),
     btnExportPng: document.getElementById("btn-export-png"),
     btnShareLink: document.getElementById("btn-share-link"),
@@ -186,6 +228,43 @@
     textModalInput: document.getElementById("text-modal-input"),
     textModalOk: document.getElementById("text-modal-ok"),
     textModalCancel: document.getElementById("text-modal-cancel"),
+    chartCtxMenu: document.getElementById("chart-ctx-menu"),
+    csBackdrop: document.getElementById("chart-settings-backdrop"),
+    csCloseBtn: document.getElementById("cs-close-btn"),
+    csResetBtn: document.getElementById("cs-reset-btn"),
+    csDoneBtn: document.getElementById("cs-done-btn"),
+    csPanelCandles: document.getElementById("cs-panel-candles"),
+    csPanelScales: document.getElementById("cs-panel-scales"),
+    csPanelAppearance: document.getElementById("cs-panel-appearance"),
+    csChartType: document.getElementById("cs-chart-type"),
+    csUpColor: document.getElementById("cs-up-color"),
+    csDownColor: document.getElementById("cs-down-color"),
+    csBorderVis: document.getElementById("cs-border-vis"),
+    csBorderUp: document.getElementById("cs-border-up"),
+    csBorderDown: document.getElementById("cs-border-down"),
+    csWickVis: document.getElementById("cs-wick-vis"),
+    csWickUp: document.getElementById("cs-wick-up"),
+    csWickDown: document.getElementById("cs-wick-down"),
+    csLastPrice: document.getElementById("cs-last-price"),
+    csPriceMode: document.getElementById("cs-price-mode"),
+    csAutoScale: document.getElementById("cs-auto-scale"),
+    csInvertScale: document.getElementById("cs-invert-scale"),
+    csRightOffset: document.getElementById("cs-right-offset"),
+    csRightOffsetVal: document.getElementById("cs-right-offset-val"),
+    csMarginTop: document.getElementById("cs-margin-top"),
+    csMarginTopVal: document.getElementById("cs-margin-top-val"),
+    csMarginBottom: document.getElementById("cs-margin-bottom"),
+    csMarginBottomVal: document.getElementById("cs-margin-bottom-val"),
+    csBarSpacing: document.getElementById("cs-bar-spacing"),
+    csBarSpacingVal: document.getElementById("cs-bar-spacing-val"),
+    csCustomBg: document.getElementById("cs-custom-bg"),
+    csBgColor: document.getElementById("cs-bg-color"),
+    csVertGrid: document.getElementById("cs-vert-grid"),
+    csHorzGrid: document.getElementById("cs-horz-grid"),
+    csCustomGrid: document.getElementById("cs-custom-grid"),
+    csGridColor: document.getElementById("cs-grid-color"),
+    csCrosshairMagnet: document.getElementById("cs-crosshair-magnet"),
+    csWatermark: document.getElementById("cs-watermark"),
   };
 
   function tr() {
@@ -276,10 +355,134 @@
     } catch (_) {}
   }
 
-  function saveIndicators() {
+  function saveIndicators(skipCloud) {
     try {
       window.localStorage.setItem(IND_KEY, JSON.stringify(state.indicators));
     } catch (_) {}
+    if (!skipCloud && state.authUI) {
+      state.authUI.onIndicatorsChanged(state.indicators);
+    }
+  }
+
+  function hexToRgbaSafe(hex, alpha) {
+    const clean = HEX_COLOR_RE.test(String(hex || "")) ? String(hex).slice(1) : "26a69a";
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+  }
+
+  function clampInt(val, min, max, fallback) {
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function sanitizeChartSettings(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const out = Object.assign({}, DEFAULT_CHART_SETTINGS);
+    if (VALID_CHART_TYPES.has(src.chartType)) out.chartType = src.chartType;
+    if (HEX_COLOR_RE.test(String(src.upColor || ""))) out.upColor = src.upColor;
+    if (HEX_COLOR_RE.test(String(src.downColor || ""))) out.downColor = src.downColor;
+    if (typeof src.borderVisible === "boolean") out.borderVisible = src.borderVisible;
+    if (HEX_COLOR_RE.test(String(src.borderUpColor || ""))) out.borderUpColor = src.borderUpColor;
+    if (HEX_COLOR_RE.test(String(src.borderDownColor || ""))) out.borderDownColor = src.borderDownColor;
+    if (typeof src.wickVisible === "boolean") out.wickVisible = src.wickVisible;
+    if (HEX_COLOR_RE.test(String(src.wickUpColor || ""))) out.wickUpColor = src.wickUpColor;
+    if (HEX_COLOR_RE.test(String(src.wickDownColor || ""))) out.wickDownColor = src.wickDownColor;
+    if (typeof src.lastPriceLine === "boolean") out.lastPriceLine = src.lastPriceLine;
+    if (VALID_PRICE_MODES.has(src.priceMode)) out.priceMode = src.priceMode;
+    if (typeof src.autoScale === "boolean") out.autoScale = src.autoScale;
+    if (typeof src.invertScale === "boolean") out.invertScale = src.invertScale;
+    out.rightOffset = clampInt(src.rightOffset, 0, 60, DEFAULT_CHART_SETTINGS.rightOffset);
+    out.marginTop = clampInt(src.marginTop, 0, 40, DEFAULT_CHART_SETTINGS.marginTop);
+    out.marginBottom = clampInt(src.marginBottom, 0, 40, DEFAULT_CHART_SETTINGS.marginBottom);
+    out.barSpacing = clampInt(src.barSpacing, 3, 24, DEFAULT_CHART_SETTINGS.barSpacing);
+    if (typeof src.useCustomBg === "boolean") out.useCustomBg = src.useCustomBg;
+    if (HEX_COLOR_RE.test(String(src.bgColor || ""))) out.bgColor = src.bgColor;
+    if (typeof src.vertGrid === "boolean") out.vertGrid = src.vertGrid;
+    if (typeof src.horzGrid === "boolean") out.horzGrid = src.horzGrid;
+    if (typeof src.useCustomGrid === "boolean") out.useCustomGrid = src.useCustomGrid;
+    if (HEX_COLOR_RE.test(String(src.gridColor || ""))) out.gridColor = src.gridColor;
+    if (typeof src.crosshairMagnet === "boolean") out.crosshairMagnet = src.crosshairMagnet;
+    if (typeof src.watermark === "boolean") out.watermark = src.watermark;
+    return out;
+  }
+
+  function loadChartSettings() {
+    try {
+      const raw = window.localStorage.getItem(CHART_SETTINGS_KEY);
+      if (raw) state.chartSettings = sanitizeChartSettings(JSON.parse(raw));
+    } catch (_) {}
+    state.logScale = state.chartSettings.priceMode === "log";
+  }
+
+  function saveChartSettings(skipCloud) {
+    try {
+      window.localStorage.setItem(CHART_SETTINGS_KEY, JSON.stringify(state.chartSettings));
+    } catch (_) {}
+    if (!skipCloud && state.authUI) {
+      state.authUI.onChartSettingsChanged(Object.assign({}, state.chartSettings, { theme: state.theme }));
+    }
+  }
+
+  function syncChartSettingsModalUI() {
+    const cs = state.chartSettings;
+    if (!els.csChartType) return;
+    els.csChartType.value = cs.chartType;
+    els.csUpColor.value = cs.upColor;
+    els.csDownColor.value = cs.downColor;
+    els.csBorderVis.checked = cs.borderVisible;
+    els.csBorderUp.value = cs.borderUpColor;
+    els.csBorderDown.value = cs.borderDownColor;
+    els.csWickVis.checked = cs.wickVisible;
+    els.csWickUp.value = cs.wickUpColor;
+    els.csWickDown.value = cs.wickDownColor;
+    els.csLastPrice.checked = cs.lastPriceLine;
+    els.csPriceMode.value = cs.priceMode;
+    els.csAutoScale.checked = cs.autoScale;
+    els.csInvertScale.checked = cs.invertScale;
+    els.csRightOffset.value = String(cs.rightOffset);
+    els.csRightOffsetVal.textContent = String(cs.rightOffset);
+    els.csMarginTop.value = String(cs.marginTop);
+    els.csMarginTopVal.textContent = cs.marginTop + "%";
+    els.csMarginBottom.value = String(cs.marginBottom);
+    els.csMarginBottomVal.textContent = cs.marginBottom + "%";
+    els.csBarSpacing.value = String(cs.barSpacing);
+    els.csBarSpacingVal.textContent = String(cs.barSpacing);
+    els.csCustomBg.checked = cs.useCustomBg;
+    els.csBgColor.value = cs.bgColor;
+    els.csVertGrid.checked = cs.vertGrid;
+    els.csHorzGrid.checked = cs.horzGrid;
+    els.csCustomGrid.checked = cs.useCustomGrid;
+    els.csGridColor.value = cs.gridColor;
+    els.csCrosshairMagnet.checked = cs.crosshairMagnet;
+    els.csWatermark.checked = cs.watermark;
+    els.toggleLog.classList.toggle("active-soft", cs.priceMode === "log");
+  }
+
+  function openChartSettingsModal() {
+    closeChartContextMenu();
+    syncChartSettingsModalUI();
+    if (els.csBackdrop) els.csBackdrop.classList.remove("hidden");
+  }
+
+  function closeChartSettingsModal() {
+    if (els.csBackdrop) els.csBackdrop.classList.add("hidden");
+  }
+
+  function setChartSettingsTab(tab) {
+    const btns = document.querySelectorAll("button[data-cs-tab]");
+    for (let i = 0; i < btns.length; i += 1) {
+      btns[i].classList.toggle("active", btns[i].dataset.csTab === tab);
+    }
+    if (els.csPanelCandles) els.csPanelCandles.classList.toggle("hidden", tab !== "candles");
+    if (els.csPanelScales) els.csPanelScales.classList.toggle("hidden", tab !== "scales");
+    if (els.csPanelAppearance) els.csPanelAppearance.classList.toggle("hidden", tab !== "appearance");
+  }
+
+  function closeChartContextMenu() {
+    if (els.chartCtxMenu) els.chartCtxMenu.classList.add("hidden");
   }
 
   function syncIndicatorCheckboxes() {
@@ -507,6 +710,8 @@
     }
     const magBtn = els.drawToolbar.querySelector('button[data-draw-action="magnet"]');
     if (magBtn) magBtn.classList.toggle("active-toggle", ds.magnet);
+    const lockBtn = els.drawToolbar.querySelector('button[data-draw-action="lock"]');
+    if (lockBtn) lockBtn.classList.toggle("active-toggle", Boolean(ds.locked));
     const hideBtn = els.drawToolbar.querySelector('button[data-draw-action="hide"]');
     if (hideBtn) hideBtn.classList.toggle("active-toggle", ds.hidden);
     const undoBtn = els.drawToolbar.querySelector('button[data-draw-action="undo"]');
@@ -537,11 +742,12 @@
     }
   }
 
-  function openTextModal(callback) {
+  function openTextModal(callback, initialValue) {
     state.pendingTextCallback = callback;
-    els.textModalInput.value = "";
+    els.textModalInput.value = typeof initialValue === "string" ? initialValue : "";
     els.textModal.classList.remove("hidden");
     els.textModalInput.focus();
+    els.textModalInput.select();
   }
 
   function closeTextModal(submit) {
@@ -562,27 +768,340 @@
 
   function chartThemeOptions() {
     const dark = state.theme === "dark";
+    const cs = state.chartSettings;
+    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0c0e12" : "#ffffff");
+    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#161a22" : "#f0f2f5");
+    const borderCol = dark ? "#242936" : "#dfe3e8";
+    const modeNum = cs.priceMode === "log" ? 1 : cs.priceMode === "percent" ? 2 : 0;
+    const wmText = state.selectedItem ? (state.selectedItem.s + " · " + tfLabel(state.selectedItem.tf)) : "";
     return {
       layout: {
-        background: { type: "solid", color: dark ? "#0c0e12" : "#ffffff" },
+        background: { type: "solid", color: bgCol },
         textColor: dark ? "#9aa0ae" : "#22272e",
         fontFamily: 'Tahoma, "Segoe UI", Arial, sans-serif',
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: dark ? "#161a22" : "#f0f2f5" },
-        horzLines: { color: dark ? "#161a22" : "#f0f2f5" },
+        vertLines: { visible: cs.vertGrid, color: gridCol },
+        horzLines: { visible: cs.horzGrid, color: gridCol },
       },
       rightPriceScale: {
-        borderColor: dark ? "#242936" : "#dfe3e8",
-        mode: state.logScale ? 1 : 0,
+        borderColor: borderCol,
+        mode: modeNum,
+        autoScale: cs.autoScale,
+        invertScale: cs.invertScale,
+        scaleMargins: {
+          top: cs.marginTop / 100,
+          bottom: cs.marginBottom / 100,
+        },
       },
       timeScale: {
-        borderColor: dark ? "#242936" : "#dfe3e8",
+        borderColor: borderCol,
+        rightOffset: cs.rightOffset,
+        barSpacing: cs.barSpacing,
         timeVisible: false,
       },
-      crosshair: { mode: 0 },
+      crosshair: { mode: cs.crosshairMagnet ? 1 : 0 },
+      watermark: {
+        visible: Boolean(cs.watermark && wmText),
+        fontSize: 44,
+        horzAlign: "center",
+        vertAlign: "center",
+        color: dark ? "rgba(209, 212, 220, 0.06)" : "rgba(28, 32, 38, 0.06)",
+        text: wmText,
+      },
     };
+  }
+
+  function formatMainSeriesBar(bar) {
+    if (state.activeSeriesType === "line" || state.activeSeriesType === "area") {
+      return { time: bar.time, value: bar.close };
+    }
+    return { time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close };
+  }
+
+  function formatMainSeriesData(candles) {
+    if (state.activeSeriesType === "line" || state.activeSeriesType === "area") {
+      return candles.map(function (b) { return { time: b.time, value: b.close }; });
+    }
+    return candles;
+  }
+
+  function buildMainSeries() {
+    if (!state.chart) return;
+    if (state.candleSeries) {
+      for (let i = 0; i < state.priceLines.length; i += 1) {
+        try { state.candleSeries.removePriceLine(state.priceLines[i]); } catch (_) {}
+      }
+      state.priceLines = [];
+      try { state.chart.removeSeries(state.candleSeries); } catch (_) {}
+      state.candleSeries = null;
+    }
+
+    const cs = state.chartSettings;
+    state.activeSeriesType = cs.chartType;
+
+    if (cs.chartType === "hollow") {
+      state.candleSeries = state.chart.addCandlestickSeries({
+        upColor: "transparent",
+        downColor: cs.downColor,
+        borderVisible: true,
+        borderUpColor: cs.upColor,
+        borderDownColor: cs.downColor,
+        wickVisible: cs.wickVisible,
+        wickUpColor: cs.wickUpColor,
+        wickDownColor: cs.wickDownColor,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else if (cs.chartType === "bars") {
+      state.candleSeries = state.chart.addBarSeries({
+        upColor: cs.upColor,
+        downColor: cs.downColor,
+        thinBars: false,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else if (cs.chartType === "line") {
+      state.candleSeries = state.chart.addLineSeries({
+        color: cs.upColor,
+        lineWidth: 2,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else if (cs.chartType === "area") {
+      state.candleSeries = state.chart.addAreaSeries({
+        lineColor: cs.upColor,
+        topColor: hexToRgbaSafe(cs.upColor, 0.28),
+        bottomColor: hexToRgbaSafe(cs.upColor, 0.02),
+        lineWidth: 2,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else {
+      state.candleSeries = state.chart.addCandlestickSeries({
+        upColor: cs.upColor,
+        downColor: cs.downColor,
+        borderVisible: cs.borderVisible,
+        borderUpColor: cs.borderUpColor,
+        borderDownColor: cs.borderDownColor,
+        wickVisible: cs.wickVisible,
+        wickUpColor: cs.wickUpColor,
+        wickDownColor: cs.wickDownColor,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    }
+
+    if (state.drawingManager) {
+      state.drawingManager.setSeries(state.candleSeries);
+    }
+  }
+
+  function applyMainSeriesOptions() {
+    if (!state.candleSeries) return;
+    const cs = state.chartSettings;
+    if (cs.chartType !== state.activeSeriesType) {
+      buildMainSeries();
+      if (state.currentCandles.length) {
+        state.candleSeries.setData(formatMainSeriesData(state.currentCandles));
+      }
+      if (state.selectedItem) renderChart(state.selectedItem);
+      return;
+    }
+    if (cs.chartType === "hollow") {
+      state.candleSeries.applyOptions({
+        upColor: "transparent",
+        downColor: cs.downColor,
+        borderVisible: true,
+        borderUpColor: cs.upColor,
+        borderDownColor: cs.downColor,
+        wickVisible: cs.wickVisible,
+        wickUpColor: cs.wickUpColor,
+        wickDownColor: cs.wickDownColor,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else if (cs.chartType === "bars") {
+      state.candleSeries.applyOptions({
+        upColor: cs.upColor,
+        downColor: cs.downColor,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else if (cs.chartType === "line") {
+      state.candleSeries.applyOptions({
+        color: cs.upColor,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else if (cs.chartType === "area") {
+      state.candleSeries.applyOptions({
+        lineColor: cs.upColor,
+        topColor: hexToRgbaSafe(cs.upColor, 0.28),
+        bottomColor: hexToRgbaSafe(cs.upColor, 0.02),
+        priceLineVisible: cs.lastPriceLine,
+      });
+    } else {
+      state.candleSeries.applyOptions({
+        upColor: cs.upColor,
+        downColor: cs.downColor,
+        borderVisible: cs.borderVisible,
+        borderUpColor: cs.borderUpColor,
+        borderDownColor: cs.borderDownColor,
+        wickVisible: cs.wickVisible,
+        wickUpColor: cs.wickUpColor,
+        wickDownColor: cs.wickDownColor,
+        priceLineVisible: cs.lastPriceLine,
+      });
+    }
+  }
+
+  function applyChartSettings(skipCloud) {
+    const cs = state.chartSettings;
+    state.logScale = cs.priceMode === "log";
+    els.toggleLog.classList.toggle("active-soft", state.logScale);
+    syncChartSettingsModalUI();
+    saveChartSettings(skipCloud);
+
+    const opts = chartThemeOptions();
+    if (state.chart) {
+      state.chart.applyOptions(opts);
+      applyMainSeriesOptions();
+      if (state.currentCandles.length > 0) {
+        try { state.chart.timeScale().applyOptions({ rightOffset: cs.rightOffset, barSpacing: cs.barSpacing }); } catch (_) {}
+      }
+    }
+    if (state.rsiChart) {
+      state.rsiChart.applyOptions({
+        layout: opts.layout,
+        grid: opts.grid,
+        timeScale: { borderColor: opts.timeScale.borderColor, rightOffset: cs.rightOffset, barSpacing: cs.barSpacing, visible: false },
+      });
+    }
+    if (state.macdChart) {
+      state.macdChart.applyOptions({
+        layout: opts.layout,
+        grid: opts.grid,
+        timeScale: { borderColor: opts.timeScale.borderColor, rightOffset: cs.rightOffset, barSpacing: cs.barSpacing, visible: false },
+      });
+    }
+    if (state.drawingManager) state.drawingManager.requestRender();
+  }
+
+  function resetChartView() {
+    state.chartSettings.autoScale = true;
+    applyChartSettings(false);
+    if (state.chart) {
+      state.chart.priceScale("right").applyOptions({ autoScale: true });
+      state.chart.timeScale().applyOptions({ rightOffset: state.chartSettings.rightOffset, barSpacing: state.chartSettings.barSpacing });
+      const total = state.currentCandles.length;
+      if (total > 10) {
+        state.chart.timeScale().setVisibleLogicalRange({
+          from: Math.max(-2, total - Math.min(total, 130)),
+          to: total - 1 + state.chartSettings.rightOffset,
+        });
+      } else {
+        state.chart.timeScale().fitContent();
+      }
+      const range = state.chart.timeScale().getVisibleLogicalRange();
+      syncSubChartsRange(state.chart, range);
+    }
+    if (state.drawingManager) state.drawingManager.requestRender();
+  }
+
+  function openChartContextMenu(ev) {
+    if (!els.chartCtxMenu || !state.chart || !state.candleSeries) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+
+    const t = tr();
+    const cs = state.chartSettings;
+    const rect = els.chartBox.getBoundingClientRect();
+    const relY = ev.clientY - rect.top;
+    const clickedPrice = state.candleSeries.coordinateToPrice(relY);
+    const hitDrawing = state.drawingManager ? state.drawingManager.hitTestAtClient(ev.clientX, ev.clientY) : null;
+
+    clearNode(els.chartCtxMenu);
+    const addItem = function (label, checked, onClick, isDanger) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ctx-item" + (isDanger ? " danger" : "");
+      const txt = document.createElement("span");
+      txt.textContent = label;
+      btn.appendChild(txt);
+      if (checked !== null) {
+        const chk = document.createElement("span");
+        chk.className = "ctx-check";
+        chk.textContent = checked ? "✓" : "";
+        btn.appendChild(chk);
+      }
+      btn.addEventListener("click", function () {
+        closeChartContextMenu();
+        onClick();
+      });
+      els.chartCtxMenu.appendChild(btn);
+    };
+    const addSep = function () {
+      const sep = document.createElement("div");
+      sep.className = "ctx-sep";
+      els.chartCtxMenu.appendChild(sep);
+    };
+
+    if (hitDrawing && state.drawingManager) {
+      addItem(t.ctxDuplicateDrawing, null, function () {
+        state.drawingManager.duplicateById(hitDrawing.id);
+      }, false);
+      addItem(t.ctxDeleteDrawing, null, function () {
+        state.drawingManager.deleteById(hitDrawing.id);
+      }, true);
+      addSep();
+    }
+
+    addItem(t.ctxResetChart, null, resetChartView, false);
+    addItem(t.ctxLogScale, cs.priceMode === "log", function () {
+      state.chartSettings.priceMode = state.chartSettings.priceMode === "log" ? "normal" : "log";
+      applyChartSettings(false);
+    }, false);
+    addItem(t.ctxAutoScale, cs.autoScale, function () {
+      state.chartSettings.autoScale = !state.chartSettings.autoScale;
+      applyChartSettings(false);
+    }, false);
+    addItem(t.ctxPercentScale, cs.priceMode === "percent", function () {
+      state.chartSettings.priceMode = state.chartSettings.priceMode === "percent" ? "normal" : "percent";
+      applyChartSettings(false);
+    }, false);
+
+    if (state.selectedItem && typeof clickedPrice === "number" && Number.isFinite(clickedPrice) && clickedPrice > 0 && state.authUI) {
+      addSep();
+      addItem(t.ctxAddAlertAt + " " + fmtNum(clickedPrice), null, function () {
+        state.authUI.openAlertsForPrice(state.selectedItem, clickedPrice);
+      }, false);
+    }
+
+    addSep();
+    addItem(t.ctxAutoLines, state.showAutoLines, function () {
+      state.showAutoLines = !state.showAutoLines;
+      els.toggleAutoLines.classList.toggle("active-soft", state.showAutoLines);
+      if (state.selectedItem) renderChart(state.selectedItem);
+    }, false);
+
+    if (state.drawingManager) {
+      addItem(t.ctxShowDrawings, !state.drawingManager.hidden, function () {
+        state.drawingManager.setHidden(!state.drawingManager.hidden);
+      }, false);
+      addItem(t.ctxLockDrawings, state.drawingManager.locked, function () {
+        state.drawingManager.setLocked(!state.drawingManager.locked);
+      }, false);
+      if (state.drawingManager.drawings.length > 0) {
+        addItem(t.ctxClearDrawings, null, function () {
+          state.drawingManager.clearAll();
+        }, true);
+      }
+    }
+
+    addSep();
+    addItem(t.ctxChartSettings, null, openChartSettingsModal, false);
+
+    els.chartCtxMenu.classList.remove("hidden");
+    const mw = els.chartCtxMenu.offsetWidth || 230;
+    const mh = els.chartCtxMenu.offsetHeight || 260;
+    const left = Math.max(8, Math.min(window.innerWidth - mw - 8, ev.clientX));
+    const top = Math.max(8, Math.min(window.innerHeight - mh - 8, ev.clientY));
+    els.chartCtxMenu.style.left = left + "px";
+    els.chartCtxMenu.style.top = top + "px";
   }
 
   function applyTheme(theme) {
@@ -624,14 +1143,7 @@
       els.chartBox,
       Object.assign({ width: w, height: h }, chartThemeOptions())
     );
-    state.candleSeries = state.chart.addCandlestickSeries({
-      upColor: "#26a69a",
-      downColor: "#ef5350",
-      borderUpColor: "#26a69a",
-      borderDownColor: "#ef5350",
-      wickUpColor: "#26a69a",
-      wickDownColor: "#ef5350",
-    });
+    buildMainSeries();
 
     state.chart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
       syncSubChartsRange(state.chart, range);
@@ -641,9 +1153,15 @@
       if (!param || !param.time || !state.candleSeries) return;
       const bar = param.seriesData.get(state.candleSeries);
       if (!bar) return;
-      els.chartOhlc.textContent =
-        "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
+      if (typeof bar.open === "number") {
+        els.chartOhlc.textContent =
+          "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
+      } else if (typeof bar.value === "number") {
+        els.chartOhlc.textContent = "C " + fmtNum(bar.value);
+      }
     });
+
+    els.chartBox.addEventListener("contextmenu", openChartContextMenu);
 
     if (typeof window.ChartDrawingManager === "function") {
       state.drawingManager = new window.ChartDrawingManager({
@@ -1029,7 +1547,16 @@
 
     if (state.selectedId !== item.id) return;
     state.currentCandles = candles;
-    state.chart.applyOptions({ timeScale: { timeVisible: isIntraday, secondsVisible: false } });
+    const curOpts = chartThemeOptions();
+    state.chart.applyOptions({
+      timeScale: {
+        timeVisible: isIntraday,
+        secondsVisible: false,
+        rightOffset: state.chartSettings.rightOffset,
+        barSpacing: state.chartSettings.barSpacing,
+      },
+      watermark: curOpts.watermark,
+    });
 
     if (!candles.length) {
       state.candleSeries.setData([]);
@@ -1055,7 +1582,7 @@
       els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
     }
 
-    state.candleSeries.setData(candles);
+    state.candleSeries.setData(formatMainSeriesData(candles));
 
     if (state.showAutoLines && !item.isFreeAsset && !isIntraday) {
       const lines = Array.isArray(item.ln) ? item.ln : [];
@@ -1121,7 +1648,15 @@
     }
 
     renderIndicators(candles);
-    state.chart.timeScale().fitContent();
+    const ro = state.chartSettings.rightOffset;
+    if (ro > 0 && candles.length > 10) {
+      state.chart.timeScale().setVisibleLogicalRange({
+        from: Math.max(-2, candles.length - Math.min(candles.length, 130)),
+        to: candles.length - 1 + ro,
+      });
+    } else {
+      state.chart.timeScale().fitContent();
+    }
     const range = state.chart.timeScale().getVisibleLogicalRange();
     syncSubChartsRange(state.chart, range);
 
@@ -1147,13 +1682,7 @@
         },
         onBar: function (bar) {
           if (state.selectedId !== liveItemId || !state.candleSeries) return;
-          state.candleSeries.update({
-            time: bar.time,
-            open: bar.open,
-            high: bar.high,
-            low: bar.low,
-            close: bar.close,
-          });
+          state.candleSeries.update(formatMainSeriesBar(bar));
           if (state.volumeSeries && state.indicators.volume) {
             state.volumeSeries.update({
               time: bar.time,
@@ -1524,11 +2053,71 @@
     });
 
     els.toggleLog.addEventListener("click", function () {
-      state.logScale = !state.logScale;
-      els.toggleLog.classList.toggle("active-soft", state.logScale);
-      if (state.chart) state.chart.priceScale("right").applyOptions({ mode: state.logScale ? 1 : 0 });
-      if (state.drawingManager) state.drawingManager.requestRender();
+      state.chartSettings.priceMode = state.chartSettings.priceMode === "log" ? "normal" : "log";
+      applyChartSettings(false);
     });
+
+    if (els.btnChartSettings) {
+      els.btnChartSettings.addEventListener("click", openChartSettingsModal);
+    }
+    if (els.csCloseBtn) els.csCloseBtn.addEventListener("click", closeChartSettingsModal);
+    if (els.csDoneBtn) els.csDoneBtn.addEventListener("click", closeChartSettingsModal);
+    if (els.csBackdrop) {
+      els.csBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.csBackdrop) closeChartSettingsModal();
+      });
+    }
+    if (els.csResetBtn) {
+      els.csResetBtn.addEventListener("click", function () {
+        state.chartSettings = Object.assign({}, DEFAULT_CHART_SETTINGS);
+        applyChartSettings(false);
+      });
+    }
+
+    const csTabBtns = document.querySelectorAll("button[data-cs-tab]");
+    for (let i = 0; i < csTabBtns.length; i += 1) {
+      csTabBtns[i].addEventListener("click", function (ev) {
+        setChartSettingsTab(ev.currentTarget.dataset.csTab);
+      });
+    }
+
+    const bindCsControl = function (node, evName, getter) {
+      if (!node) return;
+      node.addEventListener(evName, function () {
+        getter();
+        applyChartSettings(false);
+      });
+    };
+    bindCsControl(els.csChartType, "change", function () { state.chartSettings.chartType = els.csChartType.value; });
+    bindCsControl(els.csUpColor, "input", function () { state.chartSettings.upColor = els.csUpColor.value; });
+    bindCsControl(els.csDownColor, "input", function () { state.chartSettings.downColor = els.csDownColor.value; });
+    bindCsControl(els.csBorderVis, "change", function () { state.chartSettings.borderVisible = els.csBorderVis.checked; });
+    bindCsControl(els.csBorderUp, "input", function () { state.chartSettings.borderUpColor = els.csBorderUp.value; });
+    bindCsControl(els.csBorderDown, "input", function () { state.chartSettings.borderDownColor = els.csBorderDown.value; });
+    bindCsControl(els.csWickVis, "change", function () { state.chartSettings.wickVisible = els.csWickVis.checked; });
+    bindCsControl(els.csWickUp, "input", function () { state.chartSettings.wickUpColor = els.csWickUp.value; });
+    bindCsControl(els.csWickDown, "input", function () { state.chartSettings.wickDownColor = els.csWickDown.value; });
+    bindCsControl(els.csLastPrice, "change", function () { state.chartSettings.lastPriceLine = els.csLastPrice.checked; });
+    bindCsControl(els.csPriceMode, "change", function () { state.chartSettings.priceMode = els.csPriceMode.value; });
+    bindCsControl(els.csAutoScale, "change", function () { state.chartSettings.autoScale = els.csAutoScale.checked; });
+    bindCsControl(els.csInvertScale, "change", function () { state.chartSettings.invertScale = els.csInvertScale.checked; });
+    bindCsControl(els.csRightOffset, "input", function () {
+      state.chartSettings.rightOffset = clampInt(els.csRightOffset.value, 0, 60, 8);
+      if (state.chart && state.currentCandles.length > 0) {
+        state.chart.timeScale().scrollToPosition(state.chartSettings.rightOffset, false);
+      }
+    });
+    bindCsControl(els.csMarginTop, "input", function () { state.chartSettings.marginTop = clampInt(els.csMarginTop.value, 0, 40, 8); });
+    bindCsControl(els.csMarginBottom, "input", function () { state.chartSettings.marginBottom = clampInt(els.csMarginBottom.value, 0, 40, 8); });
+    bindCsControl(els.csBarSpacing, "input", function () { state.chartSettings.barSpacing = clampInt(els.csBarSpacing.value, 3, 24, 8); });
+    bindCsControl(els.csCustomBg, "change", function () { state.chartSettings.useCustomBg = els.csCustomBg.checked; });
+    bindCsControl(els.csBgColor, "input", function () { state.chartSettings.bgColor = els.csBgColor.value; state.chartSettings.useCustomBg = true; });
+    bindCsControl(els.csVertGrid, "change", function () { state.chartSettings.vertGrid = els.csVertGrid.checked; });
+    bindCsControl(els.csHorzGrid, "change", function () { state.chartSettings.horzGrid = els.csHorzGrid.checked; });
+    bindCsControl(els.csCustomGrid, "change", function () { state.chartSettings.useCustomGrid = els.csCustomGrid.checked; });
+    bindCsControl(els.csGridColor, "input", function () { state.chartSettings.gridColor = els.csGridColor.value; state.chartSettings.useCustomGrid = true; });
+    bindCsControl(els.csCrosshairMagnet, "change", function () { state.chartSettings.crosshairMagnet = els.csCrosshairMagnet.checked; });
+    bindCsControl(els.csWatermark, "change", function () { state.chartSettings.watermark = els.csWatermark.checked; });
 
     els.toggleAutoLines.addEventListener("click", function () {
       state.showAutoLines = !state.showAutoLines;
@@ -1576,6 +2165,9 @@
     document.addEventListener("click", function (ev) {
       if (!els.indicatorsMenu.classList.contains("hidden") && !ev.target.closest(".popover-anchor")) {
         els.indicatorsMenu.classList.add("hidden");
+      }
+      if (els.chartCtxMenu && !els.chartCtxMenu.classList.contains("hidden") && !ev.target.closest("#chart-ctx-menu")) {
+        closeChartContextMenu();
       }
     });
 
@@ -1698,6 +2290,7 @@
       }
       const action = btn.dataset.drawAction;
       if (action === "magnet") state.drawingManager.setMagnet(!state.drawingManager.magnet);
+      else if (action === "lock") state.drawingManager.setLocked(!state.drawingManager.locked);
       else if (action === "hide") state.drawingManager.setHidden(!state.drawingManager.hidden);
       else if (action === "undo") state.drawingManager.undo();
       else if (action === "clear") state.drawingManager.clearAll();
@@ -1779,11 +2372,13 @@
       }
       if (ev.key === "Escape") {
         closePatternsModal();
+        closeChartSettingsModal();
+        closeChartContextMenu();
         els.indicatorsMenu.classList.add("hidden");
         if (state.drawingManager) state.drawingManager.setTool("cursor");
         return;
       }
-      if (!els.patternsModalBackdrop.classList.contains("hidden")) return;
+      if (!els.patternsModalBackdrop.classList.contains("hidden") || (els.csBackdrop && !els.csBackdrop.classList.contains("hidden"))) return;
 
       if (state.drawingManager) {
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
@@ -1813,8 +2408,10 @@
   async function init() {
     loadFavorites();
     loadIndicators();
+    loadChartSettings();
     buildDrawingToolbar();
     syncIndicatorCheckboxes();
+    syncChartSettingsModalUI();
     applyTheme(readSavedTheme());
     applyLang(readInitialLang(), false);
     bindEvents();
@@ -1827,8 +2424,29 @@
         toggleTheme: function () { applyTheme(state.theme === "dark" ? "light" : "dark"); },
         getSelectedItem: function () { return state.selectedItem; },
         getActiveChartKey: function () { return state.activeChartKey; },
+        getCurrentLocalDrawings: function () {
+          return state.drawingManager ? state.drawingManager.drawings : [];
+        },
         applyCloudDrawings: function (chartKey, items) {
           if (state.drawingManager) state.drawingManager.applyCloudDrawings(chartKey, items);
+        },
+        applyCloudChartSettings: function (cloudSettings) {
+          if (!cloudSettings || typeof cloudSettings !== "object") return;
+          if (cloudSettings.theme === "light" || cloudSettings.theme === "dark") {
+            applyTheme(cloudSettings.theme);
+          }
+          state.chartSettings = sanitizeChartSettings(cloudSettings);
+          applyChartSettings(true);
+        },
+        applyCloudIndicators: function (cloudInds) {
+          if (!cloudInds || typeof cloudInds !== "object") return;
+          const keys = Object.keys(state.indicators);
+          for (let i = 0; i < keys.length; i += 1) {
+            if (typeof cloudInds[keys[i]] === "boolean") state.indicators[keys[i]] = cloudInds[keys[i]];
+          }
+          saveIndicators(true);
+          syncIndicatorCheckboxes();
+          renderIndicators(state.currentCandles);
         },
         mergeCloudFavorites: function (cloudFavs) {
           let changed = false;

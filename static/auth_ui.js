@@ -272,7 +272,7 @@
       el.alertsPanelDelivery.classList.toggle("hidden", tab !== "delivery");
     }
 
-    function openAlertsModal(prefillItem) {
+    function openAlertsModal(prefillItem, prefillPrice) {
       el.accountMenu.classList.add("hidden");
       showMsg(el.afMsg, "", "");
       showMsg(el.deliveryTgMsg, "", "");
@@ -288,7 +288,13 @@
           syncAlertTypeUI();
           el.afSymbol.value = prefillItem.s;
           el.afMarket.value = prefillItem.m || "saudi";
-          el.afTarget.value = typeof prefillItem.lp === "number" && Number.isFinite(prefillItem.lp) ? String(prefillItem.lp) : "";
+          const targetVal = typeof prefillPrice === "number" && Number.isFinite(prefillPrice) && prefillPrice > 0
+            ? (Math.abs(prefillPrice) >= 10 ? prefillPrice.toFixed(2) : prefillPrice.toFixed(3))
+            : (typeof prefillItem.lp === "number" && Number.isFinite(prefillItem.lp) ? String(prefillItem.lp) : "");
+          el.afTarget.value = targetVal;
+          if (typeof prefillPrice === "number" && typeof prefillItem.lp === "number" && Number.isFinite(prefillItem.lp)) {
+            el.afCondition.value = prefillPrice >= prefillItem.lp ? "above" : "below";
+          }
           setAlertTab("new");
         } else {
           setAlertTab("list");
@@ -737,6 +743,10 @@
     });
 
     // Cloud Listeners
+    window.addEventListener("pagehide", function () {
+      cloud.flushPendingSaves();
+    });
+
     cloud.on("auth", function (user) {
       renderAccountState();
       if (user) {
@@ -747,7 +757,14 @@
         const curKey = bridge.getActiveChartKey();
         if (curKey) {
           cloud.loadChartDrawings(curKey).then(function (items) {
-            if (items && items.length) bridge.applyCloudDrawings(curKey, items);
+            if (items && items.length) {
+              bridge.applyCloudDrawings(curKey, items);
+            } else if (typeof bridge.getCurrentLocalDrawings === "function") {
+              const localItems = bridge.getCurrentLocalDrawings();
+              if (localItems && localItems.length) {
+                cloud.scheduleSaveDrawings(curKey, localItems);
+              }
+            }
           });
         }
       }
@@ -755,11 +772,22 @@
 
     cloud.on("profile", function (profile) {
       renderDeliveryState();
-      if (profile && Array.isArray(profile.favorites)) {
+      if (!profile) return;
+      if (Array.isArray(profile.favorites)) {
         const merged = bridge.mergeCloudFavorites(profile.favorites);
         if (merged.changed) {
           cloud.saveFavorites(merged.list).catch(function () {});
         }
+      }
+      if (typeof profile.chartSettings === "string" && profile.chartSettings.trim() && typeof bridge.applyCloudChartSettings === "function") {
+        try {
+          bridge.applyCloudChartSettings(JSON.parse(profile.chartSettings));
+        } catch (_) {}
+      }
+      if (typeof profile.indicators === "string" && profile.indicators.trim() && typeof bridge.applyCloudIndicators === "function") {
+        try {
+          bridge.applyCloudIndicators(JSON.parse(profile.indicators));
+        } catch (_) {}
       }
     });
 
@@ -780,9 +808,22 @@
     return {
       cloud: cloud,
       syncThemeAndLangIcons: syncThemeAndLangIcons,
+      openAlertsForPrice: function (item, price) {
+        openAlertsModal(item, price);
+      },
       onFavoritesChanged: function (favArray) {
         if (cloud.isSignedIn()) {
           cloud.saveFavorites(favArray).catch(function () {});
+        }
+      },
+      onChartSettingsChanged: function (settingsObj) {
+        if (cloud.isSignedIn()) {
+          cloud.scheduleSaveChartSettings(settingsObj);
+        }
+      },
+      onIndicatorsChanged: function (indObj) {
+        if (cloud.isSignedIn()) {
+          cloud.scheduleSaveIndicators(indObj);
         }
       },
       onDrawingsChanged: function (chartKey, items) {

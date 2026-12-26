@@ -44,6 +44,14 @@ service cloud.firestore {
     //       One-click Telegram Start deep-link token consumed by the bot.
     //   - pushEnabled: bool (required)
     //       Whether browser Web Push notifications are enabled.
+    //   - chartSettings: string (required on create; optional on update only
+    //       for legacy docs predating this field and non-removable once
+    //       present; 0..4000 chars, serialized JSON chart settings)
+    //       User's cloud-synced chart appearance, scale, and layout settings.
+    //   - indicators: string (required on create; optional on update only
+    //       for legacy docs predating this field and non-removable once
+    //       present; 0..500 chars, serialized JSON indicator toggles)
+    //       User's cloud-synced active technical indicator settings.
     //   - createdAt: timestamp (required, immutable, == request.time on create)
     //       Server creation timestamp.
     //   - updatedAt: timestamp (required, == request.time on create & update)
@@ -315,6 +323,8 @@ service cloud.firestore {
         'telegramChatId',
         'telegramLinkCode',
         'pushEnabled',
+        'chartSettings',
+        'indicators',
         'createdAt',
         'updatedAt'
       ];
@@ -338,6 +348,8 @@ service cloud.firestore {
         isValidTelegramChatId(data.telegramChatId) &&
         (!('telegramLinkCode' in data) || isValidTelegramLinkCode(data.telegramLinkCode)) &&
         data.pushEnabled is bool &&
+        (!('chartSettings' in data) || validStringLength(data.chartSettings, 0, 4000)) &&
+        (!('indicators' in data) || validStringLength(data.indicators, 0, 500)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -473,19 +485,23 @@ service cloud.firestore {
         'drawingKeys' in request.resource.data &&
         'telegramLinkCode' in request.resource.data &&
         request.resource.data.telegramLinkCode == '' &&
+        'chartSettings' in request.resource.data &&
+        'indicators' in request.resource.data &&
         isValidUser(request.resource.data, userId) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
 
       // Owner-only preference & index updates (favorites, drawingKeys, telegramChatId,
-      // telegramLinkCode, pushEnabled, displayName). Protects uid and createdAt from
-      // modification, prevents removing drawingKeys or telegramLinkCode once present,
-      // and re-validates the full document.
+      // telegramLinkCode, pushEnabled, chartSettings, indicators, displayName).
+      // Protects uid and createdAt from modification, prevents removing backfilled
+      // fields once present, and re-validates the full document.
       allow update: if isOwner(userId) &&
         isDocOwner() &&
         uidNotModified() &&
         (!('drawingKeys' in resource.data) || 'drawingKeys' in request.resource.data) &&
         (!('telegramLinkCode' in resource.data) || 'telegramLinkCode' in request.resource.data) &&
+        (!('chartSettings' in resource.data) || 'chartSettings' in request.resource.data) &&
+        (!('indicators' in resource.data) || 'indicators' in request.resource.data) &&
         isValidUser(request.resource.data, userId) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
         onlyFieldsChanged([
@@ -495,6 +511,8 @@ service cloud.firestore {
           'telegramChatId',
           'telegramLinkCode',
           'pushEnabled',
+          'chartSettings',
+          'indicators',
           'updatedAt'
         ]) &&
         request.resource.data.updatedAt == request.time;

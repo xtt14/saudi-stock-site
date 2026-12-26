@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="static/icon.svg">
   <link rel="apple-touch-icon" href="static/icon-192.png">
-  <link rel="stylesheet" href="static/basic.css?v=8">
+  <link rel="stylesheet" href="static/basic.css?v=9">
 </head>
 <body>
   <!-- Official Clean Entry / Welcome Screen (Sign Up / Sign In / Continue Directly as Guest) -->
@@ -188,6 +188,10 @@
         <span class="sep" aria-hidden="true"></span>
 
         <button id="toggle-log" type="button" class="icon-text-btn compact" title="مقياس لوغاريتمي (Log Scale)">Log</button>
+
+        <button id="btn-chart-settings" type="button" class="icon-only-btn" title="إعدادات الشارت" aria-label="Chart settings">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.7.7 1.7-1.1 2 2-1.1 1.7.7 1.7 2 .4v2.8l-2 .4-.7 1.7 1.1 1.7-2 2-1.7-1.1-1.7.7-.4 2H8.6l-.4-2-1.7-.7-1.7 1.1-2-2 1.1-1.7-.7-1.7-2-.4V8.6l2-.4.7-1.7-1.1-1.7 2-2 1.7 1.1 1.7-.7z"/></svg>
+        </button>
 
         <button id="toggle-auto-lines" type="button" class="icon-only-btn active-soft" title="إظهار / إخفاء خطوط النمط" aria-label="Toggle pattern lines">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 14L17 5"/><path d="M3 16L17 11"/></svg>
@@ -618,15 +622,200 @@
     </div>
   </div>
 
+  <!-- Chart Right-Click Context Menu -->
+  <div id="chart-ctx-menu" class="ctx-menu hidden" role="menu" aria-label="Chart Context Menu"></div>
+
+  <!-- Chart Settings Modal (Candles, Scales/Margins/Right Offset, Grid & Appearance) -->
+  <div id="chart-settings-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Chart Settings">
+    <div class="patterns-modal settings-modal">
+      <div class="pm-head">
+        <div>
+          <h2 class="pm-title" data-i18n="csTitle">إعدادات الشارت</h2>
+          <p class="pm-sub" data-i18n="csSub">كل التغييرات تُحفظ وتُزامن تلقائياً مع حسابك</p>
+        </div>
+        <button id="cs-close-btn" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-cs-tab="candles" data-i18n="csTabCandles">الشموع والألوان</button>
+        <button type="button" class="auth-tab" data-cs-tab="scales" data-i18n="csTabScales">المقياس والهوامش</button>
+        <button type="button" class="auth-tab" data-cs-tab="appearance" data-i18n="csTabAppearance">الشبكة والمظهر</button>
+      </div>
+
+      <div class="cs-body">
+        <!-- Tab 1: Candles & Colors -->
+        <div id="cs-panel-candles" class="cs-panel">
+          <div class="cs-row">
+            <label for="cs-chart-type" class="cs-label" data-i18n="csChartType">نوع الشارت</label>
+            <select id="cs-chart-type" class="field-input cs-select">
+              <option value="candles" data-i18n="csTypeCandles">شموع يابانية (Candles)</option>
+              <option value="hollow" data-i18n="csTypeHollow">شموع مجوّفة (Hollow)</option>
+              <option value="bars" data-i18n="csTypeBars">أعمدة سعرية (OHLC Bars)</option>
+              <option value="line" data-i18n="csTypeLine">خطي (Line)</option>
+              <option value="area" data-i18n="csTypeArea">مساحي (Area)</option>
+            </select>
+          </div>
+
+          <div class="cs-row">
+            <span class="cs-label" data-i18n="csBodyColors">جسم الشمعة (صاعد / هابط)</span>
+            <div class="cs-colors-pair">
+              <input id="cs-up-color" type="color" class="color-input" value="#26a69a" aria-label="Up body color">
+              <input id="cs-down-color" type="color" class="color-input" value="#ef5350" aria-label="Down body color">
+            </div>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-border-vis" type="checkbox" checked>
+              <span data-i18n="csBorderColors">إطار الشمعة (صاعد / هابط)</span>
+            </label>
+            <div class="cs-colors-pair">
+              <input id="cs-border-up" type="color" class="color-input" value="#26a69a" aria-label="Border up color">
+              <input id="cs-border-down" type="color" class="color-input" value="#ef5350" aria-label="Border down color">
+            </div>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-wick-vis" type="checkbox" checked>
+              <span data-i18n="csWickColors">ذيل الشمعة (صاعد / هابط)</span>
+            </label>
+            <div class="cs-colors-pair">
+              <input id="cs-wick-up" type="color" class="color-input" value="#26a69a" aria-label="Wick up color">
+              <input id="cs-wick-down" type="color" class="color-input" value="#ef5350" aria-label="Wick down color">
+            </div>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-last-price" type="checkbox" checked>
+              <span data-i18n="csLastPriceLine">إظهار خط آخر سعر أفقي</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Tab 2: Scales, Heights & Right Offset Empty Bars -->
+        <div id="cs-panel-scales" class="cs-panel hidden">
+          <div class="cs-row">
+            <label for="cs-price-mode" class="cs-label" data-i18n="csPriceMode">وضع مقياس السعر</label>
+            <select id="cs-price-mode" class="field-input cs-select">
+              <option value="normal" data-i18n="csModeNormal">عادي (Regular)</option>
+              <option value="log" data-i18n="csModeLog">لوغاريتمي (Logarithmic)</option>
+              <option value="percent" data-i18n="csModePercent">نسبة مئوية (%)</option>
+            </select>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-auto-scale" type="checkbox" checked>
+              <span data-i18n="csAutoScale">التحجيم التلقائي للسعر (Auto Scale)</span>
+            </label>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-invert-scale" type="checkbox">
+              <span data-i18n="csInvertScale">عكس المقياس العمودي (Invert Scale)</span>
+            </label>
+          </div>
+
+          <div class="cs-slider-row">
+            <div class="cs-slider-head">
+              <label for="cs-right-offset" class="cs-label" data-i18n="csRightOffset">عدد الشموع الفارغة في اليمين (Right Offset)</label>
+              <strong id="cs-right-offset-val" class="num">8</strong>
+            </div>
+            <input id="cs-right-offset" type="range" min="0" max="60" step="1" value="8" class="cs-range">
+          </div>
+
+          <div class="cs-slider-row">
+            <div class="cs-slider-head">
+              <label for="cs-margin-top" class="cs-label" data-i18n="csMarginTop">الهامش العلوي للشارت (ارتفاع %)</label>
+              <strong id="cs-margin-top-val" class="num">8%</strong>
+            </div>
+            <input id="cs-margin-top" type="range" min="0" max="40" step="1" value="8" class="cs-range">
+          </div>
+
+          <div class="cs-slider-row">
+            <div class="cs-slider-head">
+              <label for="cs-margin-bottom" class="cs-label" data-i18n="csMarginBottom">الهامش السفلي للشارت (انخفاض %)</label>
+              <strong id="cs-margin-bottom-val" class="num">8%</strong>
+            </div>
+            <input id="cs-margin-bottom" type="range" min="0" max="40" step="1" value="8" class="cs-range">
+          </div>
+
+          <div class="cs-slider-row">
+            <div class="cs-slider-head">
+              <label for="cs-bar-spacing" class="cs-label" data-i18n="csBarSpacing">عرض الشموع والتباعد (Bar Spacing)</label>
+              <strong id="cs-bar-spacing-val" class="num">8</strong>
+            </div>
+            <input id="cs-bar-spacing" type="range" min="3" max="24" step="1" value="8" class="cs-range">
+          </div>
+        </div>
+
+        <!-- Tab 3: Grid & Appearance -->
+        <div id="cs-panel-appearance" class="cs-panel hidden">
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-custom-bg" type="checkbox">
+              <span data-i18n="csCustomBg">تخصيص لون خلفية الشارت</span>
+            </label>
+            <input id="cs-bg-color" type="color" class="color-input" value="#0c0e12" aria-label="Background color">
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-vert-grid" type="checkbox" checked>
+              <span data-i18n="csVertGrid">خطوط الشبكة العمودية</span>
+            </label>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-horz-grid" type="checkbox" checked>
+              <span data-i18n="csHorzGrid">خطوط الشبكة الأفقية</span>
+            </label>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-custom-grid" type="checkbox">
+              <span data-i18n="csCustomGrid">تخصيص لون الشبكة</span>
+            </label>
+            <input id="cs-grid-color" type="color" class="color-input" value="#161a22" aria-label="Grid color">
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-crosshair-magnet" type="checkbox">
+              <span data-i18n="csCrosshairMagnet">مغناطيس المؤشر على الشموع (Crosshair Magnet)</span>
+            </label>
+          </div>
+
+          <div class="cs-row">
+            <label class="cs-check-label">
+              <input id="cs-watermark" type="checkbox">
+              <span data-i18n="csWatermark">إظهار رمز السهم كعلامة مائية في الخلفية</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="cs-foot">
+        <button id="cs-reset-btn" type="button" class="ctrl-btn" data-i18n="csResetDefaults">استعادة الإعدادات الافتراضية</button>
+        <button id="cs-done-btn" type="button" class="primary-btn compact-btn" data-i18n="csDone">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=8"></script>
+  <script src="static/i18n.js?v=9"></script>
   <script src="static/indicators.js?v=1"></script>
   <script src="static/live_crypto.js?v=1"></script>
-  <script src="static/drawings.js?v=3"></script>
-  <script src="static/cloud.js?v=3"></script>
-  <script src="static/auth_ui.js?v=4"></script>
-  <script src="static/app.js?v=8"></script>
+  <script src="static/drawings.js?v=4"></script>
+  <script src="static/cloud.js?v=4"></script>
+  <script src="static/auth_ui.js?v=5"></script>
+  <script src="static/app.js?v=9"></script>
 </body>
 </html>
