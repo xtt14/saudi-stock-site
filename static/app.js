@@ -2094,6 +2094,28 @@
     refreshMultiCharts(true);
   }
 
+  function fitChartPriceScale(chartInst, restoreManual) {
+    if (!chartInst) return;
+    try {
+      chartInst.priceScale("right").applyOptions({ autoScale: true });
+    } catch (_) {}
+    window.requestAnimationFrame(function () {
+      if (!chartInst) return;
+      try {
+        chartInst.priceScale("right").applyOptions({ autoScale: true });
+      } catch (_) {}
+      if (restoreManual && !state.chartSettings.autoScale) {
+        window.requestAnimationFrame(function () {
+          try {
+            if (!state.chartSettings.autoScale) {
+              chartInst.priceScale("right").applyOptions({ autoScale: false });
+            }
+          } catch (_) {}
+        });
+      }
+    });
+  }
+
   function resetChartView() {
     state.chartSettings.autoScale = true;
     applyChartSettings(false);
@@ -2109,8 +2131,13 @@
       } else {
         state.chart.timeScale().fitContent();
       }
+      fitChartPriceScale(state.chart, false);
       const range = state.chart.timeScale().getVisibleLogicalRange();
       syncSubChartsRange(state.chart, range);
+    }
+    for (let i = 1; i < state.layoutCount; i += 1) {
+      const pane = state.mcPanes[i];
+      if (pane && pane.chart) fitChartPriceScale(pane.chart, false);
     }
     if (state.drawingManager) state.drawingManager.requestRender();
   }
@@ -2512,6 +2539,7 @@
         b.textContent = tfLabel(tfCode);
         b.addEventListener("click", function () {
           pane.tf = tfCode;
+          pane.manualTf = true;
           const allB = tfGrp.querySelectorAll("button[data-mc-tf]");
           for (let j = 0; j < allB.length; j += 1) allB[j].classList.toggle("active", allB[j].dataset.mcTf === tfCode);
           renderMcPane(pane);
@@ -2667,7 +2695,10 @@
     if (!pane.chart) return;
 
     const opts = chartThemeOptions();
-    pane.chart.applyOptions(Object.assign({}, opts, { watermark: { visible: false } }));
+    pane.chart.applyOptions(Object.assign({}, opts, {
+      watermark: { visible: false },
+      rightPriceScale: Object.assign({}, opts.rightPriceScale, { autoScale: true }),
+    }));
     if (styleUpdated || pane.seriesType !== state.chartSettings.chartType) {
       buildMcSeries(pane);
     }
@@ -2676,7 +2707,18 @@
       ? (state.selectedItem ? state.selectedItem.s : null)
       : (pane.symbol || (state.selectedItem ? state.selectedItem.s : null));
     if (!activeSym) return;
+    const prevSym = pane.renderedSymbol || "";
+    const prevTf = pane.renderedTf || "";
     pane.symbol = activeSym;
+
+    // Avoid duplicating the main chart's timeframe in synced 3-pane MTF view unless user picked TF manually
+    if (state.layoutSyncSymbol && !pane.manualTf && state.selectedItem) {
+      const mainTf = state.selectedItem.tf || state.chartTf || "1d";
+      const mtfOrder = ["1d", "1wk", "1mo"].filter(function (t) { return t !== mainTf; });
+      if (pane.idx === 1 && mtfOrder[0]) pane.tf = mtfOrder[0];
+      else if (pane.idx === 2 && mtfOrder[1]) pane.tf = mtfOrder[1];
+      else if (pane.idx === 3) pane.tf = "3M";
+    }
 
     // Update TF button labels on language switch
     if (pane.tfGrpEl) {
@@ -2689,6 +2731,12 @@
     pane.symEl.textContent = activeSym;
     populateMcSymSelect(pane, activeSym);
 
+    // Clear stale overlays immediately before async fetch so previous symbol's lines never stretch the Y-axis
+    for (let i = 0; i < pane.overlaySeries.length; i += 1) {
+      try { pane.chart.removeSeries(pane.overlaySeries[i]); } catch (_) {}
+    }
+    pane.overlaySeries = [];
+
     const seq = (pane.renderSeq += 1);
     let candles = [];
     try {
@@ -2698,10 +2746,19 @@
     }
     if (seq !== pane.renderSeq || !pane.chart || !pane.series) return;
 
-    for (let i = 0; i < pane.overlaySeries.length; i += 1) {
-      try { pane.chart.removeSeries(pane.overlaySeries[i]); } catch (_) {}
+    // Ensure crisp pixel size after grid reflow
+    if (pane.bodyEl) {
+      const pw = pane.bodyEl.clientWidth;
+      const ph = pane.bodyEl.clientHeight;
+      if (pw > 60 && ph > 60) pane.chart.resize(pw, ph);
     }
-    pane.overlaySeries = [];
+
+    const symbolOrTfChanged = prevSym !== activeSym || prevTf !== pane.tf;
+    pane.renderedSymbol = activeSym;
+    pane.renderedTf = pane.tf;
+
+    // Always force autoScale ON before loading new symbol data so old symbol's Y-axis never hides candles
+    try { pane.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (_) {}
 
     const data = (pane.seriesType === "line" || pane.seriesType === "area")
       ? candles.map(function (b) { return { time: b.time, value: b.close }; })
@@ -2761,11 +2818,12 @@
     const total = candles.length;
     const ro = state.chartSettings.rightOffset;
     if (total > 10) {
-      const span = pane.tf === "1mo" ? 100 : (pane.tf === "1wk" ? 110 : 100);
-      pane.chart.timeScale().setVisibleLogicalRange({ from: Math.max(-2, total - span), to: total - 1 + ro });
+      const span = pane.tf === "1mo" || pane.tf === "3M" ? 100 : (pane.tf === "1wk" ? 110 : 100);
+      pane.chart.timeScale().setVisibleLogicalRange({ from: Math.max(-2, total - Math.min(total, span)), to: total - 1 + ro });
     } else {
       pane.chart.timeScale().fitContent();
     }
+    fitChartPriceScale(pane.chart, !symbolOrTfChanged);
   }
 
   function refreshMultiCharts(styleUpdated) {
@@ -2805,6 +2863,7 @@
         const cw = els.chartBox.clientWidth;
         const ch = els.chartBox.clientHeight;
         if (cw > 80 && ch > 80) state.chart.resize(cw, ch);
+        fitChartPriceScale(state.chart, true);
         if (state.drawingManager) state.drawingManager.resize();
       }
       refreshMultiCharts(false);
@@ -3921,6 +3980,9 @@
       els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
     }
 
+    // Always auto-fit the price axis cleanly when loading a new symbol/timeframe so the chart never disappears off-screen
+    try { state.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (_) {}
+
     state.candleSeries.setData(formatMainSeriesData(candles));
 
     const autoZones = (state.showAutoLines && !item.isFreeAsset && !isIntraday && Array.isArray(item.zn) && item.zn.length)
@@ -4011,6 +4073,7 @@
     } else {
       state.chart.timeScale().fitContent();
     }
+    fitChartPriceScale(state.chart, true);
     const range = state.chart.timeScale().getVisibleLogicalRange();
     syncSubChartsRange(state.chart, range);
 
