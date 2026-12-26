@@ -10,8 +10,14 @@
   const CHART_SETTINGS_KEY = "zg_chart_settings_v1";
   const CUSTOM_WL_KEY = "zg_custom_watchlists_v1";
   const LAYOUT_KEY = "zg_multi_layout_v1";
+  const JOURNAL_KEY = "zg_trade_journal_v1";
   const MAX_CUSTOM_WLS = 10;
   const MAX_CUSTOM_WL_SYMS = 100;
+  const MAX_JOURNAL_ENTRIES = 80;
+  const MAX_IND_TEMPLATES = 6;
+  const MACRO_TF_MONTHS = { "3M": 3, "6M": 6, "12M": 12 };
+  const COMPARE_COLORS = ["#f59e0b", "#a855f7", "#06b6d4"];
+  const DEFAULT_FAV_TOOLS = ["trendline", "hline", "rect", "fib", "long_pos", "measure"];
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   const VALID_CHART_TYPES = new Set(["candles", "hollow", "bars", "line", "area"]);
   const VALID_PRICE_MODES = new Set(["normal", "log", "percent"]);
@@ -45,6 +51,8 @@
     watermark: false,
     riskCapital: 100000,
     riskPct: 1,
+    showFavBar: true,
+    favTools: DEFAULT_FAV_TOOLS.slice(),
   };
 
   const DEFAULT_IND_CFG = {
@@ -181,6 +189,22 @@
       atr: false,
     },
     indCfg: cloneDefaultIndCfg(),
+    indTemplates: [],
+    journalEntries: [],
+    compareSymbols: [],
+    compareSeries: [],
+    prevPriceModeBeforeCompare: null,
+    replay: {
+      active: false,
+      picking: false,
+      playing: false,
+      fullCandles: [],
+      idx: 0,
+      timer: null,
+      speedMs: 650,
+    },
+    qsActiveIdx: 0,
+    qsResults: [],
     logScale: false,
     chartSettings: Object.assign({}, DEFAULT_CHART_SETTINGS),
     activeSeriesType: "candles",
@@ -267,6 +291,57 @@
     indBadge: document.getElementById("ind-badge"),
     btnClearInds: document.getElementById("btn-clear-inds"),
     btnResetIndCfg: document.getElementById("btn-reset-ind-cfg"),
+    indTemplatesList: document.getElementById("ind-templates-list"),
+    indTplName: document.getElementById("ind-tpl-name"),
+    indTplSaveBtn: document.getElementById("ind-tpl-save-btn"),
+    compareDdBtn: document.getElementById("compare-dd-btn"),
+    compareDdMenu: document.getElementById("compare-dd-menu"),
+    compareClearBtn: document.getElementById("compare-clear-btn"),
+    compareActiveList: document.getElementById("compare-active-list"),
+    compareSearchInput: document.getElementById("compare-search-input"),
+    compareResultsList: document.getElementById("compare-results-list"),
+    comparePresets: document.getElementById("compare-presets"),
+    replayBtn: document.getElementById("replay-btn"),
+    replayBar: document.getElementById("replay-bar"),
+    replayPickStrip: document.getElementById("replay-pick-strip"),
+    replayPlayStrip: document.getElementById("replay-play-strip"),
+    replayCancelPick: document.getElementById("replay-cancel-pick"),
+    replayPrevBtn: document.getElementById("replay-prev-btn"),
+    replayPlayBtn: document.getElementById("replay-play-btn"),
+    replayNextBtn: document.getElementById("replay-next-btn"),
+    replaySpeed: document.getElementById("replay-speed"),
+    replayProgress: document.getElementById("replay-progress"),
+    replayCutBtn: document.getElementById("replay-cut-btn"),
+    replayExitBtn: document.getElementById("replay-exit-btn"),
+    favDrawBar: document.getElementById("fav-draw-bar"),
+    ddFavDrawBar: document.getElementById("dd-fav-draw-bar"),
+    chkFavDrawBar: document.getElementById("chk-fav-draw-bar"),
+    quickSearchBtn: document.getElementById("quick-search-btn"),
+    quickSearchBackdrop: document.getElementById("quick-search-backdrop"),
+    qsInput: document.getElementById("qs-input"),
+    qsCloseBtn: document.getElementById("qs-close-btn"),
+    qsList: document.getElementById("qs-list"),
+    journalOpenBtn: document.getElementById("journal-open-btn"),
+    ddJournalBtn: document.getElementById("dd-journal-btn"),
+    drawLogTrade: document.getElementById("draw-log-trade"),
+    journalModalBackdrop: document.getElementById("journal-modal-backdrop"),
+    journalModalClose: document.getElementById("journal-modal-close"),
+    journalExportCsv: document.getElementById("journal-export-csv"),
+    jKpiTotal: document.getElementById("j-kpi-total"),
+    jKpiWinrate: document.getElementById("j-kpi-winrate"),
+    jKpiAvgrr: document.getElementById("j-kpi-avgrr"),
+    jKpiNetpl: document.getElementById("j-kpi-netpl"),
+    journalForm: document.getElementById("journal-form"),
+    jfSymbol: document.getElementById("jf-symbol"),
+    jfDir: document.getElementById("jf-dir"),
+    jfStatus: document.getElementById("jf-status"),
+    jfEntry: document.getElementById("jf-entry"),
+    jfTarget: document.getElementById("jf-target"),
+    jfStop: document.getElementById("jf-stop"),
+    jfQty: document.getElementById("jf-qty"),
+    jfPnl: document.getElementById("jf-pnl"),
+    jfNote: document.getElementById("jf-note"),
+    journalList: document.getElementById("journal-list"),
     patternsDdBtn: document.getElementById("patterns-dd-btn"),
     patternsDdMenu: document.getElementById("patterns-dd-menu"),
     patternsDdList: document.getElementById("patterns-dd-list"),
@@ -430,6 +505,9 @@
 
   function tfLabel(tf) {
     const t = tr();
+    if (tf === "3M") return t.tf3m || "3M";
+    if (tf === "6M") return t.tf6m || "6M";
+    if (tf === "12M") return t.tf12m || "12M";
     if (tf === "1mo" || tf === "1M") return t.monthly || "1M";
     if (tf === "1wk" || tf === "1w") return t.weekly || "1W";
     if (tf === "1d") return t.daily || "1D";
@@ -536,6 +614,24 @@
     return out;
   }
 
+  function sanitizeIndTemplates(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (let i = 0; i < raw.length && out.length < MAX_IND_TEMPLATES; i += 1) {
+      const it = raw[i];
+      if (!it || typeof it !== "object") continue;
+      const id = String(it.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20);
+      const name = String(it.name || "").trim().slice(0, 24);
+      if (!id || !name) continue;
+      const active = {};
+      const keys = Object.keys(state.indicators);
+      const srcAct = it.active && typeof it.active === "object" ? it.active : {};
+      for (let j = 0; j < keys.length; j += 1) active[keys[j]] = Boolean(srcAct[keys[j]]);
+      out.push({ id: id, name: name, active: active, cfg: sanitizeIndCfg(it.cfg) });
+    }
+    return out;
+  }
+
   function applyIndicatorPayload(obj) {
     if (!obj || typeof obj !== "object") return;
     const activeSrc = obj.active && typeof obj.active === "object" ? obj.active : obj;
@@ -545,6 +641,9 @@
     }
     if (obj.cfg && typeof obj.cfg === "object") {
       state.indCfg = sanitizeIndCfg(obj.cfg);
+    }
+    if (Array.isArray(obj.tpls)) {
+      state.indTemplates = sanitizeIndTemplates(obj.tpls);
     }
   }
 
@@ -557,13 +656,79 @@
   }
 
   function saveIndicators(skipCloud) {
-    const payload = { active: state.indicators, cfg: state.indCfg };
+    const payload = { active: state.indicators, cfg: state.indCfg, tpls: state.indTemplates };
     try {
       window.localStorage.setItem(IND_KEY, JSON.stringify(payload));
     } catch (_) {}
     if (!skipCloud && state.authUI) {
       state.authUI.onIndicatorsChanged(payload);
     }
+  }
+
+  function renderIndTemplatesList() {
+    if (!els.indTemplatesList) return;
+    clearNode(els.indTemplatesList);
+    for (let i = 0; i < state.indTemplates.length; i += 1) {
+      const tpl = state.indTemplates[i];
+      const row = document.createElement("div");
+      row.className = "ind-tpl-row";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dd-item";
+      btn.textContent = tpl.name;
+      btn.addEventListener("click", function () {
+        const keys = Object.keys(state.indicators);
+        for (let k = 0; k < keys.length; k += 1) state.indicators[keys[k]] = Boolean(tpl.active[keys[k]]);
+        state.indCfg = sanitizeIndCfg(tpl.cfg);
+        saveIndicators();
+        syncIndicatorCheckboxes();
+        updateIndicatorLabels();
+        renderIndicators(getDisplayedCandles());
+      });
+      row.appendChild(btn);
+
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "wl-rm-btn";
+      rm.textContent = "×";
+      rm.title = tr().deleteBtn || "Delete";
+      rm.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        state.indTemplates = state.indTemplates.filter(function (x) { return x.id !== tpl.id; });
+        saveIndicators();
+        renderIndTemplatesList();
+      });
+      row.appendChild(rm);
+      els.indTemplatesList.appendChild(row);
+    }
+  }
+
+  function applyIndPreset(presetName) {
+    const keys = Object.keys(state.indicators);
+    for (let i = 0; i < keys.length; i += 1) state.indicators[keys[i]] = false;
+    if (presetName === "trend") {
+      state.indicators.volume = true;
+      state.indicators.ema20 = true;
+      state.indicators.ema50 = true;
+      state.indicators.supertrend = true;
+    } else if (presetName === "momentum") {
+      state.indicators.volume = true;
+      state.indicators.rsi = true;
+      state.indicators.macd = true;
+      state.indicators.vwap = true;
+    }
+    saveIndicators();
+    syncIndicatorCheckboxes();
+    updateIndicatorLabels();
+    renderIndicators(getDisplayedCandles());
+  }
+
+  function getDisplayedCandles() {
+    if (state.replay.active && !state.replay.picking && state.replay.fullCandles.length) {
+      return state.replay.fullCandles.slice(0, state.replay.idx + 1);
+    }
+    return state.currentCandles;
   }
 
   function updateIndicatorLabels() {
@@ -922,6 +1087,17 @@
     if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) out.riskCapital = Math.round(cap);
     const rp = Number(src.riskPct);
     if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) out.riskPct = Number(rp.toFixed(2));
+    if (typeof src.showFavBar === "boolean") out.showFavBar = src.showFavBar;
+    if (Array.isArray(src.favTools)) {
+      const cleanTools = [];
+      for (let i = 0; i < src.favTools.length && cleanTools.length < 10; i += 1) {
+        const tid = String(src.favTools[i] || "");
+        if (TOOL_SPEC_BY_ID[tid] && TOOL_SPEC_BY_ID[tid].kind === "tool" && tid !== "cursor" && cleanTools.indexOf(tid) === -1) {
+          cleanTools.push(tid);
+        }
+      }
+      out.favTools = cleanTools;
+    }
     return out;
   }
 
@@ -986,6 +1162,7 @@
     if (els.chkLogScale) els.chkLogScale.textContent = cs.priceMode === "log" ? "✓" : "";
     if (els.chkAutoScale) els.chkAutoScale.textContent = cs.autoScale ? "✓" : "";
     if (els.chkAutoLines) els.chkAutoLines.textContent = state.showAutoLines ? "✓" : "";
+    if (els.chkFavDrawBar) els.chkFavDrawBar.textContent = cs.showFavBar ? "✓" : "";
     if (els.toggleAutoLines) els.toggleAutoLines.classList.toggle("active-soft", state.showAutoLines);
 
     const styleNameMap = {
@@ -1008,6 +1185,7 @@
   function closeAllDropdowns(exceptMenu) {
     const menus = [
       els.tfDdMenu,
+      els.compareDdMenu,
       els.styleDdMenu,
       els.indicatorsMenu,
       els.patternsDdMenu,
@@ -1024,6 +1202,7 @@
     if (exceptMenu !== els.drawFlyout) state.activeFlyoutGroup = null;
     const triggers = [
       [els.tfDdBtn, els.tfDdMenu],
+      [els.compareDdBtn, els.compareDdMenu],
       [els.styleDdBtn, els.styleDdMenu],
       [els.indicatorsBtn, els.indicatorsMenu],
       [els.patternsDdBtn, els.patternsDdMenu],
@@ -1225,8 +1404,14 @@
     if (state.authUI) state.authUI.syncThemeAndLangIcons();
     syncScaleAndStyleUI();
     updateIndicatorLabels();
+    renderIndTemplatesList();
     renderCustomWatchlistsMenu();
+    renderFavDrawBar();
     syncLayoutUI();
+    if (els.compareSearchInput) els.compareSearchInput.placeholder = t.compareSearchPh || "";
+    if (els.indTplName) els.indTplName.placeholder = t.indTemplateNamePh || "";
+    if (els.qsInput) els.qsInput.placeholder = t.quickSearchPh || "";
+    if (els.jfNote) els.jfNote.placeholder = t.journalNotePh || "";
     updateHistorySpan(state.currentCandles);
 
     if (rerender) {
@@ -1374,6 +1559,9 @@
       const tid = grp.tools[i];
       const spec = TOOL_SPEC_BY_ID[tid];
       if (!spec) continue;
+      const wrap = document.createElement("div");
+      wrap.className = "flyout-row-wrap";
+
       const item = document.createElement("button");
       item.type = "button";
       item.className = "dd-item" + (currentTool === tid ? " active-soft" : "");
@@ -1392,7 +1580,18 @@
       chk.className = "dd-check";
       chk.textContent = currentTool === tid ? "✓" : "";
       item.appendChild(chk);
-      els.drawFlyout.appendChild(item);
+      wrap.appendChild(item);
+
+      const starred = (state.chartSettings.favTools || []).indexOf(tid) !== -1;
+      const starBtn = document.createElement("button");
+      starBtn.type = "button";
+      starBtn.className = "flyout-star-btn" + (starred ? " starred" : "");
+      starBtn.dataset.favToolToggle = tid;
+      starBtn.title = t.favStarTip || "Pin to bar";
+      starBtn.textContent = starred ? "★" : "☆";
+      wrap.appendChild(starBtn);
+
+      els.drawFlyout.appendChild(wrap);
     }
 
     els.drawFlyout.classList.remove("hidden");
@@ -1403,6 +1602,42 @@
     const left = rect.right + 8 + fw <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - fw - 8);
     els.drawFlyout.style.top = top + "px";
     els.drawFlyout.style.left = left + "px";
+  }
+
+  function renderFavDrawBar() {
+    if (!els.favDrawBar) return;
+    const tools = Array.isArray(state.chartSettings.favTools) ? state.chartSettings.favTools : [];
+    const visible = Boolean(state.chartSettings.showFavBar && tools.length);
+    els.favDrawBar.classList.toggle("hidden", !visible);
+    if (!visible) return;
+    const t = tr();
+    const curTool = state.drawingManager ? state.drawingManager.activeTool : "cursor";
+    clearNode(els.favDrawBar);
+    for (let i = 0; i < tools.length; i += 1) {
+      const tid = tools[i];
+      const spec = TOOL_SPEC_BY_ID[tid];
+      if (!spec) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tool-btn" + (curTool === tid ? " active" : "");
+      btn.dataset.favDrawTool = tid;
+      const tip = (t.tools && t.tools[tid]) || tid;
+      btn.title = tip;
+      btn.setAttribute("aria-label", tip);
+      btn.appendChild(buildSvgIcon(spec));
+      els.favDrawBar.appendChild(btn);
+    }
+  }
+
+  function toggleFavDrawingTool(tid) {
+    if (!TOOL_SPEC_BY_ID[tid] || tid === "cursor") return;
+    const list = Array.isArray(state.chartSettings.favTools) ? state.chartSettings.favTools.slice() : [];
+    const idx = list.indexOf(tid);
+    if (idx !== -1) list.splice(idx, 1);
+    else if (list.length < 10) list.push(tid);
+    state.chartSettings.favTools = list;
+    saveChartSettings(false);
+    renderFavDrawBar();
   }
 
   function renderPatternsQuickMenu() {
@@ -1550,6 +1785,12 @@
         btn.setAttribute("aria-label", tip);
       }
       btn.classList.toggle("active", grp.tools.indexOf(ds.tool) !== -1);
+    }
+    if (els.favDrawBar) {
+      const favBtns = els.favDrawBar.querySelectorAll("button[data-fav-draw-tool]");
+      for (let i = 0; i < favBtns.length; i += 1) {
+        favBtns[i].classList.toggle("active", favBtns[i].dataset.favDrawTool === ds.tool);
+      }
     }
     const magBtn = els.drawToolbar.querySelector('button[data-draw-action="magnet"]');
     if (magBtn) magBtn.classList.toggle("active-toggle", ds.magnet);
@@ -2046,6 +2287,22 @@
       }
     });
 
+    state.chart.subscribeClick(function (param) {
+      if (!state.replay.active || !state.replay.picking || !param) return;
+      const full = state.replay.fullCandles;
+      if (!full.length) return;
+      let idx = -1;
+      if (typeof param.logical === "number" && Number.isFinite(param.logical)) {
+        idx = Math.round(param.logical);
+      } else if (param.time !== undefined) {
+        const key = String(param.time);
+        idx = full.findIndex(function (c) { return String(c.time) === key; });
+      }
+      if (idx >= 5 && idx < full.length) {
+        applyReplayCutoff(idx);
+      }
+    });
+
     els.chartBox.addEventListener("contextmenu", openChartContextMenu);
 
     if (typeof window.ChartDrawingManager === "function") {
@@ -2245,7 +2502,7 @@
 
       const tfGrp = document.createElement("div");
       tfGrp.className = "mc-tf-group";
-      const tfs = ["1d", "1wk", "1mo"];
+      const tfs = ["1d", "1wk", "1mo", "3M"];
       for (let i = 0; i < tfs.length; i += 1) {
         const tfCode = tfs[i];
         const b = document.createElement("button");
@@ -2763,11 +3020,54 @@
     return { color: dark ? "#60a5fa" : "#2563eb", lineWidth: 2, lineStyle: 0 };
   }
 
+  function aggregateMonthlyCandles(monthly, monthsPerBar) {
+    if (!Array.isArray(monthly) || !monthly.length || monthsPerBar <= 1) return monthly || [];
+    const out = [];
+    let curKey = "";
+    let curBar = null;
+    for (let i = 0; i < monthly.length; i += 1) {
+      const c = monthly[i];
+      const dt = String(c.time || "");
+      const m = /^(\d{4})-(\d{2})/.exec(dt);
+      if (!m) continue;
+      const yr = Number(m[1]);
+      const mo = Number(m[2]);
+      const bucket = Math.floor((mo - 1) / monthsPerBar);
+      const bKey = yr + "_" + bucket;
+      if (bKey !== curKey) {
+        if (curBar) out.push(curBar);
+        curKey = bKey;
+        curBar = { time: dt, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume || 0 };
+      } else if (curBar) {
+        curBar.time = dt;
+        if (c.high > curBar.high) curBar.high = c.high;
+        if (c.low < curBar.low) curBar.low = c.low;
+        curBar.close = c.close;
+        curBar.volume += c.volume || 0;
+      }
+    }
+    if (curBar) out.push(curBar);
+    return out;
+  }
+
   function fetchCandles(chartKey) {
     if (typeof chartKey !== "string" || !SAFE_CHART_KEY.test(chartKey)) {
       return Promise.reject(new Error("Invalid chart key"));
     }
     if (state.chartCache.has(chartKey)) return Promise.resolve(state.chartCache.get(chartKey));
+
+    // Transparently aggregate 3M / 6M / 12M macro timeframes from full 1mo history
+    const macroMatch = /^(.+)_(3M|6M|12M)$/.exec(chartKey);
+    if (macroMatch) {
+      const baseKey = macroMatch[1] + "_1mo";
+      const monthsPerBar = MACRO_TF_MONTHS[macroMatch[2]] || 3;
+      return fetchCandles(baseKey).then(function (monthly) {
+        const agg = aggregateMonthlyCandles(monthly, monthsPerBar);
+        state.chartCache.set(chartKey, agg);
+        return agg;
+      });
+    }
+
     if (state.inflight.has(chartKey)) return state.inflight.get(chartKey);
 
     const req = fetch("data/charts/" + encodeURIComponent(chartKey) + ".json")
@@ -2891,8 +3191,638 @@
     }
   }
 
+  // =========================================================================
+  // Bar Replay Engine (100% Client-Side, Free Market Replay)
+  // =========================================================================
+  function stopReplayTimer() {
+    if (state.replay.timer) {
+      clearInterval(state.replay.timer);
+      state.replay.timer = null;
+    }
+    state.replay.playing = false;
+    if (els.replayPlayBtn) els.replayPlayBtn.textContent = "▶";
+  }
+
+  function updateReplayProgressUI() {
+    const rp = state.replay;
+    if (!els.replayProgress || !rp.fullCandles.length) return;
+    const cur = rp.fullCandles[rp.idx];
+    const dt = cur ? String(cur.time).slice(0, 10) : "";
+    els.replayProgress.textContent = (rp.idx + 1) + " / " + rp.fullCandles.length + (dt ? (" · " + dt) : "");
+  }
+
+  function startReplayMode() {
+    if (!state.chart || !state.currentCandles || state.currentCandles.length < 15) return;
+    if (state.liveFeed) state.liveFeed.stop();
+    if (els.liveBadge) els.liveBadge.classList.add("hidden");
+    stopReplayTimer();
+
+    state.replay.active = true;
+    state.replay.picking = true;
+    state.replay.fullCandles = state.currentCandles.slice();
+    state.replay.idx = state.replay.fullCandles.length - 1;
+
+    clearPatternOverlays();
+    if (state.drawingManager) state.drawingManager.setAutoZones([]);
+    if (els.replayBtn) els.replayBtn.classList.add("active-soft");
+    if (els.replayBar) els.replayBar.classList.remove("hidden");
+    if (els.replayPickStrip) els.replayPickStrip.classList.remove("hidden");
+    if (els.replayPlayStrip) els.replayPlayStrip.classList.add("hidden");
+    if (els.chartBox) els.chartBox.classList.add("replay-picking");
+  }
+
+  function applyReplayCutoff(cutIdx) {
+    const rp = state.replay;
+    if (!rp.active || !rp.fullCandles.length || !state.candleSeries) return;
+    stopReplayTimer();
+    const clamped = Math.max(10, Math.min(rp.fullCandles.length - 2, Math.round(cutIdx)));
+    rp.picking = false;
+    rp.idx = clamped;
+
+    if (els.chartBox) els.chartBox.classList.remove("replay-picking");
+    if (els.replayPickStrip) els.replayPickStrip.classList.add("hidden");
+    if (els.replayPlayStrip) els.replayPlayStrip.classList.remove("hidden");
+
+    const sliced = rp.fullCandles.slice(0, rp.idx + 1);
+    state.candleSeries.setData(formatMainSeriesData(sliced));
+    renderIndicators(sliced);
+    if (state.drawingManager) state.drawingManager.requestRender();
+
+    const lastBar = sliced[sliced.length - 1];
+    if (lastBar) {
+      els.chartOhlc.textContent =
+        "O " + fmtNum(lastBar.open) + "   H " + fmtNum(lastBar.high) + "   L " + fmtNum(lastBar.low) + "   C " + fmtNum(lastBar.close);
+    }
+    const ro = state.chartSettings.rightOffset;
+    state.chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(-2, sliced.length - Math.min(sliced.length, 95)),
+      to: sliced.length - 1 + ro,
+    });
+    updateReplayProgressUI();
+  }
+
+  function stepReplay(delta) {
+    const rp = state.replay;
+    if (!rp.active || rp.picking || !rp.fullCandles.length || !state.candleSeries) return;
+    const nextIdx = Math.max(10, Math.min(rp.fullCandles.length - 1, rp.idx + delta));
+    if (nextIdx === rp.idx) {
+      if (nextIdx >= rp.fullCandles.length - 1) stopReplayTimer();
+      return;
+    }
+    rp.idx = nextIdx;
+    const sliced = rp.fullCandles.slice(0, rp.idx + 1);
+    if (delta === 1) {
+      state.candleSeries.update(formatMainSeriesBar(sliced[sliced.length - 1]));
+    } else {
+      state.candleSeries.setData(formatMainSeriesData(sliced));
+    }
+    renderIndicators(sliced);
+    if (state.drawingManager) state.drawingManager.requestRender();
+    const lastBar = sliced[sliced.length - 1];
+    if (lastBar) {
+      els.chartOhlc.textContent =
+        "O " + fmtNum(lastBar.open) + "   H " + fmtNum(lastBar.high) + "   L " + fmtNum(lastBar.low) + "   C " + fmtNum(lastBar.close);
+    }
+    updateReplayProgressUI();
+    if (rp.idx >= rp.fullCandles.length - 1) stopReplayTimer();
+  }
+
+  function toggleReplayPlay() {
+    const rp = state.replay;
+    if (!rp.active || rp.picking) return;
+    if (rp.playing) {
+      stopReplayTimer();
+      return;
+    }
+    if (rp.idx >= rp.fullCandles.length - 1) {
+      applyReplayCutoff(Math.max(10, rp.fullCandles.length - 40));
+    }
+    rp.playing = true;
+    if (els.replayPlayBtn) els.replayPlayBtn.textContent = "⏸";
+    rp.timer = setInterval(function () {
+      stepReplay(1);
+    }, rp.speedMs);
+  }
+
+  function exitReplayMode(skipRerender) {
+    if (!state.replay.active) return;
+    stopReplayTimer();
+    state.replay.active = false;
+    state.replay.picking = false;
+    state.replay.fullCandles = [];
+    if (els.replayBtn) els.replayBtn.classList.remove("active-soft");
+    if (els.replayBar) els.replayBar.classList.add("hidden");
+    if (els.chartBox) els.chartBox.classList.remove("replay-picking");
+    if (!skipRerender && state.selectedItem) {
+      renderChart(state.selectedItem);
+    }
+  }
+
+  // =========================================================================
+  // Compare / Overlay Symbol Engine (Percentage Scale Relative Strength)
+  // =========================================================================
+  function clearCompareOverlays() {
+    if (!state.chart) return;
+    for (let i = 0; i < state.compareSeries.length; i += 1) {
+      try { state.chart.removeSeries(state.compareSeries[i]); } catch (_) {}
+    }
+    state.compareSeries = [];
+  }
+
+  async function renderCompareOverlays(baseCandles, activeTf) {
+    clearCompareOverlays();
+    if (!state.chart || !state.compareSymbols.length || !baseCandles || !baseCandles.length) return;
+    const validTimes = new Set();
+    for (let i = 0; i < baseCandles.length; i += 1) validTimes.add(String(baseCandles[i].time));
+
+    const tfUse = (activeTf === "1wk" || activeTf === "1mo" || activeTf === "3M" || activeTf === "6M" || activeTf === "12M") ? activeTf : "1d";
+    const legendExtras = [];
+    for (let i = 0; i < state.compareSymbols.length; i += 1) {
+      const sym = state.compareSymbols[i];
+      if (state.selectedItem && sym === state.selectedItem.s) continue;
+      let bars = [];
+      try {
+        bars = await fetchCandles(sym + "_" + tfUse);
+      } catch (_) {
+        try { bars = await fetchCandles(sym + "_1d"); } catch (_e) { continue; }
+      }
+      if (!bars.length || !state.chart) continue;
+      const aligned = [];
+      for (let j = 0; j < bars.length; j += 1) {
+        const tm = String(bars[j].time);
+        if (validTimes.has(tm)) aligned.push({ time: bars[j].time, value: bars[j].close });
+      }
+      if (aligned.length < 2) continue;
+      const col = COMPARE_COLORS[i % COMPARE_COLORS.length];
+      const ls = state.chart.addLineSeries({
+        color: col,
+        lineWidth: 1.8,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        title: sym,
+      });
+      ls.setData(aligned);
+      state.compareSeries.push(ls);
+      legendExtras.push("vs " + sym);
+    }
+    if (legendExtras.length && els.chartIndLegend) {
+      const prev = els.chartIndLegend.textContent || "";
+      els.chartIndLegend.textContent = (prev ? (prev + "  ·  ") : "") + legendExtras.join("  ·  ");
+    }
+  }
+
+  function renderCompareDropdown() {
+    if (!els.compareActiveList || !els.compareResultsList) return;
+    if (els.compareDdBtn) els.compareDdBtn.classList.toggle("active-soft", state.compareSymbols.length > 0);
+    if (els.compareClearBtn) els.compareClearBtn.classList.toggle("hidden", state.compareSymbols.length === 0);
+
+    clearNode(els.compareActiveList);
+    for (let i = 0; i < state.compareSymbols.length; i += 1) {
+      const sym = state.compareSymbols[i];
+      const chip = document.createElement("span");
+      chip.className = "cmp-chip";
+      const dot = document.createElement("span");
+      dot.className = "cmp-dot";
+      dot.style.background = COMPARE_COLORS[i % COMPARE_COLORS.length];
+      chip.appendChild(dot);
+      const txt = document.createElement("span");
+      txt.textContent = sym;
+      chip.appendChild(txt);
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "cmp-chip-rm";
+      rm.textContent = "×";
+      rm.addEventListener("click", function () { removeCompareSymbol(sym); });
+      chip.appendChild(rm);
+      els.compareActiveList.appendChild(chip);
+    }
+
+    const q = els.compareSearchInput ? els.compareSearchInput.value.trim().toLowerCase() : "";
+    clearNode(els.compareResultsList);
+    if (!q) return;
+    let shown = 0;
+    for (let i = 0; i < state.allSymbolItems.length && shown < 10; i += 1) {
+      const it = state.allSymbolItems[i];
+      if (it._q.indexOf(q) === -1) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dd-item" + (state.compareSymbols.indexOf(it.s) !== -1 ? " active-soft" : "");
+      const nm = document.createElement("span");
+      nm.textContent = it.s + " · " + (state.lang === "en" && it.ne ? it.ne : it.n).slice(0, 22);
+      btn.appendChild(nm);
+      btn.addEventListener("click", function () {
+        addCompareSymbol(it.s);
+        if (els.compareSearchInput) els.compareSearchInput.value = "";
+        renderCompareDropdown();
+      });
+      els.compareResultsList.appendChild(btn);
+      shown += 1;
+    }
+  }
+
+  function addCompareSymbol(symRaw) {
+    const sym = String(symRaw || "").trim().toUpperCase();
+    if (!SAFE_SYM.test(sym) || state.compareSymbols.indexOf(sym) !== -1) return;
+    if (state.compareSymbols.length >= 3) return;
+    if (state.compareSymbols.length === 0 && state.chartSettings.priceMode !== "percent") {
+      state.prevPriceModeBeforeCompare = state.chartSettings.priceMode;
+      state.chartSettings.priceMode = "percent";
+      applyChartSettings(false);
+    }
+    state.compareSymbols.push(sym);
+    renderCompareDropdown();
+    if (state.selectedItem) renderCompareOverlays(getDisplayedCandles(), state.selectedItem.tf);
+  }
+
+  function removeCompareSymbol(sym) {
+    state.compareSymbols = state.compareSymbols.filter(function (s) { return s !== sym; });
+    if (state.compareSymbols.length === 0 && state.prevPriceModeBeforeCompare) {
+      state.chartSettings.priceMode = state.prevPriceModeBeforeCompare;
+      state.prevPriceModeBeforeCompare = null;
+      applyChartSettings(false);
+    }
+    renderCompareDropdown();
+    if (state.selectedItem) {
+      renderIndicators(getDisplayedCandles());
+      renderCompareOverlays(getDisplayedCandles(), state.selectedItem.tf);
+    }
+  }
+
+  function clearCompareSymbols() {
+    if (!state.compareSymbols.length) return;
+    state.compareSymbols = [];
+    if (state.prevPriceModeBeforeCompare) {
+      state.chartSettings.priceMode = state.prevPriceModeBeforeCompare;
+      state.prevPriceModeBeforeCompare = null;
+      applyChartSettings(false);
+    }
+    clearCompareOverlays();
+    renderCompareDropdown();
+    renderIndicators(getDisplayedCandles());
+  }
+
+  // =========================================================================
+  // Quick Symbol Search Command Palette (/ or start typing anywhere)
+  // =========================================================================
+  function jumpToSymbol(symCode) {
+    const symObj = state.allSymbolItems.find(function (x) { return x.s === symCode; });
+    if (!symObj) return;
+    const targetTab = symObj.m === "saudi" ? "saudi" : (symObj.m === "us" ? "us" : "global_crypto");
+    state.wlTab = targetTab;
+    state.filters.search = "";
+    if (els.filterSearch) els.filterSearch.value = "";
+    syncWlTabs();
+    const tfUse = (MACRO_TF_MONTHS[state.chartTf] || symObj.tfs.indexOf(state.chartTf) !== -1) ? state.chartTf : symObj.tfs[0];
+    state.selectedId = "free_" + symObj.s + "_" + tfUse;
+    applyFilters();
+  }
+
+  function renderQuickSearchResults() {
+    if (!els.qsList || !els.qsInput) return;
+    const q = els.qsInput.value.trim().toLowerCase();
+    const out = [];
+    for (let i = 0; i < state.allSymbolItems.length; i += 1) {
+      const it = state.allSymbolItems[i];
+      if (!q || it._q.indexOf(q) !== -1) {
+        out.push(it);
+        if (out.length >= 25) break;
+      }
+    }
+    // Prioritize exact symbol prefix matches
+    if (q) {
+      out.sort(function (a, b) {
+        const aStarts = a.s.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+        const bStarts = b.s.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+        return aStarts - bStarts;
+      });
+    }
+    state.qsResults = out;
+    state.qsActiveIdx = Math.max(0, Math.min(state.qsActiveIdx, Math.max(0, out.length - 1)));
+    clearNode(els.qsList);
+
+    if (!out.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-cell";
+      empty.textContent = tr().noMatches || "No matches";
+      els.qsList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < out.length; i += 1) {
+      const it = out[i];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "qs-item" + (i === state.qsActiveIdx ? " active" : "");
+      btn.dataset.qsSym = it.s;
+
+      const main = document.createElement("span");
+      main.className = "qs-item-main";
+      const symEl = document.createElement("span");
+      symEl.className = "qs-sym";
+      symEl.textContent = it.s;
+      const nmEl = document.createElement("span");
+      nmEl.className = "qs-name";
+      nmEl.textContent = state.lang === "en" && it.ne ? it.ne : it.n;
+      main.appendChild(symEl);
+      main.appendChild(nmEl);
+      btn.appendChild(main);
+
+      const end = document.createElement("span");
+      end.className = "qs-item-end num";
+      const mTag = document.createElement("span");
+      mTag.className = "pill-count";
+      mTag.textContent = mktLabel(it.m, it.ml);
+      const prEl = document.createElement("span");
+      prEl.textContent = fmtNum(it.lp);
+      const chgEl = document.createElement("span");
+      chgEl.className = it.cp > 0 ? "c-up" : (it.cp < 0 ? "c-down" : "c-neutral");
+      chgEl.textContent = fmtPct(it.cp);
+      end.appendChild(mTag);
+      end.appendChild(prEl);
+      end.appendChild(chgEl);
+      btn.appendChild(end);
+
+      frag.appendChild(btn);
+    }
+    els.qsList.appendChild(frag);
+  }
+
+  function openQuickSearch(initialText) {
+    if (!els.quickSearchBackdrop || !els.qsInput) return;
+    closeAllDropdowns(null);
+    state.qsActiveIdx = 0;
+    els.qsInput.value = typeof initialText === "string" ? initialText : "";
+    els.quickSearchBackdrop.classList.remove("hidden");
+    renderQuickSearchResults();
+    els.qsInput.focus();
+  }
+
+  function closeQuickSearch() {
+    if (els.quickSearchBackdrop) els.quickSearchBackdrop.classList.add("hidden");
+  }
+
+  // =========================================================================
+  // Trade Journal (Local + Cloud Firestore Sync + Performance KPIs)
+  // =========================================================================
+  function sanitizeJournal(raw) {
+    const arr = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.entries) ? raw.entries : []);
+    const out = [];
+    const validSt = new Set(["open", "win", "loss", "be"]);
+    for (let i = 0; i < arr.length && out.length < MAX_JOURNAL_ENTRIES; i += 1) {
+      const e = arr[i];
+      if (!e || typeof e !== "object") continue;
+      const id = String(e.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24);
+      const sym = String(e.symbol || "").trim().toUpperCase();
+      const entry = Number(e.entry);
+      if (!id || !SAFE_SYM.test(sym) || !Number.isFinite(entry) || entry <= 0) continue;
+      const target = Number(e.target);
+      const stop = Number(e.stop);
+      const qty = Number(e.qty);
+      const pnl = Number(e.pnl);
+      out.push({
+        id: id,
+        symbol: sym,
+        dir: e.dir === "short" ? "short" : "long",
+        status: validSt.has(e.status) ? e.status : "open",
+        entry: Number(entry.toFixed(4)),
+        target: Number.isFinite(target) && target > 0 ? Number(target.toFixed(4)) : 0,
+        stop: Number.isFinite(stop) && stop > 0 ? Number(stop.toFixed(4)) : 0,
+        qty: Number.isFinite(qty) && qty >= 0 ? Number(qty.toFixed(4)) : 0,
+        pnl: Number.isFinite(pnl) ? Number(pnl.toFixed(2)) : 0,
+        note: String(e.note || "").trim().slice(0, 120),
+        date: String(e.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+      });
+    }
+    return out;
+  }
+
+  function loadJournal() {
+    try {
+      const raw = window.localStorage.getItem(JOURNAL_KEY);
+      if (raw) state.journalEntries = sanitizeJournal(JSON.parse(raw));
+    } catch (_) {}
+  }
+
+  function saveJournal(skipCloud) {
+    const payload = { entries: state.journalEntries };
+    try {
+      window.localStorage.setItem(JOURNAL_KEY, JSON.stringify(payload));
+    } catch (_) {}
+    if (!skipCloud && state.authUI) {
+      state.authUI.onJournalChanged(payload);
+    }
+  }
+
+  function renderJournalModal() {
+    if (!els.journalList) return;
+    const t = tr();
+    const list = state.journalEntries;
+
+    let wins = 0;
+    let losses = 0;
+    let rrSum = 0;
+    let rrCnt = 0;
+    let netPl = 0;
+    for (let i = 0; i < list.length; i += 1) {
+      const e = list[i];
+      if (e.status === "win") wins += 1;
+      else if (e.status === "loss") losses += 1;
+      if (e.status !== "open") netPl += Number(e.pnl) || 0;
+      if (e.target > 0 && e.stop > 0) {
+        const risk = Math.abs(e.entry - e.stop);
+        if (risk > 1e-6) {
+          rrSum += Math.abs(e.target - e.entry) / risk;
+          rrCnt += 1;
+        }
+      }
+    }
+
+    if (els.jKpiTotal) els.jKpiTotal.textContent = String(list.length);
+    if (els.jKpiWinrate) {
+      const closed = wins + losses;
+      els.jKpiWinrate.textContent = closed > 0 ? (Math.round((wins / closed) * 100) + "%") : "—";
+    }
+    if (els.jKpiAvgrr) els.jKpiAvgrr.textContent = rrCnt > 0 ? (rrSum / rrCnt).toFixed(2) : "—";
+    if (els.jKpiNetpl) {
+      els.jKpiNetpl.textContent = (netPl > 0 ? "+" : "") + Math.round(netPl).toLocaleString("en-US");
+      els.jKpiNetpl.className = "num " + (netPl > 0 ? "c-up" : (netPl < 0 ? "c-down" : ""));
+    }
+
+    clearNode(els.journalList);
+    if (!list.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-cell";
+      empty.textContent = t.journalEmpty || "No trades yet.";
+      els.journalList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < list.length; i += 1) {
+      const e = list[i];
+      const row = document.createElement("div");
+      row.className = "j-row";
+
+      const main = document.createElement("div");
+      main.className = "j-row-main";
+      const title = document.createElement("div");
+      title.className = "j-row-title";
+
+      const symBtn = document.createElement("button");
+      symBtn.type = "button";
+      symBtn.className = "link-btn";
+      symBtn.textContent = e.symbol;
+      symBtn.addEventListener("click", function () {
+        closeJournalModal();
+        jumpToSymbol(e.symbol);
+      });
+      title.appendChild(symBtn);
+
+      const dirTag = document.createElement("span");
+      dirTag.className = "status-tag " + (e.dir === "long" ? "status-breakout" : "status-forming");
+      dirTag.textContent = e.dir === "long" ? (t.journalDirLong || "Long") : (t.journalDirShort || "Short");
+      title.appendChild(dirTag);
+
+      const pnlSpan = document.createElement("span");
+      pnlSpan.className = "num " + (e.pnl > 0 ? "c-up" : (e.pnl < 0 ? "c-down" : "c-neutral"));
+      pnlSpan.textContent = e.pnl !== 0 ? ((e.pnl > 0 ? "+" : "") + Math.round(e.pnl).toLocaleString("en-US")) : "";
+      title.appendChild(pnlSpan);
+      main.appendChild(title);
+
+      const meta = document.createElement("div");
+      meta.className = "j-row-meta num";
+      const bits = [e.date, (t.journalEntryLbl || "Entry") + " " + fmtNum(e.entry)];
+      if (e.target > 0) bits.push((t.journalTargetLbl || "TP") + " " + fmtNum(e.target));
+      if (e.stop > 0) bits.push((t.journalStopLbl || "SL") + " " + fmtNum(e.stop));
+      if (e.qty > 0) bits.push((t.journalQtyLbl || "Qty") + " " + e.qty);
+      if (e.note) bits.push(e.note);
+      meta.textContent = bits.join(" · ");
+      main.appendChild(meta);
+      row.appendChild(main);
+
+      const actions = document.createElement("div");
+      actions.className = "j-row-actions";
+
+      const stSel = document.createElement("select");
+      stSel.className = "mini-select";
+      const opts = [
+        ["open", t.journalStatusOpen || "Open"],
+        ["win", t.journalStatusWin || "Win"],
+        ["loss", t.journalStatusLoss || "Loss"],
+        ["be", t.journalStatusBe || "BE"],
+      ];
+      for (let k = 0; k < opts.length; k += 1) {
+        const o = document.createElement("option");
+        o.value = opts[k][0];
+        o.textContent = opts[k][1];
+        stSel.appendChild(o);
+      }
+      stSel.value = e.status;
+      stSel.addEventListener("change", function () {
+        e.status = stSel.value;
+        if (e.qty > 0) {
+          if (e.status === "win" && e.target > 0 && e.pnl <= 0) {
+            e.pnl = Number((Math.abs(e.target - e.entry) * e.qty).toFixed(2));
+          } else if (e.status === "loss" && e.stop > 0 && e.pnl >= 0) {
+            e.pnl = Number((-Math.abs(e.entry - e.stop) * e.qty).toFixed(2));
+          } else if (e.status === "be") {
+            e.pnl = 0;
+          }
+        }
+        saveJournal();
+        renderJournalModal();
+      });
+      actions.appendChild(stSel);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "mini-btn danger";
+      delBtn.textContent = t.deleteBtn || "Delete";
+      delBtn.addEventListener("click", function () {
+        state.journalEntries = state.journalEntries.filter(function (x) { return x.id !== e.id; });
+        saveJournal();
+        renderJournalModal();
+      });
+      actions.appendChild(delBtn);
+
+      row.appendChild(actions);
+      frag.appendChild(row);
+    }
+    els.journalList.appendChild(frag);
+  }
+
+  function openJournalModal(prefill) {
+    if (!els.journalModalBackdrop) return;
+    closeAllDropdowns(null);
+    const p = prefill || {};
+    if (els.jfSymbol) els.jfSymbol.value = p.symbol || (state.selectedItem ? state.selectedItem.s : "");
+    if (els.jfDir) els.jfDir.value = p.dir === "short" ? "short" : "long";
+    if (els.jfStatus) els.jfStatus.value = p.status || "open";
+    if (els.jfEntry) els.jfEntry.value = p.entry ? String(p.entry) : (state.selectedItem && state.selectedItem.lp ? String(state.selectedItem.lp) : "");
+    if (els.jfTarget) els.jfTarget.value = p.target ? String(p.target) : "";
+    if (els.jfStop) els.jfStop.value = p.stop ? String(p.stop) : "";
+    if (els.jfQty) els.jfQty.value = p.qty ? String(p.qty) : "";
+    if (els.jfPnl) els.jfPnl.value = p.pnl !== undefined ? String(p.pnl) : "";
+    if (els.jfNote) els.jfNote.value = p.note || "";
+    renderJournalModal();
+    els.journalModalBackdrop.classList.remove("hidden");
+  }
+
+  function closeJournalModal() {
+    if (els.journalModalBackdrop) els.journalModalBackdrop.classList.add("hidden");
+  }
+
+  function prefillJournalFromPosition() {
+    const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+    if (!sel || (sel.type !== "long_pos" && sel.type !== "short_pos") || !Array.isArray(sel.points) || sel.points.length < 3) {
+      openJournalModal(null);
+      return;
+    }
+    const entry = Number(sel.points[0].price);
+    const target = Number(sel.points[1].price);
+    const stop = Number(sel.points[2].price);
+    const cap = typeof sel.capital === "number" ? sel.capital : state.chartSettings.riskCapital;
+    const rp = typeof sel.riskPct === "number" ? sel.riskPct : state.chartSettings.riskPct;
+    const risk = Math.abs(entry - stop);
+    const rawQty = risk > 1e-6 ? ((cap * (rp / 100)) / risk) : 0;
+    const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
+    openJournalModal({
+      symbol: state.selectedItem ? state.selectedItem.s : "",
+      dir: sel.type === "short_pos" ? "short" : "long",
+      status: "open",
+      entry: Number(entry.toFixed(3)),
+      target: Number(target.toFixed(3)),
+      stop: Number(stop.toFixed(3)),
+      qty: qty,
+      pnl: 0,
+      note: "",
+    });
+  }
+
+  function exportJournalCsv() {
+    if (!state.journalEntries.length) return;
+    const rows = [["Date", "Symbol", "Direction", "Status", "Entry", "Target", "Stop", "Qty", "PnL", "Note"]];
+    for (let i = 0; i < state.journalEntries.length; i += 1) {
+      const e = state.journalEntries[i];
+      const safeNote = '"' + String(e.note || "").replace(/"/g, '""') + '"';
+      rows.push([e.date, e.symbol, e.dir, e.status, e.entry, e.target, e.stop, e.qty, e.pnl, safeNote]);
+    }
+    const csv = "\uFEFF" + rows.map(function (r) { return r.join(","); }).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "zerogreed_trade_journal.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
   async function renderChart(item) {
     if (!item) return;
+    exitReplayMode(true);
     const renderToken = (state.renderSeq += 1);
     if (state.liveFeed) state.liveFeed.stop();
     if (els.liveBadge) els.liveBadge.classList.add("hidden");
@@ -3061,6 +3991,7 @@
     }
 
     renderIndicators(candles);
+    renderCompareOverlays(candles, activeTf);
     const ro = state.chartSettings.rightOffset;
     if (candles.length > 10) {
       const defaultSpan = activeTf === "1mo" ? 160 : (activeTf === "1wk" ? 160 : 140);
@@ -3272,7 +4203,7 @@
     }
     const customWl = getActiveCustomWatchlist();
     const customSet = customWl ? new Set(customWl.symbols) : null;
-    const tfPref = (state.chartTf === "1wk" || state.chartTf === "1mo") ? state.chartTf : "1d";
+    const tfPref = (state.chartTf === "1wk" || state.chartTf === "1mo" || MACRO_TF_MONTHS[state.chartTf]) ? state.chartTf : "1d";
     const list = [];
     for (let i = 0; i < state.allSymbolItems.length; i += 1) {
       const symObj = state.allSymbolItems[i];
@@ -3284,7 +4215,9 @@
         if (state.wlTab === "global_crypto" && symObj.m !== "global" && symObj.m !== "crypto") continue;
         if (state.wlTab === "favs" && !state.favorites.has(symObj.s)) continue;
       }
-      const tf = symObj.tfs.indexOf(tfPref) !== -1 ? tfPref : symObj.tfs[0];
+      const tf = (MACRO_TF_MONTHS[tfPref] && symObj.tfs.indexOf("1mo") !== -1)
+        ? tfPref
+        : (symObj.tfs.indexOf(tfPref) !== -1 ? tfPref : symObj.tfs[0]);
       if (!tf) continue;
       const id = "free_" + symObj.s + "_" + tf;
       const entry = {
@@ -3535,8 +4468,10 @@
     const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
-      if (tf === "1d" || tf === "1wk" || tf === "1mo") state.chartTf = tf;
-      const targetTf = symObj.tfs.indexOf(state.chartTf) !== -1 ? state.chartTf : symObj.tfs[0];
+      if (tf === "1d" || tf === "1wk" || tf === "1mo" || MACRO_TF_MONTHS[tf]) state.chartTf = tf;
+      const targetTf = (MACRO_TF_MONTHS[state.chartTf] && symObj.tfs.indexOf("1mo") !== -1)
+        ? state.chartTf
+        : (symObj.tfs.indexOf(state.chartTf) !== -1 ? state.chartTf : symObj.tfs[0]);
       if (targetTf) state.selectedId = "free_" + symObj.s + "_" + targetTf;
       syncWlTabs();
       applyFilters();
@@ -3624,6 +4559,209 @@
       els.ddResetView.addEventListener("click", function () {
         closeAllDropdowns(null);
         resetChartView();
+      });
+    }
+    if (els.ddFavDrawBar) {
+      els.ddFavDrawBar.addEventListener("click", function () {
+        state.chartSettings.showFavBar = !state.chartSettings.showFavBar;
+        saveChartSettings(false);
+        syncScaleAndStyleUI();
+        renderFavDrawBar();
+      });
+    }
+    if (els.ddJournalBtn) {
+      els.ddJournalBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openJournalModal(null);
+      });
+    }
+    if (els.journalOpenBtn) {
+      els.journalOpenBtn.addEventListener("click", function () {
+        openJournalModal(null);
+      });
+    }
+    if (els.drawLogTrade) {
+      els.drawLogTrade.addEventListener("click", function () {
+        prefillJournalFromPosition();
+      });
+    }
+    if (els.journalModalClose) els.journalModalClose.addEventListener("click", closeJournalModal);
+    if (els.journalModalBackdrop) {
+      els.journalModalBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.journalModalBackdrop) closeJournalModal();
+      });
+    }
+    if (els.journalExportCsv) els.journalExportCsv.addEventListener("click", exportJournalCsv);
+    if (els.journalForm) {
+      els.journalForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        const sym = String(els.jfSymbol.value || "").trim().toUpperCase();
+        const entry = Number(els.jfEntry.value);
+        if (!SAFE_SYM.test(sym) || !Number.isFinite(entry) || entry <= 0) return;
+        const dir = els.jfDir.value === "short" ? "short" : "long";
+        const status = els.jfStatus.value || "open";
+        const target = Number(els.jfTarget.value) || 0;
+        const stop = Number(els.jfStop.value) || 0;
+        const qty = Number(els.jfQty.value) || 0;
+        let pnl = Number(els.jfPnl.value);
+        if (!Number.isFinite(pnl)) pnl = 0;
+        if (pnl === 0 && qty > 0) {
+          if (status === "win" && target > 0) pnl = Math.abs(target - entry) * qty;
+          else if (status === "loss" && stop > 0) pnl = -Math.abs(entry - stop) * qty;
+        }
+        const rec = {
+          id: "j_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+          symbol: sym,
+          dir: dir,
+          status: status,
+          entry: Number(entry.toFixed(4)),
+          target: target > 0 ? Number(target.toFixed(4)) : 0,
+          stop: stop > 0 ? Number(stop.toFixed(4)) : 0,
+          qty: qty > 0 ? Number(qty.toFixed(4)) : 0,
+          pnl: Number(pnl.toFixed(2)),
+          note: String(els.jfNote.value || "").trim().slice(0, 120),
+          date: new Date().toISOString().slice(0, 10),
+        };
+        state.journalEntries.unshift(rec);
+        if (state.journalEntries.length > MAX_JOURNAL_ENTRIES) {
+          state.journalEntries.length = MAX_JOURNAL_ENTRIES;
+        }
+        saveJournal();
+        els.jfNote.value = "";
+        els.jfPnl.value = "";
+        renderJournalModal();
+      });
+    }
+
+    // Compare Dropdown
+    if (els.compareDdBtn) {
+      els.compareDdBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        renderCompareDropdown();
+        toggleDropdown(els.compareDdMenu, els.compareDdBtn);
+        if (els.compareSearchInput && !els.compareDdMenu.classList.contains("hidden")) {
+          els.compareSearchInput.focus();
+        }
+      });
+    }
+    if (els.compareClearBtn) {
+      els.compareClearBtn.addEventListener("click", clearCompareSymbols);
+    }
+    if (els.compareSearchInput) {
+      els.compareSearchInput.addEventListener("input", renderCompareDropdown);
+    }
+    if (els.comparePresets) {
+      els.comparePresets.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-cmp-sym]");
+        if (!btn) return;
+        addCompareSymbol(btn.dataset.cmpSym);
+      });
+    }
+
+    // Bar Replay Controls
+    if (els.replayBtn) {
+      els.replayBtn.addEventListener("click", function () {
+        if (state.replay.active) exitReplayMode(false);
+        else startReplayMode();
+      });
+    }
+    if (els.replayCancelPick) els.replayCancelPick.addEventListener("click", function () { exitReplayMode(false); });
+    if (els.replayExitBtn) els.replayExitBtn.addEventListener("click", function () { exitReplayMode(false); });
+    if (els.replayCutBtn) els.replayCutBtn.addEventListener("click", startReplayMode);
+    if (els.replayPrevBtn) els.replayPrevBtn.addEventListener("click", function () { stopReplayTimer(); stepReplay(-1); });
+    if (els.replayNextBtn) els.replayNextBtn.addEventListener("click", function () { stopReplayTimer(); stepReplay(1); });
+    if (els.replayPlayBtn) els.replayPlayBtn.addEventListener("click", toggleReplayPlay);
+    if (els.replaySpeed) {
+      els.replaySpeed.addEventListener("change", function () {
+        state.replay.speedMs = Math.max(100, Number(els.replaySpeed.value) || 650);
+        if (state.replay.playing) {
+          stopReplayTimer();
+          toggleReplayPlay();
+        }
+      });
+    }
+    if (els.replayPickStrip) {
+      els.replayPickStrip.addEventListener("click", function (ev) {
+        const b = ev.target.closest("button[data-replay-back]");
+        if (!b || !state.replay.fullCandles.length) return;
+        const back = Math.max(5, Number(b.dataset.replayBack) || 30);
+        applyReplayCutoff(Math.max(10, state.replay.fullCandles.length - 1 - back));
+      });
+    }
+
+    // Floating Favorite Drawing Bar
+    if (els.favDrawBar) {
+      els.favDrawBar.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-fav-draw-tool]");
+        if (!btn || !state.drawingManager) return;
+        state.drawingManager.setTool(btn.dataset.favDrawTool);
+      });
+    }
+
+    // Quick Symbol Search Modal
+    if (els.quickSearchBtn) {
+      els.quickSearchBtn.addEventListener("click", function () { openQuickSearch(""); });
+    }
+    if (els.qsCloseBtn) els.qsCloseBtn.addEventListener("click", closeQuickSearch);
+    if (els.quickSearchBackdrop) {
+      els.quickSearchBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.quickSearchBackdrop) closeQuickSearch();
+      });
+    }
+    if (els.qsInput) {
+      els.qsInput.addEventListener("input", function () {
+        state.qsActiveIdx = 0;
+        renderQuickSearchResults();
+      });
+      els.qsInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          if (state.qsResults.length) {
+            state.qsActiveIdx = Math.min(state.qsResults.length - 1, state.qsActiveIdx + 1);
+            renderQuickSearchResults();
+          }
+        } else if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          if (state.qsResults.length) {
+            state.qsActiveIdx = Math.max(0, state.qsActiveIdx - 1);
+            renderQuickSearchResults();
+          }
+        } else if (ev.key === "Enter") {
+          ev.preventDefault();
+          const pick = state.qsResults[state.qsActiveIdx];
+          if (pick) {
+            closeQuickSearch();
+            jumpToSymbol(pick.s);
+          }
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          closeQuickSearch();
+        }
+      });
+    }
+    if (els.qsList) {
+      els.qsList.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-qs-sym]");
+        if (!btn) return;
+        closeQuickSearch();
+        jumpToSymbol(btn.dataset.qsSym);
+      });
+    }
+
+    // Indicator Templates
+    if (els.indTplSaveBtn) {
+      els.indTplSaveBtn.addEventListener("click", function () {
+        const name = String(els.indTplName && els.indTplName.value || "").trim().slice(0, 24);
+        if (!name || state.indTemplates.length >= MAX_IND_TEMPLATES) return;
+        state.indTemplates.push({
+          id: "tpl_" + Date.now().toString(36),
+          name: name,
+          active: Object.assign({}, state.indicators),
+          cfg: sanitizeIndCfg(state.indCfg),
+        });
+        if (els.indTplName) els.indTplName.value = "";
+        saveIndicators();
+        renderIndTemplatesList();
       });
     }
     if (els.patternsDdBtn) {
@@ -3796,7 +4934,7 @@
         for (let i = 0; i < keys.length; i += 1) state.indicators[keys[i]] = false;
         saveIndicators();
         syncIndicatorCheckboxes();
-        renderIndicators(state.currentCandles);
+        renderIndicators(getDisplayedCandles());
       });
     }
     if (els.btnResetIndCfg) {
@@ -3810,11 +4948,16 @@
         }
         saveIndicators();
         updateIndicatorLabels();
-        renderIndicators(state.currentCandles);
+        renderIndicators(getDisplayedCandles());
       });
     }
     if (els.indicatorsMenu) {
       els.indicatorsMenu.addEventListener("click", function (ev) {
+        const presetBtn = ev.target.closest("button[data-ind-preset]");
+        if (presetBtn) {
+          applyIndPreset(presetBtn.dataset.indPreset);
+          return;
+        }
         const btn = ev.target.closest("button[data-ind-cfg]");
         if (!btn) return;
         ev.stopPropagation();
@@ -3953,7 +5096,7 @@
       state.indicators[box.dataset.ind] = Boolean(box.checked);
       saveIndicators();
       syncIndicatorCheckboxes();
-      renderIndicators(state.currentCandles);
+      renderIndicators(getDisplayedCandles());
     });
 
     // Pattern Scanner Modal (on-demand!)
@@ -4112,6 +5255,16 @@
 
     if (els.drawFlyout) {
       els.drawFlyout.addEventListener("click", function (ev) {
+        const star = ev.target.closest("button[data-fav-tool-toggle]");
+        if (star) {
+          ev.stopPropagation();
+          const tid = star.dataset.favToolToggle;
+          toggleFavDrawingTool(tid);
+          const on = (state.chartSettings.favTools || []).indexOf(tid) !== -1;
+          star.classList.toggle("starred", on);
+          star.textContent = on ? "★" : "☆";
+          return;
+        }
         const item = ev.target.closest("button[data-flyout-tool]");
         if (!item || !state.drawingManager) return;
         const tid = item.dataset.flyoutTool;
@@ -4229,12 +5382,40 @@
         closePatternsModal();
         closeChartSettingsModal();
         closeWlModal();
+        closeQuickSearch();
+        closeJournalModal();
         closeChartContextMenu();
         closeAllDropdowns(null);
+        if (state.replay.active) exitReplayMode(false);
         if (state.drawingManager) state.drawingManager.setTool("cursor");
         return;
       }
-      if (!els.patternsModalBackdrop.classList.contains("hidden") || (els.csBackdrop && !els.csBackdrop.classList.contains("hidden")) || (els.wlModalBackdrop && !els.wlModalBackdrop.classList.contains("hidden"))) return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        openQuickSearch("");
+        return;
+      }
+      const anyModalOpen =
+        !els.patternsModalBackdrop.classList.contains("hidden") ||
+        (els.csBackdrop && !els.csBackdrop.classList.contains("hidden")) ||
+        (els.wlModalBackdrop && !els.wlModalBackdrop.classList.contains("hidden")) ||
+        (els.quickSearchBackdrop && !els.quickSearchBackdrop.classList.contains("hidden")) ||
+        (els.journalModalBackdrop && !els.journalModalBackdrop.classList.contains("hidden")) ||
+        (document.getElementById("auth-modal-backdrop") && !document.getElementById("auth-modal-backdrop").classList.contains("hidden")) ||
+        (document.getElementById("alerts-modal-backdrop") && !document.getElementById("alerts-modal-backdrop").classList.contains("hidden")) ||
+        (document.getElementById("landing-view") && !document.getElementById("landing-view").classList.contains("hidden"));
+      if (anyModalOpen) return;
+
+      if (ev.key === "/") {
+        ev.preventDefault();
+        openQuickSearch("");
+        return;
+      }
+      if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.length === 1 && /[A-Za-z0-9\u0600-\u06FF]/.test(ev.key)) {
+        ev.preventDefault();
+        openQuickSearch(ev.key);
+        return;
+      }
 
       if (state.drawingManager) {
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
@@ -4264,12 +5445,15 @@
   async function init() {
     loadFavorites();
     loadCustomWatchlists();
+    loadJournal();
     loadIndicators();
     loadChartSettings();
     buildDrawingToolbar();
     syncIndicatorCheckboxes();
     updateIndicatorLabels();
+    renderIndTemplatesList();
     renderCustomWatchlistsMenu();
+    renderFavDrawBar();
     syncChartSettingsModalUI();
     syncLayoutUI();
     applyTheme(readSavedTheme());
@@ -4320,6 +5504,22 @@
           saveCustomWatchlists(true);
           renderCustomWatchlistsMenu();
           if (getActiveCustomWatchlist()) applyFilters();
+        },
+        applyCloudJournal: function (cloudJ) {
+          const parsed = sanitizeJournal(cloudJ);
+          if (!parsed.length) return;
+          const byId = new Map();
+          for (let i = 0; i < parsed.length; i += 1) byId.set(parsed[i].id, parsed[i]);
+          for (let i = 0; i < state.journalEntries.length; i += 1) {
+            if (!byId.has(state.journalEntries[i].id) && byId.size < MAX_JOURNAL_ENTRIES) {
+              byId.set(state.journalEntries[i].id, state.journalEntries[i]);
+            }
+          }
+          state.journalEntries = Array.from(byId.values());
+          saveJournal(true);
+          if (els.journalModalBackdrop && !els.journalModalBackdrop.classList.contains("hidden")) {
+            renderJournalModal();
+          }
         },
         onAlertsUpdated: function (alerts) {
           state.priceAlerts = Array.isArray(alerts) ? alerts : [];

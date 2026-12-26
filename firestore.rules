@@ -57,6 +57,10 @@ service cloud.firestore {
     //       compatibility and non-removable once present; 0..12000 chars,
     //       serialized JSON custom watchlists)
     //       User's cloud-synced custom watchlists.
+    //   - journal: string (optional on create & update for rollout/legacy
+    //       compatibility and non-removable once present; 0..16000 chars,
+    //       serialized JSON trade journal entries)
+    //       User's cloud-synced Trade Journal entries.
     //   - createdAt: timestamp (required, immutable, == request.time on create)
     //       Server creation timestamp.
     //   - updatedAt: timestamp (required, == request.time on create & update)
@@ -333,6 +337,7 @@ service cloud.firestore {
         'chartSettings',
         'indicators',
         'watchlists',
+        'journal',
         'createdAt',
         'updatedAt'
       ];
@@ -359,6 +364,7 @@ service cloud.firestore {
         (!('chartSettings' in data) || validStringLength(data.chartSettings, 0, 4000)) &&
         (!('indicators' in data) || validStringLength(data.indicators, 0, 4000)) &&
         (!('watchlists' in data) || validStringLength(data.watchlists, 0, 12000)) &&
+        (!('journal' in data) || validStringLength(data.journal, 0, 16000)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -501,9 +507,9 @@ service cloud.firestore {
         request.resource.data.updatedAt == request.time;
 
       // Owner-only preference & index updates (favorites, drawingKeys, telegramChatId,
-      // telegramLinkCode, pushEnabled, chartSettings, indicators, watchlists, displayName).
-      // Protects uid and createdAt from modification, prevents removing backfilled
-      // fields once present, and re-validates the full document.
+      // telegramLinkCode, pushEnabled, chartSettings, indicators, watchlists, journal,
+      // displayName). Protects uid and createdAt from modification, prevents removing
+      // backfilled fields once present, and re-validates the full document.
       allow update: if isOwner(userId) &&
         isDocOwner() &&
         uidNotModified() &&
@@ -512,6 +518,7 @@ service cloud.firestore {
         (!('chartSettings' in resource.data) || 'chartSettings' in request.resource.data) &&
         (!('indicators' in resource.data) || 'indicators' in request.resource.data) &&
         (!('watchlists' in resource.data) || 'watchlists' in request.resource.data) &&
+        (!('journal' in resource.data) || 'journal' in request.resource.data) &&
         isValidUser(request.resource.data, userId) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
         onlyFieldsChanged([
@@ -524,6 +531,7 @@ service cloud.firestore {
           'chartSettings',
           'indicators',
           'watchlists',
+          'journal',
           'updatedAt'
         ]) &&
         request.resource.data.updatedAt == request.time;

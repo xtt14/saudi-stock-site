@@ -90,6 +90,8 @@
       this.pendingIndicatorsPayload = null;
       this.watchlistsSyncTimer = null;
       this.pendingWatchlistsPayload = null;
+      this.journalSyncTimer = null;
+      this.pendingJournalPayload = null;
       this.swRegistration = null;
       this.configured = Boolean(
         this.sdk &&
@@ -188,6 +190,9 @@
       if (this.watchlistsSyncTimer) clearTimeout(this.watchlistsSyncTimer);
       this.watchlistsSyncTimer = null;
       this.pendingWatchlistsPayload = null;
+      if (this.journalSyncTimer) clearTimeout(this.journalSyncTimer);
+      this.journalSyncTimer = null;
+      this.pendingJournalPayload = null;
     }
 
     _requireReady() {
@@ -272,6 +277,7 @@
             chartSettings: "",
             indicators: "",
             watchlists: "",
+            journal: "",
             createdAt: this.sdk.serverTimestamp(),
             updatedAt: this.sdk.serverTimestamp(),
           };
@@ -551,6 +557,34 @@
       } catch (_) {}
     }
 
+    scheduleSaveJournal(journalObj) {
+      if (!this.isSignedIn() || !this.db || !journalObj || typeof journalObj !== "object") return;
+      const payload = JSON.stringify(journalObj);
+      if (payload.length > 15500) return;
+      if (this.journalSyncTimer) clearTimeout(this.journalSyncTimer);
+      this.pendingJournalPayload = { uid: this.user.uid, payload: payload };
+      this.journalSyncTimer = setTimeout(() => {
+        this._commitJournalSave();
+      }, 450);
+    }
+
+    async _commitJournalSave() {
+      if (this.journalSyncTimer) {
+        clearTimeout(this.journalSyncTimer);
+        this.journalSyncTimer = null;
+      }
+      const pending = this.pendingJournalPayload;
+      this.pendingJournalPayload = null;
+      if (!pending || !this.user || this.user.uid !== pending.uid || !this.db) return;
+      try {
+        await this.sdk.updateDoc(this.sdk.doc(this.db, "users", pending.uid), {
+          journal: pending.payload,
+          updatedAt: this.sdk.serverTimestamp(),
+        });
+        if (this.profile) this.profile.journal = pending.payload;
+      } catch (_) {}
+    }
+
     async flushPendingSaves() {
       const jobs = [];
       const keys = Array.from(this.pendingDrawingPayloads.keys());
@@ -560,6 +594,7 @@
       if (this.pendingSettingsPayload) jobs.push(this._commitChartSettingsSave());
       if (this.pendingIndicatorsPayload) jobs.push(this._commitIndicatorsSave());
       if (this.pendingWatchlistsPayload) jobs.push(this._commitWatchlistsSave());
+      if (this.pendingJournalPayload) jobs.push(this._commitJournalSave());
       if (jobs.length) {
         try { await Promise.all(jobs); } catch (_) {}
       }

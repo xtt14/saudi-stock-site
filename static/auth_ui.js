@@ -796,6 +796,11 @@
           bridge.applyCloudWatchlists(JSON.parse(profile.watchlists));
         } catch (_) {}
       }
+      if (typeof profile.journal === "string" && profile.journal.trim() && typeof bridge.applyCloudJournal === "function") {
+        try {
+          bridge.applyCloudJournal(JSON.parse(profile.journal));
+        } catch (_) {}
+      }
     });
 
     cloud.on("alerts", function (list) {
@@ -839,6 +844,11 @@
       onWatchlistsChanged: function (wlObj) {
         if (cloud.isSignedIn()) {
           cloud.scheduleSaveWatchlists(wlObj);
+        }
+      },
+      onJournalChanged: function (journalObj) {
+        if (cloud.isSignedIn()) {
+          cloud.scheduleSaveJournal(journalObj);
         }
       },
       getAlerts: function () {

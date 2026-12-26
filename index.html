@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="static/icon.svg">
   <link rel="apple-touch-icon" href="static/icon-192.png">
-  <link rel="stylesheet" href="static/basic.css?v=12">
+  <link rel="stylesheet" href="static/basic.css?v=14">
 </head>
 <body>
   <!-- Official Clean Entry / Welcome Screen (Sign Up / Sign In / Continue Directly as Guest) -->
@@ -153,6 +153,20 @@
               <span class="dd-item-main"><strong data-i18n="monthly">شهري</strong><small data-i18n="tfDesc1mo">كامل التاريخ الشهري منذ الإدراج</small></span>
               <span class="dd-check" data-tf-check="1mo"></span>
             </button>
+            <div class="dd-divider"></div>
+            <div class="dd-section" data-i18n="tfHigherGroup">فريمات استثمارية كبرى (تجميع تلقائي)</div>
+            <button type="button" class="dd-item" data-tf="3M">
+              <span class="dd-item-main"><strong data-i18n="tf3m">3 شهور</strong><small data-i18n="tfDesc3m">ربع سنوي (3M) من كامل التاريخ</small></span>
+              <span class="dd-check" data-tf-check="3M"></span>
+            </button>
+            <button type="button" class="dd-item" data-tf="6M">
+              <span class="dd-item-main"><strong data-i18n="tf6m">6 شهور</strong><small data-i18n="tfDesc6m">نصف سنوي (6M) من كامل التاريخ</small></span>
+              <span class="dd-check" data-tf-check="6M"></span>
+            </button>
+            <button type="button" class="dd-item" data-tf="12M">
+              <span class="dd-item-main"><strong data-i18n="tf12m">سنوي</strong><small data-i18n="tfDesc12m">شمعة لكل سنة (12M) منذ الإدراج</small></span>
+              <span class="dd-check" data-tf-check="12M"></span>
+            </button>
             <div id="tf-crypto-sep" class="dd-divider crypto-only hidden"></div>
             <div id="tf-crypto-head" class="dd-section crypto-only hidden" data-i18n="tfCryptoGroup">فواصل لحظية (كريبتو مباشر)</div>
             <div id="tf-crypto-grid" class="dd-pill-grid crypto-only hidden">
@@ -165,6 +179,32 @@
           </div>
         </div>
         <span id="live-badge" class="live-badge hidden"><span class="live-dot" aria-hidden="true"></span><span data-i18n="liveBadge">مباشر</span></span>
+
+        <!-- Compare Symbol Overlay Dropdown (+) -->
+        <div class="popover-anchor">
+          <button id="compare-dd-btn" type="button" class="icon-only-btn" title="مقارنة مع مؤشر أو سهم (%)" aria-label="Compare symbol" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6.5v7M6.5 10h7"/></svg>
+          </button>
+          <div id="compare-dd-menu" class="dd-menu dd-compare hidden" role="dialog" aria-label="Compare Symbols">
+            <div class="dd-head-row">
+              <span class="dd-section-bare" data-i18n="compareMenuTitle">مقارنة مع مؤشر أو سهم (%)</span>
+              <button id="compare-clear-btn" type="button" class="link-btn hidden" data-i18n="compareClearAll">إزالة الكل</button>
+            </div>
+            <div id="compare-active-list" class="compare-chips"></div>
+            <input id="compare-search-input" type="search" class="field-input compact-input" placeholder="ابحث لإضافة سهم للمقارنة (TASI، 1120، SPX)..." autocomplete="off" spellcheck="false">
+            <div id="compare-results-list" class="compare-results"></div>
+            <div class="dd-divider"></div>
+            <div class="dd-section" data-i18n="comparePresets">مقارنة سريعة</div>
+            <div id="compare-presets" class="dd-pill-grid compare-preset-grid">
+              <button type="button" class="dd-pill" data-cmp-sym="KSA">KSA</button>
+              <button type="button" class="dd-pill" data-cmp-sym="9400">9400</button>
+              <button type="button" class="dd-pill" data-cmp-sym="SPX">SPX</button>
+              <button type="button" class="dd-pill" data-cmp-sym="GOLD">GOLD</button>
+              <button type="button" class="dd-pill" data-cmp-sym="BTC">BTC</button>
+              <button type="button" class="dd-pill" data-cmp-sym="1120">1120</button>
+            </div>
+          </div>
+        </div>
 
         <span class="sep" aria-hidden="true"></span>
 
@@ -245,6 +285,17 @@
             <div class="ind-cfg-panel hidden" data-ind-panel="stoch"></div>
             <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="atr"><span data-ind-label="atr" data-i18n="indAtr">متوسط المدى الحقيقي ATR (14)</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="atr" title="تخصيص">⚙</button></div>
             <div class="ind-cfg-panel hidden" data-ind-panel="atr"></div>
+            <div class="dd-divider"></div>
+            <div class="dd-section" data-i18n="indTemplatesTitle">قوالب المؤشرات</div>
+            <div class="ind-tpl-presets">
+              <button type="button" class="dd-item" data-ind-preset="trend"><span data-i18n="indPresetTrend">قالب الاتجاه (EMA + SuperTrend)</span></button>
+              <button type="button" class="dd-item" data-ind-preset="momentum"><span data-i18n="indPresetMomentum">قالب الزخم (RSI + MACD + Volume)</span></button>
+            </div>
+            <div id="ind-templates-list" class="ind-tpl-list"></div>
+            <div class="ind-tpl-save-row">
+              <input id="ind-tpl-name" type="text" class="ind-tpl-input" maxlength="24" placeholder="اسم القالب (مثال: عرض وطلب)..." autocomplete="off">
+              <button id="ind-tpl-save-btn" type="button" class="mini-btn" data-i18n="indTemplateSave">+ حفظ كقالب</button>
+            </div>
           </div>
         </div>
 
@@ -306,6 +357,12 @@
           </div>
         </div>
 
+        <!-- Bar Replay button (Free TradingView-Style Market Replay!) -->
+        <button id="replay-btn" type="button" class="icon-text-btn" title="إعادة تشغيل الشارت (Bar Replay)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5l-6 5 6 5V5zM17 5l-6 5 6 5V5z"/></svg>
+          <span class="replay-btn-lbl" data-i18n="replayBtnShort">إعادة</span>
+        </button>
+
         <!-- Mobile Alerts button -->
         <button id="alerts-open-btn" type="button" class="icon-text-btn" title="التنبيهات وإشعارات الجوال">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg>
@@ -317,6 +374,16 @@
       <div class="toolbar-group toolbar-end">
         <span id="meta-summary" class="meta-text">—</span>
         <span class="sep meta-sep" aria-hidden="true"></span>
+
+        <!-- Quick Symbol Search Button (/) -->
+        <button id="quick-search-btn" type="button" class="icon-only-btn" title="بحث سريع في جميع الأسهم (/)" aria-label="Quick Search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
+        </button>
+
+        <!-- Trade Journal Button -->
+        <button id="journal-open-btn" type="button" class="icon-only-btn" title="دفتر الصفقات وإحصائيات الأداء" aria-label="Trade Journal">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/></svg>
+        </button>
 
         <!-- Clean Chart Tools Dropdown (replaces 6 cluttered icons!) -->
         <div class="popover-anchor">
@@ -341,6 +408,14 @@
             </button>
             <button id="dd-reset-view" type="button" class="dd-item">
               <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 1 1.7 4.2M4 15v-4h4"/></svg><span data-i18n="ctxResetChart">إعادة ضبط عرض الشارت</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="dd-fav-draw-bar" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 13.7 5.8 16l.8-4.7-3.4-3.3 4.7-.7z"/></svg><span data-i18n="favBarToggle">شريط أدوات الرسم المفضّلة العائم</span></span>
+              <span id="chk-fav-draw-bar" class="dd-check">✓</span>
+            </button>
+            <button id="dd-journal-btn" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/></svg><span data-i18n="journalBtn">دفتر الصفقات</span></span>
               <span class="dd-check"></span>
             </button>
             <div class="dd-divider"></div>
@@ -583,9 +658,38 @@
                 <span class="sep" aria-hidden="true"></span>
                 <label class="risk-field"><span data-i18n="riskCapLbl">رأس المال</span><input id="draw-risk-capital" type="number" min="100" max="100000000" step="1000" value="100000" class="mini-num-input"></label>
                 <label class="risk-field"><span data-i18n="riskPctLbl">المخاطرة %</span><input id="draw-risk-pct" type="number" min="0.1" max="50" step="0.25" value="1" class="mini-num-input pct-input"></label>
+                <button id="draw-log-trade" type="button" class="mini-btn accent-mini-btn" data-i18n="journalLogFromPos">تسجيل في الدفتر</button>
               </span>
               <button id="draw-delete-sel" type="button" class="mini-btn danger hidden" data-i18n="deleteBtn">حذف</button>
               <button id="draw-done" type="button" class="mini-btn hidden" data-i18n="doneBtn">إنهاء</button>
+            </div>
+
+            <!-- Floating Favorite Drawing Tools Bar -->
+            <div id="fav-draw-bar" class="fav-draw-bar" role="toolbar" aria-label="Favorite Drawing Tools"></div>
+
+            <!-- Floating Bar Replay Control Strip -->
+            <div id="replay-bar" class="replay-bar hidden" role="toolbar" aria-label="Bar Replay">
+              <div id="replay-pick-strip" class="replay-strip">
+                <span class="replay-hint" data-i18n="replayPickHint">انقر على أي شمعة في الشارت لبدء إعادة التشغيل منها — أو اختر:</span>
+                <button type="button" class="mini-btn" data-replay-back="30">-30</button>
+                <button type="button" class="mini-btn" data-replay-back="60">-60</button>
+                <button type="button" class="mini-btn" data-replay-back="120">-120</button>
+                <button id="replay-cancel-pick" type="button" class="mini-btn danger" data-i18n="replayExit">إنهاء</button>
+              </div>
+              <div id="replay-play-strip" class="replay-strip hidden">
+                <button id="replay-prev-btn" type="button" class="mini-btn" title="شمعة سابقة">⏮</button>
+                <button id="replay-play-btn" type="button" class="mini-btn accent-mini-btn" title="تشغيل / إيقاف">▶</button>
+                <button id="replay-next-btn" type="button" class="mini-btn" title="شمعة تالية">⏭</button>
+                <select id="replay-speed" class="mini-select" aria-label="Speed">
+                  <option value="1200">0.5x</option>
+                  <option value="650" selected>1x</option>
+                  <option value="320">2x</option>
+                  <option value="140">4x</option>
+                </select>
+                <span id="replay-progress" class="replay-progress num">—</span>
+                <button id="replay-cut-btn" type="button" class="mini-btn" data-i18n="replayCutBtn">نقطة جديدة</button>
+                <button id="replay-exit-btn" type="button" class="mini-btn danger" data-i18n="replayExit">إنهاء</button>
+              </div>
             </div>
 
             <div id="text-modal" class="text-modal hidden" role="dialog" aria-label="Add Note">
@@ -1090,15 +1194,78 @@
     </div>
   </div>
 
+  <!-- Quick Symbol Search Command Palette (/ or start typing anywhere) -->
+  <div id="quick-search-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick Symbol Search">
+    <div class="quick-search-modal">
+      <div class="qs-head">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
+        <input id="qs-input" type="search" class="qs-input" placeholder="اكتب رمز السهم أو الاسم للانتقال الفوري (مثال: TASI، 2222، AAPL، BTC)..." autocomplete="off" spellcheck="false">
+        <button id="qs-close-btn" type="button" class="icon-only-btn" aria-label="Close">×</button>
+      </div>
+      <div id="qs-list" class="qs-list" role="listbox"></div>
+      <div class="qs-foot" data-i18n="quickSearchHint">استخدم ↑↓ للتنقل و Enter للفتح — يمكنك البدء بالكتابة في أي وقت</div>
+    </div>
+  </div>
+
+  <!-- Trade Journal Modal -->
+  <div id="journal-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Trade Journal">
+    <div class="patterns-modal journal-modal">
+      <div class="pm-head">
+        <div>
+          <h2 class="pm-title" data-i18n="journalTitle">دفتر الصفقات وإحصائيات الأداء</h2>
+          <p class="pm-sub" data-i18n="journalSub">سجّل صفقاتك وتتبع نسبة النجاح والعائد للمخاطرة سحابياً بحسابك</p>
+        </div>
+        <div class="toolbar-group">
+          <button id="journal-export-csv" type="button" class="ctrl-btn compact-btn" data-i18n="journalExportCsv">تصدير CSV</button>
+          <button id="journal-modal-close" type="button" class="icon-only-btn" aria-label="Close">×</button>
+        </div>
+      </div>
+
+      <div class="journal-kpis">
+        <div class="jkpi-card"><span data-i18n="journalKpiTotal">إجمالي الصفقات</span><strong id="j-kpi-total" class="num">0</strong></div>
+        <div class="jkpi-card"><span data-i18n="journalKpiWinRate">نسبة النجاح</span><strong id="j-kpi-winrate" class="num">—</strong></div>
+        <div class="jkpi-card"><span data-i18n="journalKpiAvgRR">متوسط R:R</span><strong id="j-kpi-avgrr" class="num">—</strong></div>
+        <div class="jkpi-card"><span data-i18n="journalKpiNetPL">صافي الربح/الخسارة</span><strong id="j-kpi-netpl" class="num">0</strong></div>
+      </div>
+
+      <form id="journal-form" class="journal-form" novalidate>
+        <div class="jf-row-top">
+          <input id="jf-symbol" type="text" class="field-input" maxlength="20" placeholder="الرمز (2222)" dir="ltr" required>
+          <select id="jf-dir" class="field-input" aria-label="Direction">
+            <option value="long" data-i18n="journalDirLong">شراء (Long)</option>
+            <option value="short" data-i18n="journalDirShort">بيع (Short)</option>
+          </select>
+          <select id="jf-status" class="field-input" aria-label="Status">
+            <option value="open" data-i18n="journalStatusOpen">مفتوحة</option>
+            <option value="win" data-i18n="journalStatusWin">ربح</option>
+            <option value="loss" data-i18n="journalStatusLoss">خسارة</option>
+            <option value="be" data-i18n="journalStatusBe">تعادل</option>
+          </select>
+          <input id="jf-entry" type="number" step="any" min="0" class="field-input" placeholder="الدخول" dir="ltr" required>
+          <input id="jf-target" type="number" step="any" min="0" class="field-input" placeholder="الهدف" dir="ltr">
+          <input id="jf-stop" type="number" step="any" min="0" class="field-input" placeholder="الوقف" dir="ltr">
+        </div>
+        <div class="jf-row-bot">
+          <input id="jf-qty" type="number" step="any" min="0" class="field-input jf-small" placeholder="الكمية" dir="ltr">
+          <input id="jf-pnl" type="number" step="any" class="field-input jf-small" placeholder="الربح/الخسارة" dir="ltr">
+          <input id="jf-note" type="text" class="field-input jf-note" maxlength="120" placeholder="سبب الدخول / ملاحظة...">
+          <button type="submit" class="primary-btn compact-btn" data-i18n="journalSaveBtn">حفظ الصفقة</button>
+        </div>
+      </form>
+
+      <div id="journal-list" class="journal-list"></div>
+    </div>
+  </div>
+
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=13"></script>
+  <script src="static/i18n.js?v=14"></script>
   <script src="static/indicators.js?v=2"></script>
   <script src="static/live_crypto.js?v=3"></script>
   <script src="static/drawings.js?v=8"></script>
-  <script src="static/cloud.js?v=6"></script>
-  <script src="static/auth_ui.js?v=7"></script>
-  <script src="static/app.js?v=15"></script>
+  <script src="static/cloud.js?v=7"></script>
+  <script src="static/auth_ui.js?v=8"></script>
+  <script src="static/app.js?v=16"></script>
 </body>
 </html>
