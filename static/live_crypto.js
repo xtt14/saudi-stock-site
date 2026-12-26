@@ -10,14 +10,14 @@
   };
 
   const VALID_INTERVALS = {
-    "1m": { limit: 300, intraday: true },
-    "5m": { limit: 300, intraday: true },
-    "15m": { limit: 300, intraday: true },
-    "1h": { limit: 300, intraday: true },
-    "4h": { limit: 300, intraday: true },
-    "1d": { limit: 220, intraday: false },
-    "1w": { limit: 150, intraday: false },
-    "1M": { limit: 120, intraday: false },
+    "1m": { limit: 1000, intraday: true },
+    "5m": { limit: 1000, intraday: true },
+    "15m": { limit: 1000, intraday: true },
+    "1h": { limit: 1000, intraday: true },
+    "4h": { limit: 1000, intraday: true },
+    "1d": { limit: 1000, intraday: false },
+    "1w": { limit: 1000, intraday: false },
+    "1M": { limit: 1000, intraday: false },
   };
 
   const REST_BASE = "https://data-api.binance.vision/api/v3/klines";

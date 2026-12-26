@@ -95,10 +95,34 @@
     { kind: "action", id: "clear", paths: ["M4 6h13", "M8 6V4h5v2", "M6 6l1 12h7l1-12"] },
   ];
 
+  const DRAW_GROUPS = [
+    { id: "cursor", tools: ["cursor"] },
+    { id: "lines", i18nKey: "drawGroupLines", tools: ["trendline", "ray", "extended", "arrow", "hline", "hray", "vline", "channel", "pitchfork"] },
+    { id: "fibs", i18nKey: "drawGroupFib", tools: ["fib", "fib_ext"] },
+    { id: "shapes", i18nKey: "drawGroupShapes", tools: ["rect", "triangle", "ellipse", "polyline", "brush"] },
+    { id: "notes", i18nKey: "drawGroupNotes", tools: ["text", "callout"] },
+    { id: "trade", i18nKey: "drawGroupTrade", tools: ["long_pos", "short_pos", "price_range", "date_range", "measure"] },
+  ];
+
+  const TOOL_SPEC_BY_ID = {};
+  for (let _ti = 0; _ti < TOOLBAR_SPEC.length; _ti += 1) {
+    if (TOOLBAR_SPEC[_ti].id) TOOL_SPEC_BY_ID[TOOLBAR_SPEC[_ti].id] = TOOLBAR_SPEC[_ti];
+  }
+
   const state = {
     lang: "ar",
     theme: "dark",
     wlTab: "saudi", // Separate lists: saudi | us | global_crypto | favs | patterns
+    groupActiveTool: {
+      cursor: "cursor",
+      lines: "trendline",
+      fibs: "fib",
+      shapes: "rect",
+      notes: "text",
+      trade: "long_pos",
+    },
+    activeFlyoutGroup: null,
+    activeRange: "",
     catalog: [],
     catalogCounts: {},
     metaInfo: { scanned: 0, at: "" },
@@ -168,14 +192,40 @@
     themeIconMoon: document.getElementById("theme-icon-moon"),
     langToggle: document.getElementById("lang-toggle"),
     toggleLog: document.getElementById("toggle-log"),
+    bottomPctBtn: document.getElementById("bottom-pct-btn"),
+    bottomAutoBtn: document.getElementById("bottom-auto-btn"),
+    chartHistorySpan: document.getElementById("chart-history-span"),
+    tfDdBtn: document.getElementById("tf-dd-btn"),
+    tfDdMenu: document.getElementById("tf-dd-menu"),
+    tfActiveExtra: document.getElementById("tf-active-extra"),
+    styleDdBtn: document.getElementById("style-dd-btn"),
+    styleDdLabel: document.getElementById("style-dd-label"),
+    styleDdMenu: document.getElementById("style-dd-menu"),
+    toolsDdBtn: document.getElementById("tools-dd-btn"),
+    toolsDdMenu: document.getElementById("tools-dd-menu"),
+    ddLogScale: document.getElementById("dd-log-scale"),
+    ddAutoScale: document.getElementById("dd-auto-scale"),
+    ddResetView: document.getElementById("dd-reset-view"),
+    chkAutoLines: document.getElementById("chk-auto-lines"),
+    chkLogScale: document.getElementById("chk-log-scale"),
+    chkAutoScale: document.getElementById("chk-auto-scale"),
     btnChartSettings: document.getElementById("btn-chart-settings"),
     toggleAutoLines: document.getElementById("toggle-auto-lines"),
     btnExportPng: document.getElementById("btn-export-png"),
     btnShareLink: document.getElementById("btn-share-link"),
     indicatorsBtn: document.getElementById("indicators-btn"),
     indicatorsMenu: document.getElementById("indicators-menu"),
+    indBadge: document.getElementById("ind-badge"),
+    btnClearInds: document.getElementById("btn-clear-inds"),
+    patternsDdBtn: document.getElementById("patterns-dd-btn"),
+    patternsDdMenu: document.getElementById("patterns-dd-menu"),
+    patternsDdList: document.getElementById("patterns-dd-list"),
+    patternsDdAll: document.getElementById("patterns-dd-all"),
     patternsOpenBtn: document.getElementById("patterns-open-btn"),
     patternsBadge: document.getElementById("patterns-badge"),
+    marketDdBtn: document.getElementById("market-dd-btn"),
+    marketDdMenu: document.getElementById("market-dd-menu"),
+    drawFlyout: document.getElementById("draw-flyout"),
     patternsModalBackdrop: document.getElementById("patterns-modal-backdrop"),
     patternsModalClose: document.getElementById("patterns-modal-close"),
     pmMarket: document.getElementById("pm-market"),
@@ -460,7 +510,159 @@
     els.csGridColor.value = cs.gridColor;
     els.csCrosshairMagnet.checked = cs.crosshairMagnet;
     els.csWatermark.checked = cs.watermark;
-    els.toggleLog.classList.toggle("active-soft", cs.priceMode === "log");
+    syncScaleAndStyleUI();
+  }
+
+  function syncScaleAndStyleUI() {
+    const cs = state.chartSettings;
+    const t = tr();
+    if (els.toggleLog) els.toggleLog.classList.toggle("active", cs.priceMode === "log");
+    if (els.bottomPctBtn) els.bottomPctBtn.classList.toggle("active", cs.priceMode === "percent");
+    if (els.bottomAutoBtn) els.bottomAutoBtn.classList.toggle("active", Boolean(cs.autoScale));
+    if (els.chkLogScale) els.chkLogScale.textContent = cs.priceMode === "log" ? "✓" : "";
+    if (els.chkAutoScale) els.chkAutoScale.textContent = cs.autoScale ? "✓" : "";
+    if (els.chkAutoLines) els.chkAutoLines.textContent = state.showAutoLines ? "✓" : "";
+    if (els.toggleAutoLines) els.toggleAutoLines.classList.toggle("active-soft", state.showAutoLines);
+
+    const styleNameMap = {
+      candles: t.csTypeCandles || "Candles",
+      hollow: t.csTypeHollow || "Hollow",
+      bars: t.csTypeBars || "Bars",
+      line: t.csTypeLine || "Line",
+      area: t.csTypeArea || "Area",
+    };
+    if (els.styleDdLabel) {
+      const full = styleNameMap[cs.chartType] || t.chartStyleBtn || "Candles";
+      els.styleDdLabel.textContent = full.split(" (")[0];
+    }
+    const styleChecks = document.querySelectorAll("[data-style-check]");
+    for (let i = 0; i < styleChecks.length; i += 1) {
+      styleChecks[i].textContent = styleChecks[i].dataset.styleCheck === cs.chartType ? "✓" : "";
+    }
+  }
+
+  function closeAllDropdowns(exceptMenu) {
+    const menus = [
+      els.tfDdMenu,
+      els.styleDdMenu,
+      els.indicatorsMenu,
+      els.patternsDdMenu,
+      els.toolsDdMenu,
+      els.marketDdMenu,
+      els.drawFlyout,
+    ];
+    for (let i = 0; i < menus.length; i += 1) {
+      const m = menus[i];
+      if (m && m !== exceptMenu) m.classList.add("hidden");
+    }
+    if (exceptMenu !== els.drawFlyout) state.activeFlyoutGroup = null;
+    const triggers = [
+      [els.tfDdBtn, els.tfDdMenu],
+      [els.styleDdBtn, els.styleDdMenu],
+      [els.indicatorsBtn, els.indicatorsMenu],
+      [els.patternsDdBtn, els.patternsDdMenu],
+      [els.toolsDdBtn, els.toolsDdMenu],
+      [els.marketDdBtn, els.marketDdMenu],
+    ];
+    for (let i = 0; i < triggers.length; i += 1) {
+      const btn = triggers[i][0];
+      const m = triggers[i][1];
+      if (btn && m) btn.setAttribute("aria-expanded", String(!m.classList.contains("hidden")));
+    }
+  }
+
+  function toggleDropdown(menuEl, triggerEl) {
+    if (!menuEl) return;
+    const willOpen = menuEl.classList.contains("hidden");
+    closeAllDropdowns(willOpen ? menuEl : null);
+    if (willOpen) {
+      menuEl.classList.remove("hidden");
+      if (triggerEl) triggerEl.setAttribute("aria-expanded", "true");
+    } else if (triggerEl) {
+      triggerEl.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function updateHistorySpan(candles) {
+    if (!els.chartHistorySpan) return;
+    if (!candles || !candles.length) {
+      els.chartHistorySpan.textContent = "—";
+      return;
+    }
+    const t = tr();
+    const first = String(candles[0].time || "");
+    const last = String(candles[candles.length - 1].time || "");
+    const fmtD = function (v) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 1000000000) {
+        const d = new Date(n * 1000);
+        return d.toISOString().slice(0, 10);
+      }
+      return v;
+    };
+    const arrow = state.lang === "en" ? " → " : " ← ";
+    const countStr = candles.length.toLocaleString("en-US");
+    els.chartHistorySpan.textContent = fmtD(first) + arrow + fmtD(last) + " · " + countStr + " " + (t.barsUnit || "bars");
+  }
+
+  function syncRangeButtons(activeCode) {
+    state.activeRange = activeCode || "";
+    const btns = document.querySelectorAll("button[data-range]");
+    for (let i = 0; i < btns.length; i += 1) {
+      btns[i].classList.toggle("active", btns[i].dataset.range === state.activeRange);
+    }
+  }
+
+  function applyHistoryRange(rangeCode) {
+    if (!state.chart || !state.currentCandles.length) return;
+    const candles = state.currentCandles;
+    const total = candles.length;
+    const ro = state.chartSettings.rightOffset;
+    syncRangeButtons(rangeCode);
+
+    if (rangeCode === "ALL") {
+      state.chart.timeScale().setVisibleLogicalRange({
+        from: -1,
+        to: total - 1 + Math.min(ro, 6),
+      });
+      const rAll = state.chart.timeScale().getVisibleLogicalRange();
+      syncSubChartsRange(state.chart, rAll);
+      if (state.drawingManager) state.drawingManager.requestRender();
+      return;
+    }
+
+    const daysMap = { "3M": 92, "6M": 183, "1Y": 366, "3Y": 1096, "5Y": 1826 };
+    const days = daysMap[rangeCode] || 366;
+    const lastT = candles[total - 1].time;
+    let startIdx = 0;
+    if (typeof lastT === "string" && /^\d{4}-\d{2}-\d{2}$/.test(lastT)) {
+      const lastMs = Date.parse(lastT);
+      const cutMs = lastMs - days * 86400000;
+      const cutIso = new Date(cutMs).toISOString().slice(0, 10);
+      for (let i = 0; i < total; i += 1) {
+        if (String(candles[i].time) >= cutIso) {
+          startIdx = i;
+          break;
+        }
+      }
+    } else if (typeof lastT === "number") {
+      const cutSec = lastT - days * 86400;
+      for (let i = 0; i < total; i += 1) {
+        if (Number(candles[i].time) >= cutSec) {
+          startIdx = i;
+          break;
+        }
+      }
+    }
+
+    state.chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(-1, startIdx - 1),
+      to: total - 1 + ro,
+    });
+    const r = state.chart.timeScale().getVisibleLogicalRange();
+    syncSubChartsRange(state.chart, r);
+    if (state.drawingManager) state.drawingManager.requestRender();
   }
 
   function openChartSettingsModal() {
@@ -497,6 +699,10 @@
       if (checked) activeCount += 1;
     }
     els.indicatorsBtn.classList.toggle("active-soft", activeCount > 0);
+    if (els.indBadge) {
+      els.indBadge.textContent = String(activeCount);
+      els.indBadge.classList.toggle("hidden", activeCount === 0);
+    }
   }
 
   function readInitialLang() {
@@ -537,15 +743,27 @@
       toolBtns[i].setAttribute("aria-label", tip);
     }
 
+    const caretBtns = els.drawToolbar.querySelectorAll("button[data-flyout-group]");
+    for (let i = 0; i < caretBtns.length; i += 1) {
+      const grp = DRAW_GROUPS.find(function (g) { return g.id === caretBtns[i].dataset.flyoutGroup; });
+      if (grp && grp.i18nKey && t[grp.i18nKey]) {
+        caretBtns[i].title = t[grp.i18nKey];
+        caretBtns[i].setAttribute("aria-label", t[grp.i18nKey]);
+      }
+    }
+
     updateMetaBanner();
     try {
       window.localStorage.setItem(LANG_KEY, state.lang);
     } catch (_) {}
 
     if (state.authUI) state.authUI.syncThemeAndLangIcons();
+    syncScaleAndStyleUI();
+    updateHistorySpan(state.currentCandles);
 
     if (rerender) {
       renderPatternsModalGrid();
+      renderPatternsQuickMenu();
       updateActivePatternBar();
       applyFilters();
       if (state.selectedItem) updateShareUrl(state.selectedItem);
@@ -592,26 +810,61 @@
   }
 
   function buildDrawingToolbar() {
+    const t = tr();
     clearNode(els.drawToolbar);
-    for (let i = 0; i < TOOLBAR_SPEC.length; i += 1) {
-      const item = TOOLBAR_SPEC[i];
-      if (item.kind === "sep") {
-        const sep = document.createElement("div");
-        sep.className = "dt-sep";
-        els.drawToolbar.appendChild(sep);
-        continue;
+
+    for (let i = 0; i < DRAW_GROUPS.length; i += 1) {
+      const grp = DRAW_GROUPS[i];
+      const activeToolId = state.groupActiveTool[grp.id] || grp.tools[0];
+      const spec = TOOL_SPEC_BY_ID[activeToolId];
+      if (!spec) continue;
+
+      const slot = document.createElement("div");
+      slot.className = "tool-slot";
+      slot.dataset.groupSlot = grp.id;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tool-btn" + (activeToolId === "cursor" ? " active" : "");
+      btn.dataset.drawGroup = grp.id;
+      btn.dataset.drawTool = activeToolId;
+      const tip = (t.tools && t.tools[activeToolId]) || activeToolId;
+      btn.title = tip;
+      btn.setAttribute("aria-label", tip);
+      btn.appendChild(buildSvgIcon(spec));
+      slot.appendChild(btn);
+
+      if (grp.tools.length > 1) {
+        const caret = document.createElement("button");
+        caret.type = "button";
+        caret.className = "tool-caret-btn";
+        caret.dataset.flyoutGroup = grp.id;
+        caret.title = (grp.i18nKey && t[grp.i18nKey]) || grp.id;
+        caret.setAttribute("aria-label", caret.title);
+        slot.appendChild(caret);
       }
+
+      els.drawToolbar.appendChild(slot);
+    }
+
+    const sep = document.createElement("div");
+    sep.className = "dt-sep";
+    els.drawToolbar.appendChild(sep);
+
+    const actions = ["magnet", "lock", "hide", "undo", "clear"];
+    for (let i = 0; i < actions.length; i += 1) {
+      const id = actions[i];
+      const spec = TOOL_SPEC_BY_ID[id];
+      if (!spec) continue;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "tool-btn";
-      if (item.kind === "tool") {
-        btn.dataset.drawTool = item.id;
-        if (item.id === "cursor") btn.classList.add("active");
-      } else {
-        btn.dataset.drawAction = item.id;
-        if (item.id === "magnet") btn.classList.add("active-toggle");
-      }
-      btn.appendChild(buildSvgIcon(item));
+      btn.dataset.drawAction = id;
+      if (id === "magnet") btn.classList.add("active-toggle");
+      const tip = (t.tools && t.tools[id]) || id;
+      btn.title = tip;
+      btn.setAttribute("aria-label", tip);
+      btn.appendChild(buildSvgIcon(spec));
       els.drawToolbar.appendChild(btn);
     }
 
@@ -624,6 +877,103 @@
       btn.dataset.colorHex = sw.hex;
       btn.title = sw.label;
       els.drawColors.appendChild(btn);
+    }
+  }
+
+  function openDrawFlyout(groupId, anchorEl) {
+    if (!els.drawFlyout) return;
+    const grp = DRAW_GROUPS.find(function (g) { return g.id === groupId; });
+    if (!grp || grp.tools.length <= 1) return;
+
+    if (state.activeFlyoutGroup === groupId && !els.drawFlyout.classList.contains("hidden")) {
+      closeAllDropdowns(null);
+      return;
+    }
+
+    closeAllDropdowns(els.drawFlyout);
+    state.activeFlyoutGroup = groupId;
+    const t = tr();
+    const currentTool = state.drawingManager ? state.drawingManager.activeTool : "cursor";
+    clearNode(els.drawFlyout);
+
+    const head = document.createElement("div");
+    head.className = "dd-section";
+    head.textContent = (grp.i18nKey && t[grp.i18nKey]) || grp.id;
+    els.drawFlyout.appendChild(head);
+
+    for (let i = 0; i < grp.tools.length; i += 1) {
+      const tid = grp.tools[i];
+      const spec = TOOL_SPEC_BY_ID[tid];
+      if (!spec) continue;
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "dd-item" + (currentTool === tid ? " active-soft" : "");
+      item.dataset.flyoutTool = tid;
+      item.dataset.flyoutGroupId = groupId;
+
+      const row = document.createElement("span");
+      row.className = "dd-item-row";
+      row.appendChild(buildSvgIcon(spec));
+      const lbl = document.createElement("span");
+      lbl.textContent = (t.tools && t.tools[tid]) || tid;
+      row.appendChild(lbl);
+      item.appendChild(row);
+
+      const chk = document.createElement("span");
+      chk.className = "dd-check";
+      chk.textContent = currentTool === tid ? "✓" : "";
+      item.appendChild(chk);
+      els.drawFlyout.appendChild(item);
+    }
+
+    els.drawFlyout.classList.remove("hidden");
+    const rect = anchorEl.getBoundingClientRect();
+    const fh = els.drawFlyout.offsetHeight || 220;
+    const fw = els.drawFlyout.offsetWidth || 235;
+    const top = Math.max(50, Math.min(window.innerHeight - fh - 12, rect.top));
+    const left = rect.right + 8 + fw <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - fw - 8);
+    els.drawFlyout.style.top = top + "px";
+    els.drawFlyout.style.left = left + "px";
+  }
+
+  function renderPatternsQuickMenu() {
+    if (!els.patternsDdList) return;
+    const t = tr();
+    clearNode(els.patternsDdList);
+
+    for (let i = 0; i < PATTERN_CATEGORIES.length; i += 1) {
+      const cat = PATTERN_CATEGORIES[i];
+      const sec = document.createElement("div");
+      sec.className = "dd-pat-cat";
+
+      const title = document.createElement("div");
+      title.className = "dd-section";
+      title.textContent = t[cat.i18nKey] || cat.id;
+      sec.appendChild(title);
+
+      const grid = document.createElement("div");
+      grid.className = "dd-pat-grid";
+      for (let j = 0; j < cat.keys.length; j += 1) {
+        const key = cat.keys[j];
+        const cnt = Number(state.catalogCounts[key]) || 0;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dd-pat-btn" + (state.wlTab === "patterns" && state.filters.pattern === key ? " active" : "");
+        btn.dataset.quickPattern = key;
+
+        const nm = document.createElement("span");
+        nm.textContent = patLabel(key);
+        btn.appendChild(nm);
+
+        const c = document.createElement("span");
+        c.className = "dd-pat-cnt";
+        c.textContent = String(cnt);
+        btn.appendChild(c);
+
+        grid.appendChild(btn);
+      }
+      sec.appendChild(grid);
+      els.patternsDdList.appendChild(sec);
     }
   }
 
@@ -690,7 +1040,7 @@
   function updateActivePatternBar() {
     const isPat = state.wlTab === "patterns";
     els.activePatternBar.classList.toggle("hidden", !isPat);
-    els.patternsOpenBtn.classList.toggle("active-soft", isPat);
+    if (els.patternsDdBtn) els.patternsDdBtn.classList.toggle("active-soft", isPat);
     if (!isPat) return;
 
     const t = tr();
@@ -706,9 +1056,28 @@
   }
 
   function syncDrawingUI(ds) {
-    const toolBtns = els.drawToolbar.querySelectorAll("button[data-draw-tool]");
-    for (let i = 0; i < toolBtns.length; i += 1) {
-      toolBtns[i].classList.toggle("active", toolBtns[i].dataset.drawTool === ds.tool);
+    const t = tr();
+    // Keep group slot icons synced if active tool belongs to a group
+    for (let i = 0; i < DRAW_GROUPS.length; i += 1) {
+      const grp = DRAW_GROUPS[i];
+      if (grp.tools.indexOf(ds.tool) !== -1) {
+        state.groupActiveTool[grp.id] = ds.tool;
+      }
+      const btn = els.drawToolbar.querySelector('button[data-draw-group="' + grp.id + '"]');
+      if (!btn) continue;
+      const curId = state.groupActiveTool[grp.id] || grp.tools[0];
+      if (btn.dataset.drawTool !== curId) {
+        btn.dataset.drawTool = curId;
+        const spec = TOOL_SPEC_BY_ID[curId];
+        if (spec) {
+          clearNode(btn);
+          btn.appendChild(buildSvgIcon(spec));
+        }
+        const tip = (t.tools && t.tools[curId]) || curId;
+        btn.title = tip;
+        btn.setAttribute("aria-label", tip);
+      }
+      btn.classList.toggle("active", grp.tools.indexOf(ds.tool) !== -1);
     }
     const magBtn = els.drawToolbar.querySelector('button[data-draw-action="magnet"]');
     if (magBtn) magBtn.classList.toggle("active-toggle", ds.magnet);
@@ -771,16 +1140,16 @@
   function chartThemeOptions() {
     const dark = state.theme === "dark";
     const cs = state.chartSettings;
-    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0c0e12" : "#ffffff");
-    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#161a22" : "#f0f2f5");
-    const borderCol = dark ? "#242936" : "#dfe3e8";
+    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0d1017" : "#ffffff");
+    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#171d29" : "#eef2f7");
+    const borderCol = dark ? "#1f2636" : "#e2e7f0";
     const modeNum = cs.priceMode === "log" ? 1 : cs.priceMode === "percent" ? 2 : 0;
     const wmText = state.selectedItem ? (state.selectedItem.s + " · " + tfLabel(state.selectedItem.tf)) : "";
     return {
       layout: {
         background: { type: "solid", color: bgCol },
-        textColor: dark ? "#9aa0ae" : "#22272e",
-        fontFamily: 'Tahoma, "Segoe UI", Arial, sans-serif',
+        textColor: dark ? "#93a0b6" : "#334155",
+        fontFamily: '"Segoe UI", Tahoma, Arial, sans-serif',
         fontSize: 11,
       },
       grid: {
@@ -954,7 +1323,6 @@
   function applyChartSettings(skipCloud) {
     const cs = state.chartSettings;
     state.logScale = cs.priceMode === "log";
-    els.toggleLog.classList.toggle("active-soft", state.logScale);
     syncChartSettingsModalUI();
     saveChartSettings(skipCloud);
 
@@ -1457,13 +1825,27 @@
   }
 
   function syncTopTfButtons(tf, isCrypto) {
+    const primaryTfs = new Set(["1d", "1wk", "1mo"]);
     const tfBtns = document.querySelectorAll("button[data-tf]");
     for (let i = 0; i < tfBtns.length; i += 1) {
       const btn = tfBtns[i];
-      if (btn.classList.contains("crypto-only")) {
-        btn.classList.toggle("hidden", !isCrypto);
-      }
       btn.classList.toggle("active", btn.dataset.tf === tf);
+    }
+    const cryptoEls = document.querySelectorAll(".crypto-only");
+    for (let i = 0; i < cryptoEls.length; i += 1) {
+      cryptoEls[i].classList.toggle("hidden", !isCrypto);
+    }
+    const checks = document.querySelectorAll("[data-tf-check]");
+    for (let i = 0; i < checks.length; i += 1) {
+      checks[i].textContent = checks[i].dataset.tfCheck === tf ? "✓" : "";
+    }
+    if (els.tfActiveExtra) {
+      const isExtra = !primaryTfs.has(tf);
+      els.tfActiveExtra.textContent = isExtra ? tfLabel(tf) : "";
+      els.tfActiveExtra.classList.toggle("hidden", !isExtra);
+    }
+    if (els.tfDdBtn) {
+      els.tfDdBtn.classList.toggle("active", !primaryTfs.has(tf));
     }
   }
 
@@ -1565,9 +1947,13 @@
     if (!candles.length) {
       state.candleSeries.setData([]);
       renderIndicators([]);
+      updateHistorySpan([]);
       if (state.drawingManager) state.drawingManager.setContext(item.s + "_" + activeTf, []);
       return;
     }
+
+    updateHistorySpan(candles);
+    syncRangeButtons("");
 
     const validDates = new Set();
     for (let i = 0; i < candles.length; i += 1) validDates.add(candles[i].time);
@@ -1657,9 +2043,19 @@
 
     renderIndicators(candles);
     const ro = state.chartSettings.rightOffset;
-    if (ro > 0 && candles.length > 10) {
+    if (candles.length > 10) {
+      const defaultSpan = activeTf === "1mo" ? 160 : (activeTf === "1wk" ? 160 : 140);
+      let startIdx = Math.max(0, candles.length - Math.min(candles.length, defaultSpan));
+      if (!item.isFreeAsset && item.sd) {
+        for (let i = 0; i < candles.length; i += 1) {
+          if (String(candles[i].time) >= String(item.sd)) {
+            startIdx = Math.min(startIdx, Math.max(0, i - 14));
+            break;
+          }
+        }
+      }
       state.chart.timeScale().setVisibleLogicalRange({
-        from: Math.max(-2, candles.length - Math.min(candles.length, 130)),
+        from: Math.max(-2, startIdx),
         to: candles.length - 1 + ro,
       });
     } else {
@@ -1721,6 +2117,7 @@
           }
 
           if (isNewBar) {
+            updateHistorySpan(arr);
             renderIndicators(arr);
           }
           if (state.drawingManager) state.drawingManager.requestRender();
@@ -2017,6 +2414,10 @@
     for (let i = 0; i < tabs.length; i += 1) {
       tabs[i].classList.toggle("active", tabs[i].dataset.wlTab === state.wlTab);
     }
+    const checks = document.querySelectorAll("[data-wl-check]");
+    for (let i = 0; i < checks.length; i += 1) {
+      checks[i].textContent = checks[i].dataset.wlCheck === state.wlTab ? "✓" : "";
+    }
   }
 
   function applyUrlSelection() {
@@ -2069,8 +2470,129 @@
       applyChartSettings(false);
     });
 
+    if (els.bottomPctBtn) {
+      els.bottomPctBtn.addEventListener("click", function () {
+        state.chartSettings.priceMode = state.chartSettings.priceMode === "percent" ? "normal" : "percent";
+        applyChartSettings(false);
+      });
+    }
+    if (els.bottomAutoBtn) {
+      els.bottomAutoBtn.addEventListener("click", function () {
+        state.chartSettings.autoScale = !state.chartSettings.autoScale;
+        applyChartSettings(false);
+      });
+    }
+
+    const rangeBtns = document.querySelectorAll("button[data-range]");
+    for (let i = 0; i < rangeBtns.length; i += 1) {
+      rangeBtns[i].addEventListener("click", function (ev) {
+        applyHistoryRange(ev.currentTarget.dataset.range);
+      });
+    }
+
+    // Unified Dropdown Triggers
+    if (els.tfDdBtn) {
+      els.tfDdBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        toggleDropdown(els.tfDdMenu, els.tfDdBtn);
+      });
+    }
+    if (els.styleDdBtn) {
+      els.styleDdBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        toggleDropdown(els.styleDdMenu, els.styleDdBtn);
+      });
+    }
+    if (els.styleDdMenu) {
+      els.styleDdMenu.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-chart-style]");
+        if (!btn) return;
+        state.chartSettings.chartType = btn.dataset.chartStyle;
+        applyChartSettings(false);
+        closeAllDropdowns(null);
+      });
+    }
+    if (els.toolsDdBtn) {
+      els.toolsDdBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        syncScaleAndStyleUI();
+        toggleDropdown(els.toolsDdMenu, els.toolsDdBtn);
+      });
+    }
+    if (els.ddLogScale) {
+      els.ddLogScale.addEventListener("click", function () {
+        state.chartSettings.priceMode = state.chartSettings.priceMode === "log" ? "normal" : "log";
+        applyChartSettings(false);
+      });
+    }
+    if (els.ddAutoScale) {
+      els.ddAutoScale.addEventListener("click", function () {
+        state.chartSettings.autoScale = !state.chartSettings.autoScale;
+        applyChartSettings(false);
+      });
+    }
+    if (els.ddResetView) {
+      els.ddResetView.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        resetChartView();
+      });
+    }
+    if (els.patternsDdBtn) {
+      els.patternsDdBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        renderPatternsQuickMenu();
+        toggleDropdown(els.patternsDdMenu, els.patternsDdBtn);
+      });
+    }
+    if (els.patternsDdAll) {
+      els.patternsDdAll.addEventListener("click", function () {
+        state.filters.pattern = "all";
+        state.filters.market = "all";
+        state.filters.patTf = "all";
+        state.filters.status = "all";
+        state.filters.direction = "all";
+        state.wlTab = "patterns";
+        syncWlTabs();
+        closeAllDropdowns(null);
+        applyFilters();
+      });
+    }
+    if (els.patternsDdList) {
+      els.patternsDdList.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-quick-pattern]");
+        if (!btn) return;
+        state.filters.pattern = btn.dataset.quickPattern;
+        state.filters.market = "all";
+        state.filters.patTf = "all";
+        state.filters.status = "all";
+        state.filters.direction = "all";
+        state.wlTab = "patterns";
+        syncWlTabs();
+        closeAllDropdowns(null);
+        applyFilters();
+      });
+    }
+    if (els.marketDdBtn) {
+      els.marketDdBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        toggleDropdown(els.marketDdMenu, els.marketDdBtn);
+      });
+    }
+    if (els.btnClearInds) {
+      els.btnClearInds.addEventListener("click", function () {
+        const keys = Object.keys(state.indicators);
+        for (let i = 0; i < keys.length; i += 1) state.indicators[keys[i]] = false;
+        saveIndicators();
+        syncIndicatorCheckboxes();
+        renderIndicators(state.currentCandles);
+      });
+    }
+
     if (els.btnChartSettings) {
-      els.btnChartSettings.addEventListener("click", openChartSettingsModal);
+      els.btnChartSettings.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openChartSettingsModal();
+      });
     }
     if (els.csCloseBtn) els.csCloseBtn.addEventListener("click", closeChartSettingsModal);
     if (els.csDoneBtn) els.csDoneBtn.addEventListener("click", closeChartSettingsModal);
@@ -2133,28 +2655,30 @@
 
     els.toggleAutoLines.addEventListener("click", function () {
       state.showAutoLines = !state.showAutoLines;
-      els.toggleAutoLines.classList.toggle("active-soft", state.showAutoLines);
+      syncScaleAndStyleUI();
       if (state.selectedItem) renderChart(state.selectedItem);
     });
 
-    els.btnExportPng.addEventListener("click", exportChartPNG);
+    els.btnExportPng.addEventListener("click", function () {
+      closeAllDropdowns(null);
+      exportChartPNG();
+    });
 
     els.btnShareLink.addEventListener("click", function () {
       const url = window.location.href;
-      const btn = els.btnShareLink;
-      btn.classList.add("active-soft");
-      setTimeout(function () { btn.classList.remove("active-soft"); }, 1200);
+      closeAllDropdowns(null);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).catch(function () {});
       }
     });
 
-    // Topbar timeframe toggle (supports intraday 1m/5m/15m/1h/4h for crypto + 1d/1wk for all)
+    // Topbar timeframe pills + dropdown items (supports intraday 1m/5m/15m/1h/4h for crypto + 1d/1wk/1mo for all)
     const tfBtns = document.querySelectorAll("button[data-tf]");
     for (let i = 0; i < tfBtns.length; i += 1) {
       tfBtns[i].addEventListener("click", function (ev) {
         const val = ev.currentTarget.dataset.tf;
         const isCrypto = Boolean(state.selectedItem && state.selectedItem.m === "crypto");
+        closeAllDropdowns(null);
         state.chartTf = val;
         if (isCrypto && state.selectedItem) {
           renderChart(Object.assign({}, state.selectedItem, { tf: val, isFreeAsset: true }));
@@ -2171,12 +2695,12 @@
     // Indicators dropdown
     els.indicatorsBtn.addEventListener("click", function (ev) {
       ev.stopPropagation();
-      els.indicatorsMenu.classList.toggle("hidden");
+      toggleDropdown(els.indicatorsMenu, els.indicatorsBtn);
     });
 
     document.addEventListener("click", function (ev) {
-      if (!els.indicatorsMenu.classList.contains("hidden") && !ev.target.closest(".popover-anchor")) {
-        els.indicatorsMenu.classList.add("hidden");
+      if (!ev.target.closest(".popover-anchor") && !ev.target.closest("#draw-flyout") && !ev.target.closest("#draw-toolbar")) {
+        closeAllDropdowns(null);
       }
       if (els.chartCtxMenu && !els.chartCtxMenu.classList.contains("hidden") && !ev.target.closest("#chart-ctx-menu")) {
         closeChartContextMenu();
@@ -2193,7 +2717,10 @@
     });
 
     // Pattern Scanner Modal (on-demand!)
-    els.patternsOpenBtn.addEventListener("click", openPatternsModal);
+    els.patternsOpenBtn.addEventListener("click", function () {
+      closeAllDropdowns(null);
+      openPatternsModal();
+    });
     els.activePatChange.addEventListener("click", openPatternsModal);
     els.patternsModalClose.addEventListener("click", closePatternsModal);
     els.patternsModalBackdrop.addEventListener("click", function (ev) {
@@ -2265,11 +2792,12 @@
       reader.readAsText(file);
     });
 
-    // Watchlist tabs
+    // Watchlist tabs + Market dropdown items
     const wlTabs = document.querySelectorAll("button[data-wl-tab]");
     for (let i = 0; i < wlTabs.length; i += 1) {
       wlTabs[i].addEventListener("click", function (ev) {
         state.wlTab = ev.currentTarget.dataset.wlTab;
+        closeAllDropdowns(null);
         syncWlTabs();
         applyFilters();
       });
@@ -2292,12 +2820,27 @@
       if (state.selectedItem) toggleFavorite(state.selectedItem.s);
     });
 
-    // Drawing toolbar
+    // Grouped Drawing Toolbar + Flyout Dropdowns
     els.drawToolbar.addEventListener("click", function (ev) {
+      const caret = ev.target.closest("button[data-flyout-group]");
+      if (caret) {
+        ev.stopPropagation();
+        openDrawFlyout(caret.dataset.flyoutGroup, caret.parentElement || caret);
+        return;
+      }
       const btn = ev.target.closest("button");
       if (!btn || !state.drawingManager) return;
-      if (btn.dataset.drawTool) {
-        state.drawingManager.setTool(btn.dataset.drawTool);
+      if (btn.dataset.drawGroup && btn.dataset.drawTool) {
+        const gid = btn.dataset.drawGroup;
+        const tid = btn.dataset.drawTool;
+        const grp = DRAW_GROUPS.find(function (g) { return g.id === gid; });
+        if (grp && grp.tools.length > 1 && state.drawingManager.activeTool === tid) {
+          ev.stopPropagation();
+          openDrawFlyout(gid, btn.parentElement || btn);
+          return;
+        }
+        closeAllDropdowns(null);
+        state.drawingManager.setTool(tid);
         return;
       }
       const action = btn.dataset.drawAction;
@@ -2307,6 +2850,29 @@
       else if (action === "undo") state.drawingManager.undo();
       else if (action === "clear") state.drawingManager.clearAll();
     });
+
+    els.drawToolbar.addEventListener("contextmenu", function (ev) {
+      const btn = ev.target.closest("button[data-draw-group]");
+      if (!btn) return;
+      const gid = btn.dataset.drawGroup;
+      const grp = DRAW_GROUPS.find(function (g) { return g.id === gid; });
+      if (grp && grp.tools.length > 1) {
+        ev.preventDefault();
+        openDrawFlyout(gid, btn.parentElement || btn);
+      }
+    });
+
+    if (els.drawFlyout) {
+      els.drawFlyout.addEventListener("click", function (ev) {
+        const item = ev.target.closest("button[data-flyout-tool]");
+        if (!item || !state.drawingManager) return;
+        const tid = item.dataset.flyoutTool;
+        const gid = item.dataset.flyoutGroupId;
+        if (gid) state.groupActiveTool[gid] = tid;
+        state.drawingManager.setTool(tid);
+        closeAllDropdowns(null);
+      });
+    }
 
     els.drawColors.addEventListener("click", function (ev) {
       const btn = ev.target.closest("button[data-color-hex]");
@@ -2386,7 +2952,7 @@
         closePatternsModal();
         closeChartSettingsModal();
         closeChartContextMenu();
-        els.indicatorsMenu.classList.add("hidden");
+        closeAllDropdowns(null);
         if (state.drawingManager) state.drawingManager.setTool("cursor");
         return;
       }
@@ -2542,6 +3108,7 @@
 
       updateMetaBanner();
       renderPatternsModalGrid();
+      renderPatternsQuickMenu();
 
       if (!applyUrlSelection()) {
         applyFilters();
