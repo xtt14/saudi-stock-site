@@ -622,10 +622,8 @@
     syncRangeButtons(rangeCode);
 
     if (rangeCode === "ALL") {
-      state.chart.timeScale().setVisibleLogicalRange({
-        from: -1,
-        to: total - 1 + Math.min(ro, 6),
-      });
+      state.chart.timeScale().applyOptions({ minBarSpacing: 0.03 });
+      state.chart.timeScale().fitContent();
       const rAll = state.chart.timeScale().getVisibleLogicalRange();
       syncSubChartsRange(state.chart, rAll);
       if (state.drawingManager) state.drawingManager.requestRender();
@@ -1170,6 +1168,7 @@
         borderColor: borderCol,
         rightOffset: cs.rightOffset,
         barSpacing: cs.barSpacing,
+        minBarSpacing: 0.03,
         timeVisible: false,
       },
       crosshair: { mode: cs.crosshairMagnet ? 1 : 0 },
@@ -1916,6 +1915,23 @@
         candles = res.candles;
         isIntraday = res.isIntraday;
         usingBinance = true;
+        // Prepend full static history (since 2014) before Binance's recent 1,000-bar window on 1d/1wk/1mo
+        if (!isIntraday && candles.length && (activeTf === "1d" || activeTf === "1wk" || activeTf === "1mo")) {
+          try {
+            const histKey = item.s + "_" + activeTf;
+            const hist = await fetchCandles(histKey);
+            if (hist.length) {
+              const firstLive = String(candles[0].time);
+              const earlier = [];
+              for (let i = 0; i < hist.length; i += 1) {
+                if (String(hist[i].time) < firstLive) earlier.push(hist[i]);
+              }
+              if (earlier.length) {
+                candles = earlier.concat(candles);
+              }
+            }
+          } catch (_) {}
+        }
       } catch (_) {
         // Fallback to static daily/weekly JSON if Binance REST is unreachable
       }
@@ -1940,6 +1956,7 @@
         secondsVisible: false,
         rightOffset: state.chartSettings.rightOffset,
         barSpacing: state.chartSettings.barSpacing,
+        minBarSpacing: 0.03,
       },
       watermark: curOpts.watermark,
     });
@@ -2445,13 +2462,11 @@
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
       if (tf === "1d" || tf === "1wk" || tf === "1mo") state.chartTf = tf;
+      const targetTf = symObj.tfs.indexOf(state.chartTf) !== -1 ? state.chartTf : symObj.tfs[0];
+      if (targetTf) state.selectedId = "free_" + symObj.s + "_" + targetTf;
       syncWlTabs();
       applyFilters();
-      const target = state.filtered.find(function (it) { return it.s === sym; });
-      if (target) {
-        selectItem(target, state.filtered.indexOf(target));
-        return true;
-      }
+      return true;
     }
     return false;
   }
