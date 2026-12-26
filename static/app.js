@@ -54,7 +54,12 @@
     riskPct: 1,
     showFavBar: true,
     favTools: DEFAULT_FAV_TOOLS.slice(),
+    drawTemplates: [],
   };
+
+  const CRYPTO_INTRADAY_TFS = new Set(["1m", "5m", "15m", "1h", "4h"]);
+  const MAX_DRAW_TEMPLATES = 10;
+  const LAYOUT_SYNC_XHAIR_KEY = "tv_layout_sync_xhair";
 
   const DEFAULT_IND_CFG = {
     ema20: { period: 20, color: "#f59e0b" },
@@ -242,6 +247,8 @@
     atrSeries: null,
     layoutCount: 1,
     layoutSyncSymbol: true,
+    layoutSyncCrosshair: true,
+    syncingCrosshair: false,
     chartFullscreen: false,
     panelSizes: {
       sidebarW: 320,
@@ -253,9 +260,9 @@
     },
     mcPanes: [
       null,
-      { idx: 1, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], tf: "1wk", symbol: null, renderSeq: 0 },
-      { idx: 2, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], tf: "1mo", symbol: null, renderSeq: 0 },
-      { idx: 3, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], tf: "1d", symbol: null, renderSeq: 0 },
+      { idx: 1, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], candles: [], drawingManager: null, tfMode: "", tf: "1wk", symbol: null, renderSeq: 0 },
+      { idx: 2, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], candles: [], drawingManager: null, tfMode: "", tf: "1mo", symbol: null, renderSeq: 0 },
+      { idx: 3, el: null, bodyEl: null, symEl: null, priceEl: null, chart: null, series: null, seriesType: "candles", overlaySeries: [], candles: [], drawingManager: null, tfMode: "", tf: "1d", symbol: null, renderSeq: 0 },
     ],
     syncingRange: false,
     drawingManager: null,
@@ -347,9 +354,11 @@
     ddShortcutsBtn: document.getElementById("dd-shortcuts-btn"),
     drawLogTrade: document.getElementById("draw-log-trade"),
     drawCustomColor: document.getElementById("draw-custom-color"),
+    drawTplSelect: document.getElementById("draw-tpl-select"),
     drawSelActions: document.getElementById("draw-sel-actions"),
     drawExtRight: document.getElementById("draw-ext-right"),
     drawExtLeft: document.getElementById("draw-ext-left"),
+    drawSyncTf: document.getElementById("draw-sync-tf"),
     drawLockOne: document.getElementById("draw-lock-one"),
     drawCloneSel: document.getElementById("draw-clone-sel"),
     drawSettingsOpen: document.getElementById("draw-settings-open"),
@@ -363,6 +372,11 @@
     dsDeleteBtn: document.getElementById("ds-delete-btn"),
     dsPanelStyle: document.getElementById("ds-panel-style"),
     dsPanelCoords: document.getElementById("ds-panel-coords"),
+    dsTplSelect: document.getElementById("ds-tpl-select"),
+    dsTplName: document.getElementById("ds-tpl-name"),
+    dsTplSaveBtn: document.getElementById("ds-tpl-save-btn"),
+    dsTplDelBtn: document.getElementById("ds-tpl-del-btn"),
+    dsSyncScope: document.getElementById("ds-sync-scope"),
     dsColor: document.getElementById("ds-color"),
     dsWidth: document.getElementById("ds-width"),
     dsLineStyle: document.getElementById("ds-linestyle"),
@@ -423,6 +437,7 @@
     layoutDdLabel: document.getElementById("layout-dd-label"),
     layoutDdMenu: document.getElementById("layout-dd-menu"),
     layoutSyncSym: document.getElementById("layout-sync-sym"),
+    layoutSyncCrosshair: document.getElementById("layout-sync-crosshair"),
     multiChartGrid: document.getElementById("multi-chart-grid"),
     mcPane1: document.getElementById("mc-pane-1"),
     mcPane2: document.getElementById("mc-pane-2"),
@@ -574,6 +589,11 @@
 
   function tfLabel(tf) {
     const t = tr();
+    if (tf === "1m") return t.tf1m || "1m";
+    if (tf === "5m") return t.tf5m || "5m";
+    if (tf === "15m") return t.tf15m || "15m";
+    if (tf === "1h") return t.tf1h || "1H";
+    if (tf === "4h") return t.tf4h || "4H";
     if (tf === "3M") return t.tf3m || "3M";
     if (tf === "6M") return t.tf6m || "6M";
     if (tf === "12M") return t.tf12m || "12M";
@@ -1167,6 +1187,37 @@
       }
       out.favTools = cleanTools;
     }
+    if (Array.isArray(src.drawTemplates)) {
+      const cleanTpls = [];
+      for (let i = 0; i < src.drawTemplates.length && cleanTpls.length < MAX_DRAW_TEMPLATES; i += 1) {
+        const it = src.drawTemplates[i];
+        if (!it || typeof it !== "object") continue;
+        const id = String(it.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24);
+        const name = String(it.name || "").trim().slice(0, 28);
+        if (!id || !name) continue;
+        const clean = { id: id, name: name };
+        if (HEX_COLOR_RE.test(String(it.color || ""))) clean.color = it.color;
+        if (it.width !== undefined) clean.width = clampInt(it.width, 1, 6, 2);
+        if (it.lineStyle === "solid" || it.lineStyle === "dashed" || it.lineStyle === "dotted") clean.lineStyle = it.lineStyle;
+        if (typeof it.opacity === "number" && Number.isFinite(it.opacity)) clean.opacity = Math.max(0.1, Math.min(1, Number(it.opacity.toFixed(2))));
+        if (typeof it.fillEnabled === "boolean") clean.fillEnabled = it.fillEnabled;
+        if (HEX_COLOR_RE.test(String(it.fillColor || ""))) clean.fillColor = it.fillColor;
+        if (typeof it.fillOpacity === "number" && Number.isFinite(it.fillOpacity)) clean.fillOpacity = Math.max(0, Math.min(0.85, Number(it.fillOpacity.toFixed(2))));
+        if (typeof it.extendRight === "boolean") clean.extendRight = it.extendRight;
+        if (typeof it.extendLeft === "boolean") clean.extendLeft = it.extendLeft;
+        if (typeof it.showMidline === "boolean") clean.showMidline = it.showMidline;
+        if (typeof it.showLabel === "boolean") clean.showLabel = it.showLabel;
+        if (typeof it.labelText === "string" && it.labelText.trim()) clean.labelText = it.labelText.trim().slice(0, 48);
+        if (it.fontSize !== undefined) clean.fontSize = clampInt(it.fontSize, 9, 24, 12);
+        if (Array.isArray(it.fibLevels) && it.fibLevels.length) {
+          clean.fibLevels = it.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -2 && v <= 10; }).slice(0, 12);
+        }
+        if (typeof it.reverseFib === "boolean") clean.reverseFib = it.reverseFib;
+        if (it.syncScope === "all" || it.syncScope === "tf") clean.syncScope = it.syncScope;
+        cleanTpls.push(clean);
+      }
+      out.drawTemplates = cleanTpls;
+    }
     return out;
   }
 
@@ -1176,6 +1227,10 @@
       if (raw) state.chartSettings = sanitizeChartSettings(JSON.parse(raw));
     } catch (_) {}
     state.logScale = state.chartSettings.priceMode === "log";
+    try {
+      const xh = window.localStorage.getItem(LAYOUT_SYNC_XHAIR_KEY);
+      if (xh === "0") state.layoutSyncCrosshair = false;
+    } catch (_) {}
   }
 
   function saveChartSettings(skipCloud) {
@@ -1183,7 +1238,12 @@
       window.localStorage.setItem(CHART_SETTINGS_KEY, JSON.stringify(state.chartSettings));
     } catch (_) {}
     if (!skipCloud && state.authUI) {
-      state.authUI.onChartSettingsChanged(Object.assign({}, state.chartSettings, { theme: state.theme }));
+      const payload = Object.assign({}, state.chartSettings, { theme: state.theme });
+      // Keep cloud chartSettings strictly under Firestore's 4000-char limit
+      if (JSON.stringify(payload).length > 3850 && Array.isArray(payload.drawTemplates)) {
+        payload.drawTemplates = payload.drawTemplates.slice(0, 5);
+      }
+      state.authUI.onChartSettingsChanged(payload);
     }
   }
 
@@ -1483,6 +1543,8 @@
     if (els.qsInput) els.qsInput.placeholder = t.quickSearchPh || "";
     if (els.jfNote) els.jfNote.placeholder = t.journalNotePh || "";
     if (els.dsLabelText) els.dsLabelText.placeholder = t.dsCustomTextPh || "";
+    if (els.dsTplName) els.dsTplName.placeholder = t.dsTplSavePh || "";
+    populateDrawTemplateSelects();
     updateHistorySpan(state.currentCandles);
 
     if (rerender) {
@@ -1914,7 +1976,17 @@
             els.drawLockOne.classList.toggle("active", Boolean(sel.locked));
             els.drawLockOne.textContent = sel.locked ? "🔒" : "🔓";
           }
+          if (els.drawSyncTf) {
+            const isAll = sel.syncScope !== "tf";
+            els.drawSyncTf.classList.toggle("active", isAll);
+            els.drawSyncTf.textContent = isAll ? (t.dsSyncShortAll || "All TFs") : (t.dsSyncShortTf || "This TF");
+          }
         }
+      }
+
+      if (els.drawTplSelect && document.activeElement !== els.drawTplSelect) {
+        if (!sel && ds.activeTemplateId) els.drawTplSelect.value = ds.activeTemplateId;
+        else if (!ds.activeTemplateId) els.drawTplSelect.value = "";
       }
 
       const isPosTool = activeType === "long_pos" || activeType === "short_pos";
@@ -1931,6 +2003,231 @@
     if (els.objTreePopover && !els.objTreePopover.classList.contains("hidden")) {
       renderObjectTree();
     }
+    syncMultiChartDrawings();
+  }
+
+  // =========================================================================
+  // Built-in & Custom Drawing Templates (1-Click Apply + Cloud Sync)
+  // =========================================================================
+  function getBuiltinDrawTemplates() {
+    const t = tr();
+    return [
+      {
+        id: "builtin_demand",
+        builtin: true,
+        name: t.tplDemand || "Demand Zone",
+        color: "#089981",
+        width: 2,
+        lineStyle: "solid",
+        opacity: 0.95,
+        fillEnabled: true,
+        fillColor: "#089981",
+        fillOpacity: 0.22,
+        extendRight: true,
+        extendLeft: false,
+        showMidline: true,
+        showLabel: true,
+        labelText: t.tplDemandBadge || "Demand Zone",
+        syncScope: "all",
+      },
+      {
+        id: "builtin_supply",
+        builtin: true,
+        name: t.tplSupply || "Supply Zone",
+        color: "#f23645",
+        width: 2,
+        lineStyle: "solid",
+        opacity: 0.95,
+        fillEnabled: true,
+        fillColor: "#f23645",
+        fillOpacity: 0.22,
+        extendRight: true,
+        extendLeft: false,
+        showMidline: true,
+        showLabel: true,
+        labelText: t.tplSupplyBadge || "Supply Zone",
+        syncScope: "all",
+      },
+      {
+        id: "builtin_key_sr",
+        builtin: true,
+        name: t.tplKeySr || "Key S/R Level",
+        color: "#f59e0b",
+        width: 2,
+        lineStyle: "solid",
+        opacity: 1,
+        extendRight: true,
+        extendLeft: false,
+        showLabel: true,
+        labelText: "",
+        syncScope: "all",
+      },
+      {
+        id: "builtin_golden_fib",
+        builtin: true,
+        name: t.tplGoldenFib || "Golden Fib (0.618/0.786)",
+        color: "#f59e0b",
+        width: 2,
+        lineStyle: "dashed",
+        opacity: 0.95,
+        extendRight: true,
+        extendLeft: false,
+        showLabel: true,
+        fibLevels: [0, 0.5, 0.618, 0.786, 1],
+        reverseFib: false,
+        syncScope: "all",
+      },
+      {
+        id: "builtin_subtle_trend",
+        builtin: true,
+        name: t.tplSubtleTrend || "Subtle Dashed Trend",
+        color: "#7c8698",
+        width: 1,
+        lineStyle: "dashed",
+        opacity: 0.75,
+        extendRight: false,
+        extendLeft: false,
+        showLabel: false,
+        labelText: "",
+        syncScope: "all",
+      },
+    ];
+  }
+
+  function findDrawTemplateById(tplId) {
+    if (!tplId) return null;
+    const builtins = getBuiltinDrawTemplates();
+    for (let i = 0; i < builtins.length; i += 1) {
+      if (builtins[i].id === tplId) return builtins[i];
+    }
+    const custom = Array.isArray(state.chartSettings.drawTemplates) ? state.chartSettings.drawTemplates : [];
+    for (let i = 0; i < custom.length; i += 1) {
+      if (custom[i].id === tplId) return custom[i];
+    }
+    return null;
+  }
+
+  function populateDrawTemplateSelects() {
+    const t = tr();
+    const builtins = getBuiltinDrawTemplates();
+    const custom = Array.isArray(state.chartSettings.drawTemplates) ? state.chartSettings.drawTemplates : [];
+    const targets = [els.drawTplSelect, els.dsTplSelect];
+    for (let idx = 0; idx < targets.length; idx += 1) {
+      const sel = targets[idx];
+      if (!sel) continue;
+      const prevVal = sel.value;
+      clearNode(sel);
+
+      const opt0 = document.createElement("option");
+      opt0.value = "";
+      opt0.textContent = t.dsTplNone || "Templates...";
+      sel.appendChild(opt0);
+
+      const optReset = document.createElement("option");
+      optReset.value = "__reset__";
+      optReset.textContent = t.dsTplReset || "Default Style";
+      sel.appendChild(optReset);
+
+      const gBuilt = document.createElement("optgroup");
+      gBuilt.label = t.dsTplGroupBuiltIn || "Built-in Presets";
+      for (let i = 0; i < builtins.length; i += 1) {
+        const o = document.createElement("option");
+        o.value = builtins[i].id;
+        o.textContent = builtins[i].name;
+        gBuilt.appendChild(o);
+      }
+      sel.appendChild(gBuilt);
+
+      if (custom.length) {
+        const gCust = document.createElement("optgroup");
+        gCust.label = t.dsTplGroupCustom || "My Saved Templates";
+        for (let i = 0; i < custom.length; i += 1) {
+          const o = document.createElement("option");
+          o.value = custom[i].id;
+          o.textContent = custom[i].name;
+          gCust.appendChild(o);
+        }
+        sel.appendChild(gCust);
+      }
+
+      if (prevVal && sel.querySelector('option[value="' + prevVal.replace(/"/g, "") + '"]')) {
+        sel.value = prevVal;
+      } else {
+        sel.value = "";
+      }
+    }
+    syncDsTplDeleteBtn();
+  }
+
+  function syncDsTplDeleteBtn() {
+    if (!els.dsTplDelBtn || !els.dsTplSelect) return;
+    const tpl = findDrawTemplateById(els.dsTplSelect.value);
+    const isCustom = Boolean(tpl && !tpl.builtin);
+    els.dsTplDelBtn.classList.toggle("hidden", !isCustom);
+  }
+
+  function applyDrawingTemplateById(tplId, targetDrawingId) {
+    if (!state.drawingManager) return;
+    if (tplId === "__reset__") {
+      state.drawingManager.setActiveTemplate(null);
+      if (els.drawTplSelect) els.drawTplSelect.value = "";
+      if (els.dsTplSelect) els.dsTplSelect.value = "";
+      syncDsTplDeleteBtn();
+      return;
+    }
+    const tpl = findDrawTemplateById(tplId);
+    if (!tpl) return;
+    if (targetDrawingId) {
+      state.drawingManager.applyTemplateToDrawing(targetDrawingId, tpl);
+      const updated = getEditingDrawing();
+      if (updated) openDrawingSettingsModal(updated);
+      if (els.dsTplSelect) els.dsTplSelect.value = tpl.id;
+      syncDsTplDeleteBtn();
+    } else {
+      state.drawingManager.setActiveTemplate(tpl);
+    }
+  }
+
+  function saveCustomDrawTemplateFromDrawing(name, drawing) {
+    const cleanName = String(name || "").trim().slice(0, 28);
+    if (!cleanName || !drawing) return null;
+    const list = Array.isArray(state.chartSettings.drawTemplates) ? state.chartSettings.drawTemplates.slice() : [];
+    if (list.length >= MAX_DRAW_TEMPLATES) list.shift();
+    const tpl = {
+      id: "dtpl_" + Date.now().toString(36),
+      name: cleanName,
+      color: drawing.color || "#2962ff",
+      width: Number(drawing.width) || 2,
+      lineStyle: drawing.lineStyle || "solid",
+      opacity: typeof drawing.opacity === "number" ? drawing.opacity : 1,
+      fillEnabled: drawing.fillEnabled !== false,
+      fillColor: drawing.fillColor || drawing.color || "#2962ff",
+      fillOpacity: typeof drawing.fillOpacity === "number" ? drawing.fillOpacity : 0.14,
+      extendRight: Boolean(drawing.extendRight),
+      extendLeft: Boolean(drawing.extendLeft),
+      showMidline: Boolean(drawing.showMidline),
+      showLabel: drawing.showLabel !== false,
+      labelText: (drawing.type === "text" || drawing.type === "callout") ? "" : String(drawing.labelText || "").slice(0, 48),
+      fontSize: Number(drawing.fontSize) || 12,
+      syncScope: drawing.syncScope === "tf" ? "tf" : "all",
+    };
+    if (Array.isArray(drawing.fibLevels) && drawing.fibLevels.length) tpl.fibLevels = drawing.fibLevels.slice();
+    if (typeof drawing.reverseFib === "boolean") tpl.reverseFib = drawing.reverseFib;
+    list.push(tpl);
+    state.chartSettings.drawTemplates = list;
+    saveChartSettings(false);
+    populateDrawTemplateSelects();
+    if (els.dsTplSelect) els.dsTplSelect.value = tpl.id;
+    syncDsTplDeleteBtn();
+    return tpl;
+  }
+
+  function deleteCustomDrawTemplate(tplId) {
+    if (!tplId) return;
+    const list = Array.isArray(state.chartSettings.drawTemplates) ? state.chartSettings.drawTemplates : [];
+    state.chartSettings.drawTemplates = list.filter(function (x) { return x.id !== tplId; });
+    saveChartSettings(false);
+    populateDrawTemplateSelects();
   }
 
   // =========================================================================
@@ -1966,6 +2263,9 @@
 
     const toolTitle = (t.tools && t.tools[drawing.type]) || drawing.type;
     if (els.dsModalTitle) els.dsModalTitle.textContent = (t.dsTitle || "Drawing Settings") + " — " + toolTitle.split(" (")[0];
+    populateDrawTemplateSelects();
+    if (els.dsSyncScope) els.dsSyncScope.value = drawing.syncScope === "tf" ? "tf" : "all";
+    if (els.dsTplName) els.dsTplName.value = "";
 
     const col = drawing.color || "#2962ff";
     if (els.dsColor) els.dsColor.value = /^#[0-9a-fA-F]{6}$/.test(col) ? col : "#2962ff";
@@ -2125,6 +2425,11 @@
       const extra = d.labelText || d.text || (d.points && d.points[0] ? fmtNum(d.points[0].price) : "");
       nameSpan.textContent = extra ? (baseName + " · " + extra) : baseName;
       mainBtn.appendChild(nameSpan);
+      const scopeTag = document.createElement("span");
+      const isAllScope = d.syncScope !== "tf";
+      scopeTag.className = "obj-scope-tag" + (isAllScope ? " mtf" : "");
+      scopeTag.textContent = isAllScope ? (t.dsSyncShortAll || "All TFs") : tfLabel(d.originTf || state.chartTf);
+      mainBtn.appendChild(scopeTag);
       mainBtn.addEventListener("click", function () {
         state.drawingManager.selectById(d.id);
       });
@@ -2476,6 +2781,9 @@
         priceLineVisible: cs.lastPriceLine,
       });
     }
+    if (pane.drawingManager && pane.series) {
+      pane.drawingManager.setSeries(pane.series);
+    }
   }
 
   function applyChartSettings(skipCloud) {
@@ -2750,6 +3058,7 @@
     });
 
     state.chart.subscribeCrosshairMove(function (param) {
+      syncCrosshairFrom(0, param);
       if (!param || !param.time || !state.candleSeries) return;
       const bar = param.seriesData.get(state.candleSeries);
       if (!bar) return;
@@ -2791,6 +3100,7 @@
         onRequestEdit: openDrawingSettingsModal,
         onDrawingsChange: function (chartKey, items) {
           if (state.authUI) state.authUI.onDrawingsChanged(chartKey, items);
+          syncMultiChartDrawings();
         },
         onAlertDragEnd: function (alertId, nextPrice, nextCond) {
           if (state.authUI && typeof state.authUI.updateAlertPrice === "function") {
@@ -2929,6 +3239,89 @@
   }
 
   // Multi-Chart Split View Engine (1 / 2 / 3-MTF / 4 charts)
+  function timeToEpochSec(t) {
+    if (typeof t === "number" && Number.isFinite(t)) return t;
+    if (t && typeof t === "object" && typeof t.year === "number") {
+      return Math.floor(Date.UTC(t.year, (t.month || 1) - 1, t.day || 1) / 1000);
+    }
+    const s = String(t || "").trim();
+    if (!s) return null;
+    if (/^\d+$/.test(s)) return Number(s);
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      const ms = Date.parse(s.slice(0, 10) + "T00:00:00Z");
+      return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+    }
+    return null;
+  }
+
+  function findCandleByEpoch(candles, ep) {
+    if (!Array.isArray(candles) || !candles.length || ep === null) return null;
+    let lo = 0;
+    let hi = candles.length - 1;
+    let best = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const mEp = timeToEpochSec(candles[mid].time);
+      if (mEp === null) break;
+      if (mEp <= ep) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return candles[best] || null;
+  }
+
+  function syncCrosshairFrom(sourceIdx, param) {
+    if (state.syncingCrosshair || !state.layoutSyncCrosshair || state.layoutCount <= 1) return;
+    state.syncingCrosshair = true;
+    try {
+      const targets = [];
+      if (sourceIdx !== 0 && state.chart && state.candleSeries && state.currentCandles.length) {
+        targets.push({ chart: state.chart, series: state.candleSeries, candles: state.currentCandles });
+      }
+      for (let i = 1; i < state.layoutCount; i += 1) {
+        if (i === sourceIdx) continue;
+        const p = state.mcPanes[i];
+        if (p && p.chart && p.series && p.el && !p.el.classList.contains("hidden") && Array.isArray(p.candles) && p.candles.length) {
+          targets.push({ chart: p.chart, series: p.series, candles: p.candles });
+        }
+      }
+      if (!targets.length) return;
+
+      const hasPoint = Boolean(param && param.time !== undefined && param.time !== null && param.point && param.point.x >= 0 && param.point.y >= 0);
+      if (!hasPoint) {
+        for (let i = 0; i < targets.length; i += 1) {
+          try { targets[i].chart.clearCrosshairPosition(); } catch (_) {}
+        }
+        return;
+      }
+
+      const ep = timeToEpochSec(param.time);
+      if (ep === null) return;
+      for (let i = 0; i < targets.length; i += 1) {
+        const matched = findCandleByEpoch(targets[i].candles, ep);
+        if (!matched) continue;
+        try {
+          targets[i].chart.setCrosshairPosition(matched.close, matched.time, targets[i].series);
+        } catch (_) {}
+      }
+    } finally {
+      state.syncingCrosshair = false;
+    }
+  }
+
+  function syncMultiChartDrawings() {
+    if (state.layoutCount <= 1) return;
+    for (let i = 1; i < state.layoutCount; i += 1) {
+      const pane = state.mcPanes[i];
+      if (pane && pane.drawingManager && pane.el && !pane.el.classList.contains("hidden")) {
+        pane.drawingManager.reloadFromStorage();
+      }
+    }
+  }
+
   function syncLayoutUI() {
     const t = tr();
     if (els.layoutDdLabel) {
@@ -2940,6 +3333,7 @@
       checks[i].textContent = Number(checks[i].dataset.layoutCheck) === state.layoutCount ? "✓" : "";
     }
     if (els.layoutSyncSym) els.layoutSyncSym.checked = state.layoutSyncSymbol;
+    if (els.layoutSyncCrosshair) els.layoutSyncCrosshair.checked = state.layoutSyncCrosshair;
   }
 
   function resizeMcPanes() {
@@ -2948,7 +3342,42 @@
       if (!pane || !pane.chart || !pane.el || pane.el.classList.contains("hidden") || !pane.bodyEl) continue;
       const w = pane.bodyEl.clientWidth;
       const h = pane.bodyEl.clientHeight;
-      if (w > 60 && h > 60) pane.chart.resize(w, h);
+      if (w > 60 && h > 60) {
+        pane.chart.resize(w, h);
+        if (pane.drawingManager) pane.drawingManager.resize();
+      }
+    }
+  }
+
+  function rebuildMcPaneTfButtons(pane, isCrypto) {
+    if (!pane || !pane.tfGrpEl) return;
+    const mode = isCrypto ? "crypto" : "stock";
+    const tfs = isCrypto ? ["5m", "15m", "1h", "4h", "1d"] : ["1d", "1wk", "1mo", "3M"];
+    if (pane.tfMode !== mode || !pane.tfGrpEl.children.length) {
+      pane.tfMode = mode;
+      clearNode(pane.tfGrpEl);
+      for (let i = 0; i < tfs.length; i += 1) {
+        const tfCode = tfs[i];
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mc-tf-btn" + (pane.tf === tfCode ? " active" : "");
+        b.dataset.mcTf = tfCode;
+        b.textContent = tfLabel(tfCode);
+        b.addEventListener("click", function () {
+          pane.tf = tfCode;
+          pane.manualTf = true;
+          const allB = pane.tfGrpEl.querySelectorAll("button[data-mc-tf]");
+          for (let j = 0; j < allB.length; j += 1) allB[j].classList.toggle("active", allB[j].dataset.mcTf === tfCode);
+          renderMcPane(pane);
+        });
+        pane.tfGrpEl.appendChild(b);
+      }
+    } else {
+      const btns = pane.tfGrpEl.querySelectorAll("button[data-mc-tf]");
+      for (let i = 0; i < btns.length; i += 1) {
+        btns[i].textContent = tfLabel(btns[i].dataset.mcTf);
+        btns[i].classList.toggle("active", btns[i].dataset.mcTf === pane.tf);
+      }
     }
   }
 
@@ -3081,6 +3510,19 @@
         watermark: { visible: false },
       }));
       buildMcSeries(pane);
+      pane.chart.subscribeCrosshairMove(function (param) {
+        syncCrosshairFrom(pane.idx, param);
+      });
+      if (typeof window.ChartDrawingManager === "function") {
+        pane.drawingManager = new window.ChartDrawingManager({
+          container: pane.bodyEl,
+          chart: pane.chart,
+          series: pane.series,
+          readOnly: true,
+          getTheme: function () { return state.theme; },
+          getLang: function () { return state.lang; },
+        });
+      }
     }
   }
 
@@ -3129,6 +3571,9 @@
         priceLineVisible: cs.lastPriceLine,
       });
     }
+    if (pane.drawingManager && pane.series) {
+      pane.drawingManager.setSeries(pane.series);
+    }
   }
 
   function populateMcSymSelect(pane, activeSym) {
@@ -3175,23 +3620,30 @@
     const prevTf = pane.renderedTf || "";
     pane.symbol = activeSym;
 
-    // Avoid duplicating the main chart's timeframe in synced 3-pane MTF view unless user picked TF manually
-    if (state.layoutSyncSymbol && !pane.manualTf && state.selectedItem) {
-      const mainTf = state.selectedItem.tf || state.chartTf || "1d";
-      const mtfOrder = ["1d", "1wk", "1mo"].filter(function (t) { return t !== mainTf; });
-      if (pane.idx === 1 && mtfOrder[0]) pane.tf = mtfOrder[0];
-      else if (pane.idx === 2 && mtfOrder[1]) pane.tf = mtfOrder[1];
-      else if (pane.idx === 3) pane.tf = "3M";
+    const isCryptoPane = Boolean(state.liveFeed && state.liveFeed.supports(activeSym));
+    // Reset incompatible intraday TF if user switched from crypto to a stock
+    if (!isCryptoPane && CRYPTO_INTRADAY_TFS.has(pane.tf)) {
+      pane.tf = pane.idx === 1 ? "1wk" : (pane.idx === 2 ? "1mo" : "1d");
+      pane.manualTf = false;
     }
 
-    // Update TF button labels on language switch
-    if (pane.tfGrpEl) {
-      const btns = pane.tfGrpEl.querySelectorAll("button[data-mc-tf]");
-      for (let i = 0; i < btns.length; i += 1) {
-        btns[i].textContent = tfLabel(btns[i].dataset.mcTf);
-        btns[i].classList.toggle("active", btns[i].dataset.mcTf === pane.tf);
+    // Avoid duplicating the main chart's timeframe in synced MTF view unless user picked TF manually
+    if (state.layoutSyncSymbol && !pane.manualTf && state.selectedItem) {
+      const mainTf = state.selectedItem.tf || state.chartTf || "1d";
+      if (isCryptoPane && CRYPTO_INTRADAY_TFS.has(mainTf)) {
+        const cryptoMtf = ["15m", "1h", "4h", "1d"].filter(function (t) { return t !== mainTf; });
+        if (pane.idx === 1 && cryptoMtf[0]) pane.tf = cryptoMtf[0];
+        else if (pane.idx === 2 && cryptoMtf[1]) pane.tf = cryptoMtf[1];
+        else if (pane.idx === 3 && cryptoMtf[2]) pane.tf = cryptoMtf[2];
+      } else {
+        const mtfOrder = ["1d", "1wk", "1mo"].filter(function (t) { return t !== mainTf; });
+        if (pane.idx === 1 && mtfOrder[0]) pane.tf = mtfOrder[0];
+        else if (pane.idx === 2 && mtfOrder[1]) pane.tf = mtfOrder[1];
+        else if (pane.idx === 3) pane.tf = "3M";
       }
     }
+
+    rebuildMcPaneTfButtons(pane, isCryptoPane);
     pane.symEl.textContent = activeSym;
     populateMcSymSelect(pane, activeSym);
 
@@ -3203,18 +3655,49 @@
 
     const seq = (pane.renderSeq += 1);
     let candles = [];
-    try {
-      candles = await fetchCandles(activeSym + "_" + pane.tf);
-    } catch (_) {
-      return;
+    let isIntradayPane = false;
+    if (isCryptoPane) {
+      try {
+        const res = await state.liveFeed.fetchKlines(activeSym, pane.tf);
+        candles = res.candles;
+        isIntradayPane = res.isIntraday;
+        if (!isIntradayPane && candles.length && (pane.tf === "1d" || pane.tf === "1wk" || pane.tf === "1mo")) {
+          try {
+            const hist = await fetchCandles(activeSym + "_" + pane.tf);
+            if (hist.length) {
+              const firstLive = String(candles[0].time);
+              const earlier = hist.filter(function (b) { return String(b.time) < firstLive; });
+              if (earlier.length) candles = earlier.concat(candles);
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    if (!candles.length) {
+      try {
+        candles = await fetchCandles(activeSym + "_" + pane.tf);
+      } catch (_) {
+        return;
+      }
     }
     if (seq !== pane.renderSeq || !pane.chart || !pane.series) return;
+
+    pane.candles = candles;
+    pane.chart.applyOptions({
+      timeScale: {
+        timeVisible: isIntradayPane,
+        secondsVisible: false,
+      },
+    });
 
     // Ensure crisp pixel size after grid reflow
     if (pane.bodyEl) {
       const pw = pane.bodyEl.clientWidth;
       const ph = pane.bodyEl.clientHeight;
-      if (pw > 60 && ph > 60) pane.chart.resize(pw, ph);
+      if (pw > 60 && ph > 60) {
+        pane.chart.resize(pw, ph);
+        if (pane.drawingManager) pane.drawingManager.resize();
+      }
     }
 
     const symbolOrTfChanged = prevSym !== activeSym || prevTf !== pane.tf;
@@ -3288,6 +3771,9 @@
       pane.chart.timeScale().fitContent();
     }
     fitChartPriceScale(pane.chart, !symbolOrTfChanged);
+    if (pane.drawingManager) {
+      pane.drawingManager.setContext(activeSym + "_" + pane.tf, candles);
+    }
   }
 
   function refreshMultiCharts(styleUpdated) {
@@ -4028,7 +4514,10 @@
   }
 
   function syncTopTfButtons(tf, isCrypto) {
-    const primaryTfs = new Set(["1d", "1wk", "1mo"]);
+    document.body.classList.toggle("crypto-mode", Boolean(isCrypto));
+    const primaryTfs = isCrypto
+      ? new Set(["5m", "15m", "1h", "4h", "1d", "1wk", "1mo"])
+      : new Set(["1d", "1wk", "1mo"]);
     const tfBtns = document.querySelectorAll("button[data-tf]");
     for (let i = 0; i < tfBtns.length; i += 1) {
       const btn = tfBtns[i];
@@ -4730,7 +5219,11 @@
     if (els.liveBadge) els.liveBadge.classList.add("hidden");
 
     const isLiveCrypto = Boolean(state.liveFeed && item.m === "crypto" && state.liveFeed.supports(item.s));
+    if (!isLiveCrypto && CRYPTO_INTRADAY_TFS.has(state.chartTf)) {
+      state.chartTf = item.tf || "1d";
+    }
     const activeTf = isLiveCrypto && item.isFreeAsset ? state.chartTf : item.tf;
+    const useBinanceForTf = isLiveCrypto && !MACRO_TF_MONTHS[activeTf];
     syncTopTfButtons(activeTf, isLiveCrypto);
     updateDetails(Object.assign({}, item, { tf: activeTf }));
     updateShareUrl(Object.assign({}, item, { tf: activeTf }));
@@ -4743,7 +5236,7 @@
     let isIntraday = false;
     let usingBinance = false;
 
-    if (isLiveCrypto) {
+    if (useBinanceForTf) {
       try {
         const res = await state.liveFeed.fetchKlines(item.s, activeTf);
         candles = res.candles;
@@ -4773,7 +5266,8 @@
 
     if (!candles.length) {
       try {
-        candles = await fetchCandles(item.ck);
+        const fallbackKey = MACRO_TF_MONTHS[activeTf] ? (item.s + "_" + activeTf) : item.ck;
+        candles = await fetchCandles(fallbackKey);
       } catch (_) {
         els.chartOhlc.textContent = "—";
         return;
@@ -5374,11 +5868,16 @@
     const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
-      if (tf === "1d" || tf === "1wk" || tf === "1mo" || MACRO_TF_MONTHS[tf]) state.chartTf = tf;
-      const targetTf = (MACRO_TF_MONTHS[state.chartTf] && symObj.tfs.indexOf("1mo") !== -1)
-        ? state.chartTf
-        : (symObj.tfs.indexOf(state.chartTf) !== -1 ? state.chartTf : symObj.tfs[0]);
-      if (targetTf) state.selectedId = "free_" + symObj.s + "_" + targetTf;
+      const allowCryptoIntra = symObj.m === "crypto" && CRYPTO_INTRADAY_TFS.has(tf);
+      if (tf === "1d" || tf === "1wk" || tf === "1mo" || MACRO_TF_MONTHS[tf] || allowCryptoIntra) {
+        state.chartTf = tf;
+      }
+      const targetTf = allowCryptoIntra
+        ? tf
+        : (MACRO_TF_MONTHS[state.chartTf] && symObj.tfs.indexOf("1mo") !== -1)
+          ? state.chartTf
+          : (symObj.tfs.indexOf(state.chartTf) !== -1 ? state.chartTf : symObj.tfs[0]);
+      if (targetTf) state.selectedId = "free_" + symObj.s + "_" + (allowCryptoIntra ? "1d" : targetTf);
       syncWlTabs();
       applyFilters();
       return true;
@@ -5562,6 +6061,32 @@
         if (patch) state.drawingManager.updateDrawingById(state.editingDrawingId, patch, true);
       });
     };
+    bindDs(els.dsSyncScope, "change", function () { return { syncScope: els.dsSyncScope.value }; });
+    if (els.dsTplSelect) {
+      els.dsTplSelect.addEventListener("change", function () {
+        syncDsTplDeleteBtn();
+        if (els.dsTplSelect.value && state.editingDrawingId) {
+          applyDrawingTemplateById(els.dsTplSelect.value, state.editingDrawingId);
+        }
+      });
+    }
+    if (els.dsTplSaveBtn) {
+      els.dsTplSaveBtn.addEventListener("click", function () {
+        const cur = getEditingDrawing();
+        const nm = els.dsTplName ? els.dsTplName.value : "";
+        if (cur && nm.trim()) {
+          saveCustomDrawTemplateFromDrawing(nm, cur);
+          if (els.dsTplName) els.dsTplName.value = "";
+        }
+      });
+    }
+    if (els.dsTplDelBtn) {
+      els.dsTplDelBtn.addEventListener("click", function () {
+        if (els.dsTplSelect && els.dsTplSelect.value) {
+          deleteCustomDrawTemplate(els.dsTplSelect.value);
+        }
+      });
+    }
     bindDs(els.dsColor, "input", function () { return { color: els.dsColor.value }; });
     bindDs(els.dsWidth, "change", function () { return { width: Number(els.dsWidth.value) }; });
     bindDs(els.dsLineStyle, "change", function () { return { lineStyle: els.dsLineStyle.value }; });
@@ -5853,6 +6378,12 @@
         refreshMultiCharts(false);
       });
     }
+    if (els.layoutSyncCrosshair) {
+      els.layoutSyncCrosshair.addEventListener("change", function () {
+        state.layoutSyncCrosshair = Boolean(els.layoutSyncCrosshair.checked);
+        try { window.localStorage.setItem(LAYOUT_SYNC_XHAIR_KEY, state.layoutSyncCrosshair ? "1" : "0"); } catch (_) {}
+      });
+    }
     if (els.marketDdBtn) {
       els.marketDdBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
@@ -6081,7 +6612,9 @@
         closeAllDropdowns(null);
         state.chartTf = val;
         if (isCrypto && state.selectedItem) {
-          renderChart(Object.assign({}, state.selectedItem, { tf: val, isFreeAsset: true }));
+          const updated = Object.assign({}, state.selectedItem, { tf: val, isFreeAsset: true });
+          state.selectedItem = updated;
+          renderChart(updated);
           return;
         }
         if (state.wlTab === "patterns") {
@@ -6309,6 +6842,21 @@
     els.drawLineStyle.addEventListener("change", function () {
       if (state.drawingManager) state.drawingManager.setStyle({ lineStyle: els.drawLineStyle.value });
     });
+    if (els.drawTplSelect) {
+      els.drawTplSelect.addEventListener("change", function () {
+        if (!els.drawTplSelect.value) return;
+        applyDrawingTemplateById(els.drawTplSelect.value, null);
+      });
+    }
+    if (els.drawSyncTf) {
+      els.drawSyncTf.addEventListener("click", function () {
+        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        if (sel) {
+          const nextScope = sel.syncScope === "tf" ? "all" : "tf";
+          state.drawingManager.updateDrawingById(sel.id, { syncScope: nextScope }, false);
+        }
+      });
+    }
     if (els.drawExtRight) {
       els.drawExtRight.addEventListener("click", function () {
         const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
@@ -6575,6 +7123,7 @@
     renderIndTemplatesList();
     renderCustomWatchlistsMenu();
     renderFavDrawBar();
+    populateDrawTemplateSelects();
     syncChartSettingsModalUI();
     syncLayoutUI();
     applyPanelSizes();
@@ -6594,8 +7143,12 @@
         getCurrentLocalDrawings: function () {
           return state.drawingManager ? state.drawingManager.drawings : [];
         },
+        getLocalDrawingsForKey: function (key) {
+          return state.drawingManager ? state.drawingManager.getDrawingsForKey(key) : [];
+        },
         applyCloudDrawings: function (chartKey, items) {
           if (state.drawingManager) state.drawingManager.applyCloudDrawings(chartKey, items);
+          syncMultiChartDrawings();
         },
         applyCloudChartSettings: function (cloudSettings) {
           if (!cloudSettings || typeof cloudSettings !== "object") return;
@@ -6603,6 +7156,7 @@
             applyTheme(cloudSettings.theme);
           }
           state.chartSettings = sanitizeChartSettings(cloudSettings);
+          populateDrawTemplateSelects();
           applyChartSettings(true);
         },
         applyCloudIndicators: function (cloudInds) {

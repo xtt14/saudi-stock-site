@@ -749,6 +749,35 @@
       cloud.flushPendingSaves();
     });
 
+    function sharedKeyFromChartKey(chartKey) {
+      const raw = String(chartKey || "");
+      const idx = raw.lastIndexOf("_");
+      if (idx <= 0 || idx >= raw.length - 1) return "";
+      const sym = raw.slice(0, idx);
+      return (sym && sym.length <= 28) ? (sym + "_ALL") : "";
+    }
+
+    function syncCloudKeyPair(curKey) {
+      if (!curKey || !cloud.isSignedIn()) return;
+      const keys = [curKey];
+      const sharedKey = sharedKeyFromChartKey(curKey);
+      if (sharedKey && sharedKey !== curKey) keys.unshift(sharedKey);
+      for (let i = 0; i < keys.length; i += 1) {
+        (function (k) {
+          cloud.loadChartDrawings(k).then(function (items) {
+            if (items && items.length) {
+              bridge.applyCloudDrawings(k, items);
+            } else if (typeof bridge.getLocalDrawingsForKey === "function") {
+              const localItems = bridge.getLocalDrawingsForKey(k);
+              if (localItems && localItems.length) {
+                cloud.scheduleSaveDrawings(k, localItems);
+              }
+            }
+          });
+        })(keys[i]);
+      }
+    }
+
     cloud.on("auth", function (user) {
       renderAccountState();
       if (user) {
@@ -757,18 +786,7 @@
         if (uiState.inLanding) enterWorkspace();
         if (openAlertsNext) openAlertsModal(null);
         const curKey = bridge.getActiveChartKey();
-        if (curKey) {
-          cloud.loadChartDrawings(curKey).then(function (items) {
-            if (items && items.length) {
-              bridge.applyCloudDrawings(curKey, items);
-            } else if (typeof bridge.getCurrentLocalDrawings === "function") {
-              const localItems = bridge.getCurrentLocalDrawings();
-              if (localItems && localItems.length) {
-                cloud.scheduleSaveDrawings(curKey, localItems);
-              }
-            }
-          });
-        }
+        if (curKey) syncCloudKeyPair(curKey);
       }
     });
 
@@ -867,9 +885,7 @@
       },
       onChartKeyLoaded: function (chartKey) {
         if (cloud.isSignedIn() && chartKey) {
-          cloud.loadChartDrawings(chartKey).then(function (items) {
-            if (items && items.length) bridge.applyCloudDrawings(chartKey, items);
-          });
+          syncCloudKeyPair(chartKey);
         }
       },
     };

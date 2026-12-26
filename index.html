@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="static/icon.svg">
   <link rel="apple-touch-icon" href="static/icon-192.png">
-  <link rel="stylesheet" href="static/basic.css?v=16">
+  <link rel="stylesheet" href="static/basic.css?v=17">
 </head>
 <body>
   <!-- Official Clean Entry / Welcome Screen (Sign Up / Sign In / Continue Directly as Guest) -->
@@ -131,9 +131,13 @@
         <!-- Timeframe Pills + Full History Dropdown -->
         <div class="popover-anchor tf-combo">
           <div class="seg-group" role="group" aria-label="Timeframe">
+            <button type="button" class="seg-btn seg-intra crypto-only hidden" data-tf="5m" data-i18n="tf5m">5د</button>
+            <button type="button" class="seg-btn seg-intra crypto-only hidden" data-tf="15m" data-i18n="tf15m">15د</button>
+            <button type="button" class="seg-btn seg-intra crypto-only hidden" data-tf="1h" data-i18n="tf1h">1س</button>
+            <button type="button" class="seg-btn seg-intra crypto-only hidden" data-tf="4h" data-i18n="tf4h">4س</button>
             <button type="button" class="seg-btn active" data-tf="1d" data-i18n="daily">يومي</button>
             <button type="button" class="seg-btn" data-tf="1wk" data-i18n="weekly">أسبوعي</button>
-            <button type="button" class="seg-btn" data-tf="1mo" data-i18n="monthly">شهري</button>
+            <button type="button" class="seg-btn seg-mo-btn" data-tf="1mo" data-i18n="monthly">شهري</button>
             <button id="tf-dd-btn" type="button" class="seg-btn seg-caret" title="جميع الفواصل الزمنية" aria-label="All timeframes" aria-expanded="false">
               <span id="tf-active-extra" class="tf-extra-chip hidden"></span>
               <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
@@ -354,6 +358,7 @@
             </button>
             <div class="dd-divider"></div>
             <label class="ind-item"><input id="layout-sync-sym" type="checkbox" checked><span data-i18n="layoutSyncSym">ربط السهم بين جميع الشارتات</span></label>
+            <label class="ind-item"><input id="layout-sync-crosshair" type="checkbox" checked><span data-i18n="layoutSyncCrosshair">مزامنة المؤشر بين الشارتات (Crosshair)</span></label>
           </div>
         </div>
 
@@ -689,9 +694,11 @@
                 <option value="dashed">- - -</option>
                 <option value="dotted">····</option>
               </select>
+              <select id="draw-tpl-select" class="mini-select draw-tpl-select" aria-label="Drawing Template"></select>
               <span id="draw-sel-actions" class="draw-sel-actions hidden">
                 <button id="draw-ext-right" type="button" class="mini-btn" title="امتداد لليمين" data-i18n="dsBtnExtR">→ يمين</button>
                 <button id="draw-ext-left" type="button" class="mini-btn" title="امتداد لليسار" data-i18n="dsBtnExtL">يسار ←</button>
+                <button id="draw-sync-tf" type="button" class="mini-btn active" title="ظهور الرسم على كل الفريمات أو الفريم الحالي فقط">MTF</button>
                 <button id="draw-lock-one" type="button" class="mini-btn" title="قفل / فتح هذا الرسم">🔒</button>
                 <button id="draw-clone-sel" type="button" class="mini-btn" title="تكرار (Alt+D)" data-i18n="dsBtnClone">تكرار</button>
                 <button id="draw-settings-open" type="button" class="mini-btn accent-mini-btn" title="إعدادات الرسم الكاملة (دبل كلك على الرسم)">⚙ <span data-i18n="dsBtnSettings">إعدادات</span></button>
@@ -1328,6 +1335,29 @@
       <div class="cs-body">
         <!-- Tab 1: Style, Opacity, Fill, Extend & Label -->
         <div id="ds-panel-style" class="cs-panel">
+          <!-- Drawing Templates Quick Apply & Save -->
+          <div class="ds-tpl-box">
+            <div class="cs-row">
+              <label for="ds-tpl-select" class="cs-label" data-i18n="dsTplLabel">قالب جاهز</label>
+              <div class="ds-inline-ctrls">
+                <select id="ds-tpl-select" class="field-input ds-tpl-sel" aria-label="Drawing Template"></select>
+                <button id="ds-tpl-del-btn" type="button" class="mini-btn danger hidden" data-i18n="dsTplDelBtn">حذف القالب</button>
+              </div>
+            </div>
+            <div class="ds-tpl-save-row">
+              <input id="ds-tpl-name" type="text" class="field-input ds-tpl-input" maxlength="28" placeholder="اسم القالب الجديد (مثال: طلب أسبوعي)..." autocomplete="off">
+              <button id="ds-tpl-save-btn" type="button" class="mini-btn accent-mini-btn" data-i18n="dsTplSaveBtn">+ حفظ كقالب</button>
+            </div>
+          </div>
+
+          <div class="cs-row">
+            <label for="ds-sync-scope" class="cs-label" data-i18n="dsSyncScope">ظهور الرسم في الفريمات</label>
+            <select id="ds-sync-scope" class="field-input ds-scope-sel" aria-label="Timeframe Visibility">
+              <option value="all" data-i18n="dsSyncAll">كل الفريمات (متزامن تلقائياً)</option>
+              <option value="tf" data-i18n="dsSyncTf">هذا الفريم فقط</option>
+            </select>
+          </div>
+
           <div class="cs-row">
             <span class="cs-label" data-i18n="dsStrokeColor">لون الخط</span>
             <div class="ds-inline-ctrls">
@@ -1455,12 +1485,12 @@
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=16"></script>
+  <script src="static/i18n.js?v=17"></script>
   <script src="static/indicators.js?v=2"></script>
-  <script src="static/live_crypto.js?v=3"></script>
-  <script src="static/drawings.js?v=9"></script>
+  <script src="static/live_crypto.js?v=4"></script>
+  <script src="static/drawings.js?v=10"></script>
   <script src="static/cloud.js?v=7"></script>
-  <script src="static/auth_ui.js?v=8"></script>
-  <script src="static/app.js?v=19"></script>
+  <script src="static/auth_ui.js?v=9"></script>
+  <script src="static/app.js?v=20"></script>
 </body>
 </html>

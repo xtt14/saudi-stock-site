@@ -86,11 +86,48 @@
     return "d_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
   }
 
+  function toEpochSec(t) {
+    if (typeof t === "number" && Number.isFinite(t)) return t;
+    const s = String(t || "").trim();
+    if (!s) return null;
+    if (/^\d+$/.test(s)) {
+      const n = Number(s);
+      return Number.isFinite(n) ? n : null;
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      const ms = Date.parse(s.slice(0, 10) + "T00:00:00Z");
+      return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+    }
+    return null;
+  }
+
+  function epochToChartTime(ep, isIntraday) {
+    if (isIntraday) return Math.round(ep);
+    const d = new Date(ep * 1000);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    return yyyy + "-" + mm + "-" + dd;
+  }
+
+  function splitChartKey(chartKey) {
+    const raw = String(chartKey || "");
+    const idx = raw.lastIndexOf("_");
+    if (idx <= 0 || idx >= raw.length - 1) {
+      return { symbol: raw, tf: "", sharedKey: "" };
+    }
+    const sym = raw.slice(0, idx);
+    const tf = raw.slice(idx + 1);
+    const shared = (sym && sym.length <= 28) ? (sym + "_ALL") : "";
+    return { symbol: sym, tf: tf, sharedKey: shared };
+  }
+
   class ChartDrawingManager {
     constructor(options) {
       this.container = options.container;
       this.chart = options.chart;
       this.series = options.series;
+      this.readOnly = Boolean(options.readOnly);
       this.getTheme = options.getTheme || function () { return "dark"; };
       this.getLang = options.getLang || function () { return "ar"; };
       this.onStateChange = options.onStateChange || function () {};
@@ -102,7 +139,16 @@
       this.candles = [];
       this.timeToIdx = new Map();
       this.candleTimes = [];
+      this.candleEpochs = [];
+      this.medianBarSec = 86400;
+      this.isIntradayChart = false;
       this.chartKey = "";
+      this.symbolKey = "";
+      this.timeframe = "";
+      this.sharedChartKey = "";
+      this._lastSharedJson = null;
+      this._lastTfJson = null;
+
       this.drawings = [];
       this.autoZones = [];
       this.priceAlerts = [];
@@ -118,6 +164,9 @@
       this.defaultColor = "#2962ff";
       this.defaultWidth = 2;
       this.defaultLineStyle = "solid"; // solid | dashed | dotted
+      this.defaultSyncScope = "all"; // all | tf
+      this.activeTemplate = null;
+      this.activeTemplateTool = "";
 
       this.selectedId = null;
       this.draft = null; // drawing currently being placed
@@ -127,12 +176,14 @@
       this.rafId = null;
 
       this.canvas = document.createElement("canvas");
-      this.canvas.className = "draw-canvas";
+      this.canvas.className = "draw-canvas" + (this.readOnly ? " read-only" : "");
       this.container.appendChild(this.canvas);
       this.ctx = this.canvas.getContext("2d");
 
       this._bindChartSync();
-      this._bindPointerEvents();
+      if (!this.readOnly) {
+        this._bindPointerEvents();
+      }
       this.resize();
       this._updateInteractivity();
     }
@@ -179,20 +230,89 @@
     setContext(chartKey, candles) {
       this.finishDraft(true);
       this.chartKey = String(chartKey || "");
+      const parts = splitChartKey(this.chartKey);
+      this.symbolKey = parts.symbol;
+      this.timeframe = parts.tf;
+      this.sharedChartKey = parts.sharedKey;
+
       this.candles = Array.isArray(candles) ? candles : [];
       this.timeToIdx = new Map();
       this.candleTimes = new Array(this.candles.length);
+      this.candleEpochs = new Array(this.candles.length);
+      this.isIntradayChart = Boolean(this.candles.length && typeof this.candles[0].time === "number");
       for (let i = 0; i < this.candles.length; i += 1) {
         const key = String(this.candles[i].time);
         this.timeToIdx.set(key, i);
         this.candleTimes[i] = key;
+        this.candleEpochs[i] = toEpochSec(this.candles[i].time);
       }
+      // Compute median bar spacing in seconds for accurate cross-TF extrapolation
+      const diffs = [];
+      const sampleEnd = Math.min(this.candleEpochs.length - 1, 60);
+      const startOff = Math.max(0, this.candleEpochs.length - 1 - sampleEnd);
+      for (let i = startOff + 1; i < this.candleEpochs.length; i += 1) {
+        const d = this.candleEpochs[i] - this.candleEpochs[i - 1];
+        if (Number.isFinite(d) && d > 0) diffs.push(d);
+      }
+      if (diffs.length) {
+        diffs.sort(function (a, b) { return a - b; });
+        this.medianBarSec = diffs[diffs.length >> 1] || 86400;
+      } else {
+        this.medianBarSec = this.isIntradayChart ? 900 : 86400;
+      }
+
       this.selectedId = null;
       this.undoStack = [];
       this.autoZones = [];
-      this.drawings = this._loadFromStorage(this.chartKey);
+      this._loadCombinedDrawings();
       this._emitState();
       this.requestRender();
+    }
+
+    _loadCombinedDrawings() {
+      const shared = this.sharedChartKey ? this._loadFromStorage(this.sharedChartKey) : [];
+      const tfOnly = this.chartKey ? this._loadFromStorage(this.chartKey) : [];
+      const merged = [];
+      const seen = new Set();
+      for (let i = 0; i < shared.length; i += 1) {
+        const d = shared[i];
+        if (seen.has(d.id)) continue;
+        d.syncScope = "all";
+        seen.add(d.id);
+        merged.push(d);
+      }
+      for (let i = 0; i < tfOnly.length; i += 1) {
+        const d = tfOnly[i];
+        if (seen.has(d.id)) continue;
+        d.syncScope = "tf";
+        if (!d.originTf) d.originTf = this.timeframe;
+        seen.add(d.id);
+        merged.push(d);
+      }
+      this.drawings = merged;
+      this._lastSharedJson = JSON.stringify(shared);
+      this._lastTfJson = JSON.stringify(tfOnly);
+    }
+
+    reloadFromStorage() {
+      if (!this.chartKey) return;
+      this._loadCombinedDrawings();
+      this.requestRender();
+    }
+
+    getSharedChartKey() {
+      return this.sharedChartKey || "";
+    }
+
+    getDrawingsForKey(targetKey) {
+      if (!targetKey) return [];
+      if (targetKey === this.sharedChartKey) {
+        return this.drawings.filter(function (d) { return d.syncScope !== "tf"; });
+      }
+      if (targetKey === this.chartKey) {
+        return this.drawings.filter(function (d) { return d.syncScope === "tf"; });
+      }
+      return [];
     }
 
     setAutoZones(zones) {
@@ -260,6 +380,10 @@
     setTool(tool) {
       if (!TOOL_META[tool]) return;
       this.finishDraft(true);
+      if (tool !== "cursor" && this.activeTemplate && this.activeTemplateTool && tool !== this.activeTemplateTool) {
+        this.activeTemplate = null;
+        this.activeTemplateTool = "";
+      }
       this.activeTool = tool;
       if (tool !== "cursor") {
         this.selectedId = null;
@@ -374,6 +498,10 @@
         if (item.type === "text" || item.type === "callout") item.text = clean || item.text || "";
         else item.labelText = clean;
       }
+      if (patch.syncScope === "all" || patch.syncScope === "tf") {
+        item.syncScope = patch.syncScope;
+        if (patch.syncScope === "tf" && !item.originTf) item.originTf = this.timeframe;
+      }
       if (patch.fontSize !== undefined) {
         const fs = Math.round(Number(patch.fontSize));
         if (Number.isFinite(fs)) item.fontSize = Math.max(9, Math.min(24, fs));
@@ -397,6 +525,82 @@
       this._emitState();
       this.requestRender();
       return true;
+    }
+
+    setActiveTemplate(tpl) {
+      if (!tpl || typeof tpl !== "object") {
+        this.activeTemplate = null;
+        this.activeTemplateTool = "";
+        this._emitState();
+        return;
+      }
+      this.activeTemplate = JSON.parse(JSON.stringify(tpl));
+      const sel = this.getSelected();
+      this.activeTemplateTool = sel ? sel.type : (this.activeTool !== "cursor" ? this.activeTool : "");
+      if (typeof tpl.color === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.color)) this.defaultColor = tpl.color;
+      if (tpl.width !== undefined) this.defaultWidth = Math.max(1, Math.min(6, Number(tpl.width) || 2));
+      if (tpl.lineStyle === "solid" || tpl.lineStyle === "dashed" || tpl.lineStyle === "dotted") this.defaultLineStyle = tpl.lineStyle;
+      if (this.selectedId) {
+        this.applyTemplateToDrawing(this.selectedId, tpl);
+        return;
+      }
+      this._emitState();
+      this.requestRender();
+    }
+
+    applyTemplateToDrawing(id, tpl) {
+      if (!id || !tpl || typeof tpl !== "object") return false;
+      const patch = {};
+      if (typeof tpl.color === "string") patch.color = tpl.color;
+      if (tpl.width !== undefined) patch.width = tpl.width;
+      if (tpl.lineStyle) patch.lineStyle = tpl.lineStyle;
+      if (tpl.opacity !== undefined) patch.opacity = tpl.opacity;
+      if (typeof tpl.fillEnabled === "boolean") patch.fillEnabled = tpl.fillEnabled;
+      if (typeof tpl.fillColor === "string") patch.fillColor = tpl.fillColor;
+      if (tpl.fillOpacity !== undefined) patch.fillOpacity = tpl.fillOpacity;
+      if (typeof tpl.extendLeft === "boolean") patch.extendLeft = tpl.extendLeft;
+      if (typeof tpl.extendRight === "boolean") patch.extendRight = tpl.extendRight;
+      if (typeof tpl.showMidline === "boolean") patch.showMidline = tpl.showMidline;
+      if (typeof tpl.showLabel === "boolean") patch.showLabel = tpl.showLabel;
+      if (typeof tpl.labelText === "string") patch.labelText = tpl.labelText;
+      if (tpl.fontSize !== undefined) patch.fontSize = tpl.fontSize;
+      if (Array.isArray(tpl.fibLevels) && tpl.fibLevels.length) patch.fibLevels = tpl.fibLevels;
+      if (typeof tpl.reverseFib === "boolean") patch.reverseFib = tpl.reverseFib;
+      if (tpl.syncScope === "all" || tpl.syncScope === "tf") patch.syncScope = tpl.syncScope;
+      return this.updateDrawingById(id, patch, false);
+    }
+
+    _buildNewDrawing(type, points, extra) {
+      const d = Object.assign({
+        id: makeId(),
+        type: type,
+        color: this.defaultColor,
+        width: this.defaultWidth,
+        lineStyle: this.defaultLineStyle,
+        syncScope: this.defaultSyncScope,
+        originTf: this.timeframe,
+        points: points,
+      }, extra || {});
+      const tpl = this.activeTemplate;
+      if (tpl && typeof tpl === "object") {
+        if (typeof tpl.color === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.color)) d.color = tpl.color;
+        if (tpl.width !== undefined) d.width = Math.max(1, Math.min(6, Number(tpl.width) || 2));
+        if (tpl.lineStyle === "solid" || tpl.lineStyle === "dashed" || tpl.lineStyle === "dotted") d.lineStyle = tpl.lineStyle;
+        if (typeof tpl.opacity === "number") d.opacity = tpl.opacity;
+        if (typeof tpl.fillEnabled === "boolean") d.fillEnabled = tpl.fillEnabled;
+        if (typeof tpl.fillColor === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.fillColor)) d.fillColor = tpl.fillColor;
+        if (typeof tpl.fillOpacity === "number") d.fillOpacity = tpl.fillOpacity;
+        if (typeof tpl.extendLeft === "boolean") d.extendLeft = tpl.extendLeft;
+        if (typeof tpl.extendRight === "boolean") d.extendRight = tpl.extendRight;
+        if (typeof tpl.showMidline === "boolean") d.showMidline = tpl.showMidline;
+        if (typeof tpl.showLabel === "boolean") d.showLabel = tpl.showLabel;
+        if (typeof tpl.labelText === "string" && tpl.labelText && type !== "text" && type !== "callout") d.labelText = tpl.labelText;
+        if (typeof tpl.fontSize === "number") d.fontSize = tpl.fontSize;
+        if (Array.isArray(tpl.fibLevels) && tpl.fibLevels.length && (type === "fib" || type === "fib_ext")) d.fibLevels = tpl.fibLevels.slice();
+        if (typeof tpl.reverseFib === "boolean" && (type === "fib" || type === "fib_ext")) d.reverseFib = tpl.reverseFib;
+        if (tpl.syncScope === "all" || tpl.syncScope === "tf") d.syncScope = tpl.syncScope;
+      }
+      return d;
     }
 
     selectById(id) {
@@ -492,7 +696,7 @@
           }
         }
         if (this.chartKey) {
-          this.drawings = this._loadFromStorage(this.chartKey);
+          this._loadCombinedDrawings();
           this._emitState();
           this.requestRender();
         }
@@ -509,6 +713,11 @@
     }
 
     _updateInteractivity() {
+      if (this.readOnly) {
+        this.canvas.classList.remove("drawing-active");
+        this.canvas.style.cursor = "default";
+        return;
+      }
       // Capture pointer events directly on canvas when drawing; in cursor mode, intercept on container capture phase.
       if (this.activeTool !== "cursor") {
         this.canvas.classList.add("drawing-active");
@@ -520,6 +729,7 @@
     }
 
     _emitState() {
+      if (this.readOnly) return;
       this.onStateChange({
         tool: this.activeTool,
         magnet: this.magnet,
@@ -531,6 +741,7 @@
         color: this.defaultColor,
         width: this.defaultWidth,
         lineStyle: this.defaultLineStyle,
+        activeTemplateId: this.activeTemplate ? (this.activeTemplate.id || "") : "",
       });
     }
 
@@ -552,11 +763,33 @@
     _anchorPoint(logical, price) {
       const cleanLog = Number(logical);
       const cleanPrice = Number(price);
-      const pt = { logical: cleanLog, price: cleanPrice };
+      const pt = { logical: cleanLog, price: cleanPrice, originTf: this.timeframe };
       if (this.candles.length && Number.isFinite(cleanLog)) {
-        const clampedIdx = Math.max(0, Math.min(this.candles.length - 1, Math.round(cleanLog)));
-        pt.time = this.candleTimes[clampedIdx];
-        pt.barOffset = Math.round((cleanLog - clampedIdx) * 1000) / 1000;
+        const lastIdx = this.candles.length - 1;
+        if (cleanLog >= 0 && cleanLog <= lastIdx) {
+          const clampedIdx = Math.round(cleanLog);
+          pt.time = this.candleTimes[clampedIdx];
+          pt.barOffset = Math.round((cleanLog - clampedIdx) * 1000) / 1000;
+        } else if (cleanLog > lastIdx) {
+          const extraBars = cleanLog - lastIdx;
+          const lastEp = this.candleEpochs[lastIdx];
+          if (Number.isFinite(lastEp)) {
+            pt.time = epochToChartTime(lastEp + extraBars * this.medianBarSec, this.isIntradayChart);
+            pt.barOffset = 0;
+          } else {
+            pt.time = this.candleTimes[lastIdx];
+            pt.barOffset = Math.round(extraBars * 1000) / 1000;
+          }
+        } else {
+          const firstEp = this.candleEpochs[0];
+          if (Number.isFinite(firstEp)) {
+            pt.time = epochToChartTime(firstEp + cleanLog * this.medianBarSec, this.isIntradayChart);
+            pt.barOffset = 0;
+          } else {
+            pt.time = this.candleTimes[0];
+            pt.barOffset = Math.round(cleanLog * 1000) / 1000;
+          }
+        }
       }
       return pt;
     }
@@ -565,78 +798,111 @@
       if (!pt) return 0;
       if (pt.time !== undefined && pt.time !== null && this.candles.length) {
         const tKey = String(pt.time);
+        const sameTf = !pt.originTf || pt.originTf === this.timeframe;
         const exact = this.timeToIdx.get(tKey);
+        if (exact !== undefined && sameTf) {
+          return exact + (Number(pt.barOffset) || 0);
+        }
+        const ep = toEpochSec(pt.time);
+        const epochs = this.candleEpochs;
+        const lastIdx = epochs.length - 1;
+        if (ep !== null && epochs.length && Number.isFinite(epochs[0]) && Number.isFinite(epochs[lastIdx])) {
+          const offsetBars = sameTf ? (Number(pt.barOffset) || 0) : 0;
+          if (ep <= epochs[0]) {
+            return ((ep - epochs[0]) / Math.max(1, this.medianBarSec)) + offsetBars;
+          }
+          if (ep >= epochs[lastIdx]) {
+            return lastIdx + ((ep - epochs[lastIdx]) / Math.max(1, this.medianBarSec)) + offsetBars;
+          }
+          // Binary search largest index lo with epochs[lo] <= ep
+          let lo = 0;
+          let hi = lastIdx;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (epochs[mid] <= ep) lo = mid + 1;
+            else hi = mid - 1;
+          }
+          const idx = Math.max(0, Math.min(lastIdx - 1, hi));
+          const span = Math.max(1, epochs[idx + 1] - epochs[idx]);
+          const frac = Math.max(0, Math.min(0.99, (ep - epochs[idx]) / span));
+          return idx + frac + offsetBars;
+        }
         if (exact !== undefined) {
           return exact + (Number(pt.barOffset) || 0);
         }
-        // Binary search nearest candle timestamp so drawings stay aligned across rolling windows
-        let lo = 0;
-        let hi = this.candleTimes.length - 1;
-        if (tKey <= this.candleTimes[0]) {
-          // Estimate bars before window start
-          if (/^\d{4}-\d{2}-\d{2}$/.test(tKey) && /^\d{4}-\d{2}-\d{2}$/.test(this.candleTimes[0])) {
-            const diffDays = (Date.parse(tKey) - Date.parse(this.candleTimes[0])) / 86400000;
-            const estBars = Math.round(diffDays * 0.71);
-            return estBars + (Number(pt.barOffset) || 0);
-          }
-          return (Number(pt.barOffset) || 0);
-        }
-        if (tKey >= this.candleTimes[hi]) {
-          if (/^\d{4}-\d{2}-\d{2}$/.test(tKey) && /^\d{4}-\d{2}-\d{2}$/.test(this.candleTimes[hi])) {
-            const diffDays = (Date.parse(tKey) - Date.parse(this.candleTimes[hi])) / 86400000;
-            const estBars = Math.round(diffDays * 0.71);
-            return hi + estBars + (Number(pt.barOffset) || 0);
-          }
-          return hi + (Number(pt.barOffset) || 0);
-        }
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1;
-          if (this.candleTimes[mid] < tKey) lo = mid + 1;
-          else hi = mid - 1;
-        }
-        return lo + (Number(pt.barOffset) || 0);
       }
       return Number(pt.logical) || 0;
     }
 
-    _anchorDrawingPoints(d) {
+    _anchorDrawingPoints(d, forceReanchor) {
       if (!d || !Array.isArray(d.points)) return;
       for (let i = 0; i < d.points.length; i += 1) {
         const p = d.points[i];
-        d.points[i] = this._anchorPoint(this._resolveLogical(p), p.price);
+        if (forceReanchor || p.time === undefined || p.time === null) {
+          d.points[i] = this._anchorPoint(this._resolveLogical(p), p.price);
+        }
       }
     }
 
     _saveToStorage(skipCloudNotify) {
-      if (!this.chartKey) return;
+      if (this.readOnly || !this.chartKey) return;
+      const sharedArr = [];
+      const tfArr = [];
       for (let i = 0; i < this.drawings.length; i += 1) {
-        this._anchorDrawingPoints(this.drawings[i]);
+        const d = this.drawings[i];
+        this._anchorDrawingPoints(d, false);
+        if (d.syncScope === "tf") tfArr.push(d);
+        else sharedArr.push(d);
       }
+
+      const sharedJson = JSON.stringify(sharedArr);
+      const tfJson = JSON.stringify(tfArr);
+      const sharedChanged = sharedJson !== this._lastSharedJson;
+      const tfChanged = tfJson !== this._lastTfJson;
+
       try {
-        if (!this.drawings.length) {
-          window.localStorage.removeItem(STORAGE_PREFIX + this.chartKey);
-        } else {
-          window.localStorage.setItem(STORAGE_PREFIX + this.chartKey, JSON.stringify(this.drawings));
+        if (this.sharedChartKey) {
+          if (!sharedArr.length) window.localStorage.removeItem(STORAGE_PREFIX + this.sharedChartKey);
+          else window.localStorage.setItem(STORAGE_PREFIX + this.sharedChartKey, sharedJson);
         }
+        if (!tfArr.length) window.localStorage.removeItem(STORAGE_PREFIX + this.chartKey);
+        else window.localStorage.setItem(STORAGE_PREFIX + this.chartKey, tfJson);
       } catch (_) {
         // Ignore quota / private browsing errors.
       }
+
+      this._lastSharedJson = sharedJson;
+      this._lastTfJson = tfJson;
+
       if (!skipCloudNotify && typeof this.onDrawingsChange === "function") {
         try {
-          this.onDrawingsChange(this.chartKey, this.drawings);
+          if (this.sharedChartKey && sharedChanged) {
+            this.onDrawingsChange(this.sharedChartKey, sharedArr);
+          }
+          if (tfChanged) {
+            this.onDrawingsChange(this.chartKey, tfArr);
+          }
         } catch (_) {}
       }
     }
 
     applyCloudDrawings(chartKey, items) {
-      if (!chartKey || chartKey !== this.chartKey || !Array.isArray(items)) return false;
+      const isShared = Boolean(this.sharedChartKey && chartKey === this.sharedChartKey);
+      const isTf = Boolean(this.chartKey && chartKey === this.chartKey);
+      if ((!isShared && !isTf) || !Array.isArray(items)) return false;
       const valid = items.filter(function (d) {
         return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
       });
       if (!valid.length) return false;
+      const scopeTag = isShared ? "all" : "tf";
       // Merge local unsynced drawings with cloud drawings by unique id so nothing is lost.
       const byId = new Map();
-      for (let i = 0; i < valid.length; i += 1) byId.set(valid[i].id, valid[i]);
+      for (let i = 0; i < valid.length; i += 1) {
+        const item = valid[i];
+        item.syncScope = scopeTag;
+        if (isTf && !item.originTf) item.originTf = this.timeframe;
+        byId.set(item.id, item);
+      }
       for (let i = 0; i < this.drawings.length; i += 1) {
         if (!byId.has(this.drawings[i].id)) byId.set(this.drawings[i].id, this.drawings[i]);
       }
@@ -1099,15 +1365,7 @@
           const clean = String(label || "").trim();
           if (!clean) return;
           self._pushUndo();
-          const d = {
-            id: makeId(),
-            type: "text",
-            color: self.defaultColor,
-            width: self.defaultWidth,
-            lineStyle: "solid",
-            text: clean,
-            points: [{ logical: pt.logical, price: pt.price }],
-          };
+          const d = self._buildNewDrawing("text", [self._anchorPoint(pt.logical, pt.price)], { lineStyle: "solid", text: clean });
           self.drawings.push(d);
           self.selectedId = d.id;
           self._saveToStorage();
@@ -1128,21 +1386,16 @@
         const stop = Math.max(0.001, entry - dir * step);
         const rightLog = pt.logical + 16;
         this._pushUndo();
-        const d = {
-          id: makeId(),
-          type: tool,
-          color: this.defaultColor,
-          width: this.defaultWidth,
+        const d = this._buildNewDrawing(tool, [
+          this._anchorPoint(pt.logical, entry),
+          this._anchorPoint(pt.logical, target),
+          this._anchorPoint(pt.logical, stop),
+          this._anchorPoint(rightLog, entry),
+        ], {
           lineStyle: "solid",
           capital: this.riskConfig.capital,
           riskPct: this.riskConfig.riskPct,
-          points: [
-            { logical: pt.logical, price: entry },
-            { logical: pt.logical, price: target },
-            { logical: pt.logical, price: stop },
-            { logical: rightLog, price: entry },
-          ],
-        };
+        });
         this.drawings.push(d);
         this.selectedId = d.id;
         this._saveToStorage();
@@ -1153,15 +1406,7 @@
       // Callout tool: 2 points (anchor + box) then prompts for text
       if (tool === "callout") {
         if (!this.draft) {
-          this.draft = {
-            id: makeId(),
-            type: "callout",
-            color: this.defaultColor,
-            width: this.defaultWidth,
-            lineStyle: "solid",
-            text: "...",
-            points: [this._anchorPoint(pt.logical, pt.price)],
-          };
+          this.draft = this._buildNewDrawing("callout", [this._anchorPoint(pt.logical, pt.price)], { lineStyle: "solid", text: "..." });
           this._emitState();
           this.requestRender();
           return;
@@ -1178,15 +1423,7 @@
             return;
           }
           self._pushUndo();
-          const d = {
-            id: makeId(),
-            type: "callout",
-            color: self.defaultColor,
-            width: self.defaultWidth,
-            lineStyle: "solid",
-            text: clean,
-            points: [firstPt, secondPt],
-          };
+          const d = self._buildNewDrawing("callout", [firstPt, secondPt], { lineStyle: "solid", text: clean });
           self.drawings.push(d);
           self.selectedId = d.id;
           self._saveToStorage();
@@ -1199,14 +1436,7 @@
       // Single-point tools (hline, hray, vline)
       if (meta.points === 1) {
         this._pushUndo();
-        const d = {
-          id: makeId(),
-          type: tool,
-          color: this.defaultColor,
-          width: this.defaultWidth,
-          lineStyle: this.defaultLineStyle,
-          points: [{ logical: pt.logical, price: pt.price }],
-        };
+        const d = this._buildNewDrawing(tool, [this._anchorPoint(pt.logical, pt.price)]);
         this.drawings.push(d);
         this.selectedId = d.id;
         this._saveToStorage();
@@ -1216,14 +1446,7 @@
 
       // Brush starts on pointerdown and finishes on pointerup
       if (tool === "brush") {
-        this.draft = {
-          id: makeId(),
-          type: "brush",
-          color: this.defaultColor,
-          width: this.defaultWidth,
-          lineStyle: "solid",
-          points: [{ logical: pt.logical, price: pt.price }],
-        };
+        this.draft = this._buildNewDrawing("brush", [this._anchorPoint(pt.logical, pt.price)], { lineStyle: "solid" });
         this._emitState();
         this.requestRender();
         return;
@@ -1232,16 +1455,9 @@
       // Polyline: unlimited clicks until Enter/Esc/DoubleClick
       if (tool === "polyline") {
         if (!this.draft) {
-          this.draft = {
-            id: makeId(),
-            type: "polyline",
-            color: this.defaultColor,
-            width: this.defaultWidth,
-            lineStyle: this.defaultLineStyle,
-            points: [{ logical: pt.logical, price: pt.price }],
-          };
+          this.draft = this._buildNewDrawing("polyline", [this._anchorPoint(pt.logical, pt.price)]);
         } else {
-          this.draft.points.push({ logical: pt.logical, price: pt.price });
+          this.draft.points.push(this._anchorPoint(pt.logical, pt.price));
         }
         this._emitState();
         this.requestRender();
@@ -1250,20 +1466,13 @@
 
       // 2-point or 3-point tools
       if (!this.draft) {
-        this.draft = {
-          id: makeId(),
-          type: tool,
-          color: this.defaultColor,
-          width: this.defaultWidth,
-          lineStyle: this.defaultLineStyle,
-          points: [{ logical: pt.logical, price: pt.price }],
-        };
+        this.draft = this._buildNewDrawing(tool, [this._anchorPoint(pt.logical, pt.price)]);
         this._emitState();
         this.requestRender();
         return;
       }
 
-      this.draft.points.push({ logical: pt.logical, price: pt.price });
+      this.draft.points.push(this._anchorPoint(pt.logical, pt.price));
       if (this.draft.points.length >= meta.points) {
         this.finishDraft(false);
       } else {

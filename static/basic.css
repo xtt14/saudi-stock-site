@@ -3583,6 +3583,75 @@ body.chart-fullscreen .chart-stage {
   white-space: nowrap;
 }
 
+.draw-canvas.read-only {
+  pointer-events: none !important;
+}
+
+.seg-btn.seg-intra {
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.draw-tpl-select {
+  max-width: 136px;
+}
+
+.ds-tpl-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.ds-tpl-sel {
+  min-width: 175px;
+  max-width: 240px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.ds-tpl-save-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-tpl-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.ds-scope-sel {
+  min-width: 195px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.obj-scope-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.obj-scope-tag.mtf {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+}
+
 @media (max-width: 1440px) {
   .meta-text,
   .meta-sep,
@@ -3590,6 +3659,26 @@ body.chart-fullscreen .chart-stage {
   .replay-btn-lbl,
   #tools-dd-label {
     display: none;
+  }
+
+  body.crypto-mode .seg-mo-btn,
+  body.crypto-mode button[data-tf="1wk"].seg-btn,
+  body.crypto-mode #layout-dd-label,
+  body.crypto-mode #alerts-open-btn > span:not(.pill-count) {
+    display: none;
+  }
+
+  body.crypto-mode .topbar {
+    gap: 5px;
+    padding: 0 8px;
+  }
+
+  body.crypto-mode .toolbar-group {
+    gap: 4px;
+  }
+
+  body.crypto-mode .seg-btn {
+    padding: 0 6px;
   }
 }
 

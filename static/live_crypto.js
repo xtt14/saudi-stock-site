@@ -7,6 +7,10 @@
     SOL: "SOLUSDT",
     BNB: "BNBUSDT",
     XRP: "XRPUSDT",
+    DOGE: "DOGEUSDT",
+    ADA: "ADAUSDT",
+    AVAX: "AVAXUSDT",
+    LINK: "LINKUSDT",
   };
 
   const VALID_INTERVALS = {
