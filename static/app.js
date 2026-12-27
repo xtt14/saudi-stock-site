@@ -1959,8 +1959,6 @@
 
   function applyFavBarPosition() {
     if (!els.favDrawBar || els.favDrawBar.classList.contains("hidden")) return;
-    const stage = els.chartStage || els.favDrawBar.parentElement;
-    if (!stage) return;
     if (!state.favBarPos) {
       els.favDrawBar.classList.remove("is-moved");
       els.favDrawBar.style.left = "";
@@ -1970,14 +1968,14 @@
       return;
     }
     els.favDrawBar.classList.add("is-moved");
-    const sw = stage.clientWidth || window.innerWidth;
-    const sh = stage.clientHeight || window.innerHeight;
+    const vw = window.innerWidth || 1200;
+    const vh = window.innerHeight || 800;
     const bw = els.favDrawBar.offsetWidth || 260;
     const bh = els.favDrawBar.offsetHeight || 36;
-    const maxX = Math.max(8, sw - bw - 8);
-    const maxY = Math.max(8, sh - bh - 44);
-    const clampedX = Math.max(8, Math.min(maxX, state.favBarPos.x));
-    const clampedY = Math.max(8, Math.min(maxY, state.favBarPos.y));
+    const maxX = Math.max(6, vw - bw - 6);
+    const maxY = Math.max(6, vh - bh - 6);
+    const clampedX = Math.max(6, Math.min(maxX, state.favBarPos.x));
+    const clampedY = Math.max(6, Math.min(maxY, state.favBarPos.y));
     els.favDrawBar.style.left = Math.round(clampedX) + "px";
     els.favDrawBar.style.top = Math.round(clampedY) + "px";
     els.favDrawBar.style.right = "auto";
@@ -2002,8 +2000,6 @@
       const onGrip = Boolean(ev.target.closest("#fav-draw-drag"));
       const onToolBtn = Boolean(ev.target.closest("button[data-fav-draw-tool]"));
       if (onToolBtn && !onGrip) return;
-      const stage = els.chartStage || els.favDrawBar.parentElement;
-      if (!stage) return;
 
       if (onGrip) {
         const now = Date.now();
@@ -2018,13 +2014,12 @@
       }
 
       ev.stopPropagation();
-      const stageRect = stage.getBoundingClientRect();
       const barRect = els.favDrawBar.getBoundingClientRect();
       drag = {
         startX: ev.clientX,
         startY: ev.clientY,
-        origLeft: barRect.left - stageRect.left,
-        origTop: barRect.top - stageRect.top,
+        origLeft: barRect.left,
+        origTop: barRect.top,
         moved: false,
       };
     });
@@ -2039,14 +2034,12 @@
         lastHandleDownMs = 0;
         els.favDrawBar.classList.add("dragging");
       }
-      const stage = els.chartStage || els.favDrawBar.parentElement;
-      if (!stage) return;
-      const sw = stage.clientWidth || window.innerWidth;
-      const sh = stage.clientHeight || window.innerHeight;
+      const vw = window.innerWidth || 1200;
+      const vh = window.innerHeight || 800;
       const bw = els.favDrawBar.offsetWidth || 260;
       const bh = els.favDrawBar.offsetHeight || 36;
-      const nx = Math.max(8, Math.min(Math.max(8, sw - bw - 8), drag.origLeft + dx));
-      const ny = Math.max(8, Math.min(Math.max(8, sh - bh - 44), drag.origTop + dy));
+      const nx = Math.max(6, Math.min(Math.max(6, vw - bw - 6), drag.origLeft + dx));
+      const ny = Math.max(6, Math.min(Math.max(6, vh - bh - 6), drag.origTop + dy));
       state.favBarPos = { x: nx, y: ny };
       els.favDrawBar.classList.add("is-moved");
       els.favDrawBar.style.left = Math.round(nx) + "px";
@@ -4133,12 +4126,25 @@
     }
   }
 
+  const STOCK_MTF_LADDER = ["1d", "1wk", "1mo", "3M", "6M", "12M"];
+  const CRYPTO_MTF_LADDER = ["1m", "5m", "15m", "1h", "4h", "1d", "1wk", "1mo"];
+
+  function getAutoSplitTimeframe(mainTf, paneIdx, isCrypto) {
+    const ladder = isCrypto ? CRYPTO_MTF_LADDER : STOCK_MTF_LADDER;
+    let idx = ladder.indexOf(mainTf);
+    if (idx === -1) idx = isCrypto ? ladder.indexOf("1d") : 0;
+    const candidates = ladder.slice(idx + 1).concat(ladder.slice(0, idx).reverse());
+    return candidates[paneIdx - 1] || ladder[Math.min(ladder.length - 1, paneIdx)] || "1wk";
+  }
+
   function rebuildMcPaneTfButtons(pane, isCrypto) {
     if (!pane || !pane.tfGrpEl) return;
-    const mode = isCrypto ? "crypto" : "stock";
-    const tfs = isCrypto ? ["5m", "15m", "1h", "4h", "1d"] : ["1d", "1wk", "1mo", "3M"];
-    if (pane.tfMode !== mode || !pane.tfGrpEl.children.length) {
-      pane.tfMode = mode;
+    const baseTfs = isCrypto ? ["5m", "15m", "1h", "4h", "1d"] : ["1d", "1wk", "1mo", "3M"];
+    const tfs = baseTfs.slice();
+    if (pane.tf && tfs.indexOf(pane.tf) === -1) tfs.push(pane.tf);
+    const modeKey = (isCrypto ? "crypto:" : "stock:") + tfs.join(",");
+    if (pane.tfMode !== modeKey || !pane.tfGrpEl.children.length) {
+      pane.tfMode = modeKey;
       clearNode(pane.tfGrpEl);
       for (let i = 0; i < tfs.length; i += 1) {
         const tfCode = tfs[i];
@@ -4420,30 +4426,21 @@
     pane.symbol = activeSym;
 
     const isCryptoPane = Boolean(state.liveFeed && state.liveFeed.supports(activeSym));
+    const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
     // Reset incompatible intraday TF if user switched from crypto to a stock
     if (!isCryptoPane && CRYPTO_INTRADAY_TFS.has(pane.tf)) {
-      pane.tf = pane.idx === 1 ? "1wk" : (pane.idx === 2 ? "1mo" : "1d");
+      pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, false);
       pane.manualTf = false;
     }
 
-    // Avoid duplicating the main chart's timeframe in synced MTF view unless user picked TF manually
+    // Automatically cascade higher timeframes (e.g. 1D->1W->1M, or 1W->1M->3M) unless user changed pane manually
     if (state.layoutSyncSymbol && !pane.manualTf && state.selectedItem) {
-      const mainTf = state.selectedItem.tf || state.chartTf || "1d";
-      if (isCryptoPane && CRYPTO_INTRADAY_TFS.has(mainTf)) {
-        const cryptoMtf = ["15m", "1h", "4h", "1d"].filter(function (t) { return t !== mainTf; });
-        if (pane.idx === 1 && cryptoMtf[0]) pane.tf = cryptoMtf[0];
-        else if (pane.idx === 2 && cryptoMtf[1]) pane.tf = cryptoMtf[1];
-        else if (pane.idx === 3 && cryptoMtf[2]) pane.tf = cryptoMtf[2];
-      } else {
-        const mtfOrder = ["1d", "1wk", "1mo"].filter(function (t) { return t !== mainTf; });
-        if (pane.idx === 1 && mtfOrder[0]) pane.tf = mtfOrder[0];
-        else if (pane.idx === 2 && mtfOrder[1]) pane.tf = mtfOrder[1];
-        else if (pane.idx === 3) pane.tf = "3M";
-      }
+      pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, isCryptoPane && CRYPTO_INTRADAY_TFS.has(mainTf));
     }
 
     rebuildMcPaneTfButtons(pane, isCryptoPane);
-    pane.symEl.textContent = activeSym;
+    pane.symEl.textContent = tfLabel(pane.tf);
+    pane.symEl.className = "mc-sym mc-tf-badge";
     populateMcSymSelect(pane, activeSym);
 
     // Clear stale overlays immediately before async fetch so previous symbol's lines never stretch the Y-axis
@@ -4598,7 +4595,8 @@
     }
 
     const paneEls = [null, els.mcPane1, els.mcPane2, els.mcPane3];
-    const defaultTfs = [null, "1wk", "1mo", "1d"];
+    const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
+    const isCryptoMain = Boolean(state.selectedItem && state.liveFeed && state.liveFeed.supports(state.selectedItem.s));
     for (let i = 1; i <= 3; i += 1) {
       const pane = state.mcPanes[i];
       pane.el = paneEls[i];
@@ -4606,7 +4604,8 @@
       const visible = i < n;
       pane.el.classList.toggle("hidden", !visible);
       if (visible) {
-        if (!pane.tf) pane.tf = defaultTfs[i];
+        pane.manualTf = false;
+        pane.tf = getAutoSplitTimeframe(mainTf, i, isCryptoMain && CRYPTO_INTRADAY_TFS.has(mainTf));
         if (!pane.symbol && state.selectedItem) pane.symbol = state.selectedItem.s;
       }
     }
