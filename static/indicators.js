@@ -386,7 +386,9 @@
 
     let maxVol = 0;
     let pocIdx = 0;
+    let totalVol = 0;
     for (let b = 0; b < nRows; b += 1) {
+      totalVol += bins[b].total;
       if (bins[b].total > maxVol) {
         maxVol = bins[b].total;
         pocIdx = b;
@@ -394,10 +396,201 @@
     }
     if (maxVol <= 0) return null;
 
+    // Institutional 70% Value Area expansion around POC
+    const targetVaVol = totalVol * 0.7;
+    let vaVol = bins[pocIdx].total;
+    let vaLowIdx = pocIdx;
+    let vaHighIdx = pocIdx;
+    while (vaVol < targetVaVol && (vaLowIdx > 0 || vaHighIdx < nRows - 1)) {
+      const upNext = vaHighIdx + 1 < nRows ? bins[vaHighIdx + 1].total : -1;
+      const dnNext = vaLowIdx - 1 >= 0 ? bins[vaLowIdx - 1].total : -1;
+      if (upNext >= dnNext && upNext >= 0) {
+        vaHighIdx += 1;
+        vaVol += bins[vaHighIdx].total;
+      } else if (dnNext >= 0) {
+        vaLowIdx -= 1;
+        vaVol += bins[vaLowIdx].total;
+      } else {
+        break;
+      }
+    }
+
     return {
       bins: bins,
       maxVol: maxVol,
+      totalVol: totalVol,
+      pocIdx: pocIdx,
       pocPrice: (bins[pocIdx].low + bins[pocIdx].high) * 0.5,
+      vaLowIdx: vaLowIdx,
+      vaHighIdx: vaHighIdx,
+      vahPrice: bins[vaHighIdx].high,
+      valPrice: bins[vaLowIdx].low,
+    };
+  }
+
+  function calcHeikinAshi(candles) {
+    if (!candles || !candles.length) return [];
+    const out = new Array(candles.length);
+    let prevHaOpen = (candles[0].open + candles[0].close) * 0.5;
+    let prevHaClose = (candles[0].open + candles[0].high + candles[0].low + candles[0].close) * 0.25;
+    for (let i = 0; i < candles.length; i += 1) {
+      const c = candles[i];
+      const haClose = (c.open + c.high + c.low + c.close) * 0.25;
+      const haOpen = i === 0 ? prevHaOpen : (prevHaOpen + prevHaClose) * 0.5;
+      const haHigh = Math.max(c.high, haOpen, haClose);
+      const haLow = Math.min(c.low, haOpen, haClose);
+      out[i] = {
+        time: c.time,
+        open: haOpen,
+        high: haHigh,
+        low: haLow,
+        close: haClose,
+        volume: c.volume || 0,
+      };
+      prevHaOpen = haOpen;
+      prevHaClose = haClose;
+    }
+    return out;
+  }
+
+  function calcAnchoredVWAP(candles, startIdx) {
+    const out = [];
+    if (!candles || !candles.length) return out;
+    const s = Math.max(0, Math.min(candles.length - 1, Math.round(Number(startIdx) || 0)));
+    let cumPV = 0;
+    let cumV = 0;
+    let cumPV2 = 0;
+    for (let i = s; i < candles.length; i += 1) {
+      const c = candles[i];
+      const tp = (c.high + c.low + c.close) / 3;
+      const v = c.volume > 0 ? c.volume : 1;
+      cumPV += tp * v;
+      cumV += v;
+      cumPV2 += tp * tp * v;
+      const vwap = cumPV / cumV;
+      const variance = Math.max(0, cumPV2 / cumV - vwap * vwap);
+      const std = Math.sqrt(variance);
+      out.push({
+        idx: i,
+        time: c.time,
+        value: vwap,
+        upper: vwap + std,
+        lower: vwap - std,
+      });
+    }
+    return out;
+  }
+
+  function calcSeasonality(candles) {
+    if (!candles || candles.length < 2) return null;
+    // Group candles by YYYY-MM using the closing price of each month
+    const monthBuckets = new Map();
+    const yearBuckets = new Map();
+    let ath = -Infinity;
+    let atl = Infinity;
+    let athTime = "";
+    let atlTime = "";
+
+    for (let i = 0; i < candles.length; i += 1) {
+      const c = candles[i];
+      if (c.high > ath) { ath = c.high; athTime = String(c.time).slice(0, 10); }
+      if (c.low < atl) { atl = c.low; atlTime = String(c.time).slice(0, 10); }
+      const tStr = String(c.time || "");
+      if (!/^\d{4}-\d{2}/.test(tStr)) continue;
+      const ym = tStr.slice(0, 7);
+      const yr = tStr.slice(0, 4);
+      const mb = monthBuckets.get(ym);
+      if (!mb) {
+        monthBuckets.set(ym, { ym: ym, yr: Number(yr), mo: Number(tStr.slice(5, 7)) - 1, open: c.open, close: c.close });
+      } else {
+        mb.close = c.close;
+      }
+      const yb = yearBuckets.get(yr);
+      if (!yb) {
+        yearBuckets.set(yr, { year: Number(yr), open: c.open, close: c.close });
+      } else {
+        yb.close = c.close;
+      }
+    }
+
+    const sortedMonths = Array.from(monthBuckets.values()).sort(function (a, b) {
+      return a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0;
+    });
+
+    const monthlyStats = new Array(12);
+    for (let m = 0; m < 12; m += 1) {
+      monthlyStats[m] = { month: m, returns: [], count: 0, wins: 0, winRate: 0, avg: 0, best: null, worst: null };
+    }
+
+    for (let i = 0; i < sortedMonths.length; i += 1) {
+      const cur = sortedMonths[i];
+      const base = i > 0 ? sortedMonths[i - 1].close : cur.open;
+      if (!base || base <= 0) continue;
+      const ret = ((cur.close - base) / base) * 100;
+      const st = monthlyStats[cur.mo];
+      if (!st) continue;
+      st.returns.push(ret);
+      st.count += 1;
+      if (ret > 0) st.wins += 1;
+      if (st.best === null || ret > st.best) st.best = ret;
+      if (st.worst === null || ret < st.worst) st.worst = ret;
+    }
+
+    for (let m = 0; m < 12; m += 1) {
+      const st = monthlyStats[m];
+      if (st.count > 0) {
+        let sum = 0;
+        for (let k = 0; k < st.returns.length; k += 1) sum += st.returns[k];
+        st.avg = sum / st.count;
+        st.winRate = (st.wins / st.count) * 100;
+      }
+    }
+
+    const sortedYears = Array.from(yearBuckets.values()).sort(function (a, b) { return a.year - b.year; });
+    const yearlyReturns = [];
+    for (let i = 0; i < sortedYears.length; i += 1) {
+      const cur = sortedYears[i];
+      const base = i > 0 ? sortedYears[i - 1].close : cur.open;
+      if (!base || base <= 0) continue;
+      yearlyReturns.push({
+        year: cur.year,
+        ret: ((cur.close - base) / base) * 100,
+        close: cur.close,
+      });
+    }
+
+    // 52-week (~252 trading bars or last 365 calendar days) range
+    const last = candles[candles.length - 1];
+    const lastMs = /^\d{4}-\d{2}-\d{2}/.test(String(last.time)) ? Date.parse(String(last.time).slice(0, 10)) : NaN;
+    let hi52 = -Infinity;
+    let lo52 = Infinity;
+    for (let i = candles.length - 1; i >= 0; i -= 1) {
+      const c = candles[i];
+      if (Number.isFinite(lastMs) && /^\d{4}-\d{2}-\d{2}/.test(String(c.time))) {
+        const ms = Date.parse(String(c.time).slice(0, 10));
+        if (lastMs - ms > 366 * 86400000) break;
+      } else if (candles.length - i > 252) {
+        break;
+      }
+      if (c.high > hi52) hi52 = c.high;
+      if (c.low < lo52) lo52 = c.low;
+    }
+    const pos52 = hi52 > lo52 ? ((last.close - lo52) / (hi52 - lo52)) * 100 : 50;
+    const fromAthPct = ath > 0 ? ((last.close - ath) / ath) * 100 : 0;
+
+    return {
+      months: monthlyStats,
+      years: yearlyReturns,
+      lastClose: last.close,
+      ath: ath,
+      athTime: athTime,
+      atl: atl,
+      atlTime: atlTime,
+      fromAthPct: fromAthPct,
+      hi52: hi52,
+      lo52: lo52,
+      pos52: Math.max(0, Math.min(100, pos52)),
+      totalYears: sortedYears.length,
     };
   }
 
@@ -428,6 +621,9 @@
     calcSuperTrend: calcSuperTrend,
     calcStochastic: calcStochastic,
     calcVolumeProfile: calcVolumeProfile,
+    calcHeikinAshi: calcHeikinAshi,
+    calcAnchoredVWAP: calcAnchoredVWAP,
+    calcSeasonality: calcSeasonality,
     calcVolumeHistogram: calcVolumeHistogram,
   };
 })();
