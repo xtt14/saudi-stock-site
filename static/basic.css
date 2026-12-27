@@ -408,6 +408,116 @@ body {
   top: calc(100% + 5px);
 }
 
+/* Topbar Inline Symbol Search Bar */
+.topbar-search-bar {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  min-width: 196px;
+  max-width: 255px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.topbar-search-bar:hover {
+  border-color: var(--accent);
+  color: var(--text-strong);
+  background: var(--surface-alt);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.topbar-search-bar svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.topbar-search-ph {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+
+.topbar-search-kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* Unified Tools Hub Dropdown */
+.dd-tools-hub {
+  min-width: 268px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.dd-item-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dd-sub-chevron {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}
+
+[dir="rtl"] .dd-sub-chevron {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 1024px) {
+  .topbar-search-bar {
+    min-width: 145px;
+    max-width: 180px;
+  }
+}
+
+@media (max-width: 680px) {
+  .topbar-search-bar {
+    min-width: 112px;
+    max-width: 140px;
+    padding: 0 8px;
+  }
+  .topbar-search-kbd {
+    display: none;
+  }
+}
+
 .dd-head-row {
   display: flex;
   align-items: center;

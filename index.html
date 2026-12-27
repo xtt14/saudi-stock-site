@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="static/basic.css?v=21">
+  <link rel="stylesheet" href="static/basic.css?v=22">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -94,6 +94,14 @@
           <img src="static/icon.svg" alt="" class="brand-mark" width="20" height="20">
           <span id="brand-name" class="brand-name">بلا جشع</span>
         </button>
+
+        <!-- Topbar Symbol Search Bar (/) -->
+        <button id="quick-search-btn" type="button" class="topbar-search-bar" title="بحث سريع في جميع الأسهم (/)" aria-label="Quick Search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
+          <span class="topbar-search-ph" data-i18n="topbarSearchPh">ابحث عن سهم أو رمز...</span>
+          <kbd class="topbar-search-kbd">/</kbd>
+        </button>
+
         <span class="sep" aria-hidden="true"></span>
 
         <!-- Timeframe Pills + Full History Dropdown -->
@@ -152,32 +160,6 @@
         </div>
         <span id="live-badge" class="live-badge hidden"><span class="live-dot" aria-hidden="true"></span><span data-i18n="liveBadge">مباشر</span></span>
 
-        <!-- Compare Symbol Overlay Dropdown (+) -->
-        <div class="popover-anchor">
-          <button id="compare-dd-btn" type="button" class="icon-only-btn" title="مقارنة مع مؤشر أو سهم (%)" aria-label="Compare symbol" aria-expanded="false">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6.5v7M6.5 10h7"/></svg>
-          </button>
-          <div id="compare-dd-menu" class="dd-menu dd-compare hidden" role="dialog" aria-label="Compare Symbols">
-            <div class="dd-head-row">
-              <span class="dd-section-bare" data-i18n="compareMenuTitle">مقارنة مع مؤشر أو سهم (%)</span>
-              <button id="compare-clear-btn" type="button" class="link-btn hidden" data-i18n="compareClearAll">إزالة الكل</button>
-            </div>
-            <div id="compare-active-list" class="compare-chips"></div>
-            <input id="compare-search-input" type="search" class="field-input compact-input" placeholder="ابحث لإضافة سهم للمقارنة (TASI، 1120، SPX)..." autocomplete="off" spellcheck="false">
-            <div id="compare-results-list" class="compare-results"></div>
-            <div class="dd-divider"></div>
-            <div class="dd-section" data-i18n="comparePresets">مقارنة سريعة</div>
-            <div id="compare-presets" class="dd-pill-grid compare-preset-grid">
-              <button type="button" class="dd-pill" data-cmp-sym="KSA">KSA</button>
-              <button type="button" class="dd-pill" data-cmp-sym="9400">9400</button>
-              <button type="button" class="dd-pill" data-cmp-sym="SPX">SPX</button>
-              <button type="button" class="dd-pill" data-cmp-sym="GOLD">GOLD</button>
-              <button type="button" class="dd-pill" data-cmp-sym="BTC">BTC</button>
-              <button type="button" class="dd-pill" data-cmp-sym="1120">1120</button>
-            </div>
-          </div>
-        </div>
-
         <span class="sep" aria-hidden="true"></span>
 
         <!-- Chart Style Dropdown -->
@@ -216,14 +198,142 @@
           </div>
         </div>
 
-        <!-- Indicators Dropdown -->
+        <!-- Multi-Chart Split Layout Dropdown -->
         <div class="popover-anchor">
-          <button id="indicators-btn" type="button" class="icon-text-btn" title="المؤشرات الفنية" aria-expanded="false">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l4-5 3.5 2.5L15 6l2 2"/><path d="M3 17h14"/></svg>
-            <span data-i18n="indicators">المؤشرات</span>
-            <span id="ind-badge" class="pill-count">1</span>
+          <button id="layout-dd-btn" type="button" class="icon-text-btn" title="تقسيم الشاشة لأكثر من شارت" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M10 3.5v13"/></svg>
+            <span id="layout-dd-label" data-i18n="layoutBtn">تقسيم</span>
             <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
           </button>
+          <div id="layout-dd-menu" class="dd-menu dd-compact hidden" role="menu" aria-label="Multi-Chart Layout">
+            <div class="dd-section" data-i18n="layoutMenuTitle">تقسيم الشاشة (Multi-Chart)</div>
+            <button type="button" class="dd-item" data-layout="1">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/></svg><span data-i18n="layout1">شارت واحد (1)</span></span>
+              <span class="dd-check" data-layout-check="1">✓</span>
+            </button>
+            <button type="button" class="dd-item" data-layout="2">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12"/></svg><span data-i18n="layout2">شارتان معاً (2)</span></span>
+              <span class="dd-check" data-layout-check="2"></span>
+            </button>
+            <button type="button" class="dd-item" data-layout="3">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M7.6 4v12M12.4 4v12"/></svg><span data-i18n="layout3">3 فريمات MTF (شهري / أسبوعي / يومي)</span></span>
+              <span class="dd-check" data-layout-check="3"></span>
+            </button>
+            <button type="button" class="dd-item" data-layout="4">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12M3 10h14"/></svg><span data-i18n="layout4">4 شارتات (2×2)</span></span>
+              <span class="dd-check" data-layout-check="4"></span>
+            </button>
+            <div class="dd-divider"></div>
+            <label class="ind-item"><input id="layout-sync-sym" type="checkbox" checked><span data-i18n="layoutSyncSym">ربط السهم بين جميع الشارتات</span></label>
+            <label class="ind-item"><input id="layout-sync-crosshair" type="checkbox" checked><span data-i18n="layoutSyncCrosshair">مزامنة المؤشر بين الشارتات (Crosshair)</span></label>
+          </div>
+        </div>
+
+        <!-- Unified Tools Hub Dropdown (الأدوات) -->
+        <div class="popover-anchor tools-hub-anchor">
+          <button id="tools-dd-btn" type="button" class="icon-text-btn compact" title="الأدوات (المؤشرات، الأنماط، التنبيهات، الإعادة، المقارنة)" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="6" height="6" rx="1.2"/><rect x="11" y="3.5" width="6" height="6" rx="1.2"/><rect x="3" y="11.5" width="6" height="5.5" rx="1.2"/><rect x="11" y="11.5" width="6" height="5.5" rx="1.2"/></svg>
+            <span id="tools-dd-label" data-i18n="chartToolsBtn">الأدوات</span>
+            <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+          </button>
+
+          <div id="tools-dd-menu" class="dd-menu dd-tools-hub hidden" role="menu" aria-label="Tools">
+            <div class="dd-section" data-i18n="toolsMenuAnalysis">التحليل والأدوات</div>
+            <button id="indicators-btn" type="button" class="dd-item" title="المؤشرات الفنية" aria-expanded="false">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l4-5 3.5 2.5L15 6l2 2"/><path d="M3 17h14"/></svg><span data-i18n="indicators">المؤشرات</span></span>
+              <span class="dd-item-trail"><span id="ind-badge" class="pill-count">1</span><svg class="dd-sub-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></span>
+            </button>
+            <button id="patterns-dd-btn" type="button" class="dd-item" title="الأنماط الفنية والعرض والطلب" aria-expanded="false">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15L9 5l4 6 4-5"/><path d="M3 15h14"/></svg><span data-i18n="patternsBtn">الأنماط</span></span>
+              <span class="dd-item-trail"><span id="patterns-badge" class="pill-count">0</span><svg class="dd-sub-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></span>
+            </button>
+            <button id="compare-dd-btn" type="button" class="dd-item" title="مقارنة مع مؤشر أو سهم (%)" aria-expanded="false">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6.5v7M6.5 10h7"/></svg><span data-i18n="compareMenuItem">المقارنة (%)</span></span>
+              <span class="dd-item-trail"><svg class="dd-sub-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></span>
+            </button>
+            <button id="replay-btn" type="button" class="dd-item" title="إعادة تشغيل الشارت (Bar Replay)">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5l-6 5 6 5V5zM17 5l-6 5 6 5V5z"/></svg><span class="replay-btn-lbl" data-i18n="replayBtn">إعادة التشغيل</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="alerts-open-btn" type="button" class="dd-item" title="التنبيهات وإشعارات الجوال">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg><span data-i18n="alertsBtn">التنبيهات</span></span>
+              <span id="alerts-badge" class="pill-count hidden">0</span>
+            </button>
+            <button id="screener-open-btn" type="button" class="dd-item" title="ماسح السوق والخريطة الحرارية">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="6" height="6" rx="1"/><rect x="11" y="3.5" width="6" height="4" rx="1"/><rect x="11" y="9.5" width="6" height="7" rx="1"/><rect x="3" y="11.5" width="6" height="5" rx="1"/></svg><span class="screener-btn-lbl" data-i18n="screenerBtn">الماسح والخريطة</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="season-open-btn" type="button" class="dd-item" title="تحليل الموسمية والأداء التاريخي">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="1.5"/><path d="M3 8.5h14M6.5 2.5v3M13.5 2.5v3M6.5 11.5h2M11.5 11.5h2M6.5 14.5h2M11.5 14.5h2"/></svg><span data-i18n="seasonMenuItem">تحليل الموسمية</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="journal-open-btn" type="button" class="dd-item" title="دفتر الصفقات وإحصائيات الأداء">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/></svg><span data-i18n="journalBtn">دفتر الصفقات</span></span>
+              <span class="dd-check"></span>
+            </button>
+
+            <div class="dd-divider"></div>
+            <div class="dd-section" data-i18n="toolsMenuDisplay">العرض والمقياس</div>
+            <button id="toggle-auto-lines" type="button" class="dd-item active-soft">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 14L17 5"/><path d="M3 16L17 11"/></svg><span data-i18n="ctxAutoLines">خطوط الأنماط التلقائية</span></span>
+              <span id="chk-auto-lines" class="dd-check">✓</span>
+            </button>
+            <button id="dd-log-scale" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V4M4 16h12M6 14c3-1 5-4 8-10"/></svg><span data-i18n="ctxLogScale">المقياس اللوغاريتمي (Log)</span></span>
+              <span id="chk-log-scale" class="dd-check"></span>
+            </button>
+            <button id="dd-auto-scale" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M7 6l3-3 3 3M7 14l3 3 3-3"/></svg><span data-i18n="ctxAutoScale">التحجيم التلقائي (Auto)</span></span>
+              <span id="chk-auto-scale" class="dd-check">✓</span>
+            </button>
+            <button id="dd-reset-view" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 1 1.7 4.2M4 15v-4h4"/></svg><span data-i18n="ctxResetChart">إعادة ضبط عرض الشارت</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="dd-fullscreen-btn" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 8V3.5H8M12 3.5h4.5V8M16.5 12v4.5H12M8 16.5H3.5V12"/></svg><span data-i18n="fullscreenMenu">ملء الشاشة للشارت فقط</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="dd-reset-panel-sizes" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12"/></svg><span data-i18n="resetLayoutSizes">إعادة ضبط أحجام التبويبات</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="dd-fav-draw-bar" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 13.7 5.8 16l.8-4.7-3.4-3.3 4.7-.7z"/></svg><span data-i18n="favBarToggle">شريط أدوات الرسم المفضّلة العائم</span></span>
+              <span id="chk-fav-draw-bar" class="dd-check">✓</span>
+            </button>
+            <button id="dd-shortcuts-btn" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.5"/><path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h0.5M6 12h8"/></svg><span data-i18n="shortcutsMenu">اختصارات لوحة المفاتيح (?)</span></span>
+              <span class="dd-check"></span>
+            </button>
+
+            <div class="dd-divider"></div>
+            <div class="dd-section" data-i18n="toolsMenuExport">التصدير والمشاركة</div>
+            <button id="btn-export-png" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h2.5l1.3-2h6.4l1.3 2H17v9H3z"/><circle cx="10" cy="11.5" r="2.7"/></svg><span data-i18n="exportPng">صورة</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="btn-share-link" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5l3-3"/><path d="M10.5 6.5l1.8-1.8a2.5 2.5 0 0 1 3.5 3.5L14 10"/><path d="M9.5 13.5l-1.8 1.8a2.5 2.5 0 0 1-3.5-3.5L6 10"/></svg><span data-i18n="shareLink">رابط</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="btn-export-drawings" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"/></svg><span data-i18n="exportDrawings">تصدير الرسومات</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="btn-import-drawings" type="button" class="dd-item">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 7l4-4 4 4M4 16h12"/></svg><span data-i18n="importDrawings">استيراد الرسومات</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <input id="import-drawings-file" type="file" accept=".json" class="hidden">
+            <div class="dd-divider"></div>
+            <button id="btn-chart-settings" type="button" class="dd-item dd-item-accent">
+              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.7.7 1.7-1.1 2 2-1.1 1.7.7 1.7 2 .4v2.8l-2 .4-.7 1.7 1.1 1.7-2 2-1.7-1.1-1.7.7-.4 2H8.6l-.4-2-1.7-.7-1.7 1.1-2-2 1.1-1.7-.7-1.7-2-.4V8.6l2-.4.7-1.7-1.1-1.7 2-2 1.7 1.1 1.7-.7z"/></svg><span data-i18n="ctxChartSettings">إعدادات الشارت...</span></span>
+              <span class="dd-check"></span>
+            </button>
+          </div>
+
+          <!-- Indicators Sub-Panel (anchored under الأدوات) -->
           <div id="indicators-menu" class="dd-menu ind-menu hidden" role="dialog" aria-label="Technical Indicators">
             <div class="dd-head-row">
               <span class="dd-section-bare" data-i18n="indGroupOverlay">مؤشرات على الشارت</span>
@@ -273,16 +383,8 @@
               <button id="ind-tpl-save-btn" type="button" class="mini-btn" data-i18n="indTemplateSave">+ حفظ كقالب</button>
             </div>
           </div>
-        </div>
 
-        <!-- Patterns Quick Dropdown + Advanced Scanner Modal Trigger -->
-        <div class="popover-anchor">
-          <button id="patterns-dd-btn" type="button" class="icon-text-btn" title="الأنماط الفنية والعرض والطلب" aria-expanded="false">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15L9 5l4 6 4-5"/><path d="M3 15h14"/></svg>
-            <span data-i18n="patternsBtn">الأنماط</span>
-            <span id="patterns-badge" class="pill-count">0</span>
-            <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
-          </button>
+          <!-- Patterns Sub-Panel (anchored under الأدوات) -->
           <div id="patterns-dd-menu" class="dd-menu dd-patterns hidden" role="menu" aria-label="Technical Patterns">
             <div class="dd-head-row">
               <span class="dd-section-bare" data-i18n="patternsQuickTitle">اختر نمطاً فنياً للفرز الفوري</span>
@@ -301,77 +403,33 @@
               </span>
             </button>
           </div>
-        </div>
 
-        <!-- Multi-Chart Split Layout Dropdown -->
-        <div class="popover-anchor">
-          <button id="layout-dd-btn" type="button" class="icon-text-btn" title="تقسيم الشاشة لأكثر من شارت" aria-expanded="false">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M10 3.5v13"/></svg>
-            <span id="layout-dd-label" data-i18n="layoutBtn">تقسيم</span>
-            <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
-          </button>
-          <div id="layout-dd-menu" class="dd-menu dd-compact hidden" role="menu" aria-label="Multi-Chart Layout">
-            <div class="dd-section" data-i18n="layoutMenuTitle">تقسيم الشاشة (Multi-Chart)</div>
-            <button type="button" class="dd-item" data-layout="1">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/></svg><span data-i18n="layout1">شارت واحد (1)</span></span>
-              <span class="dd-check" data-layout-check="1">✓</span>
-            </button>
-            <button type="button" class="dd-item" data-layout="2">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12"/></svg><span data-i18n="layout2">شارتان معاً (2)</span></span>
-              <span class="dd-check" data-layout-check="2"></span>
-            </button>
-            <button type="button" class="dd-item" data-layout="3">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M7.6 4v12M12.4 4v12"/></svg><span data-i18n="layout3">3 فريمات MTF (شهري / أسبوعي / يومي)</span></span>
-              <span class="dd-check" data-layout-check="3"></span>
-            </button>
-            <button type="button" class="dd-item" data-layout="4">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12M3 10h14"/></svg><span data-i18n="layout4">4 شارتات (2×2)</span></span>
-              <span class="dd-check" data-layout-check="4"></span>
-            </button>
+          <!-- Compare Sub-Panel (anchored under الأدوات) -->
+          <div id="compare-dd-menu" class="dd-menu dd-compare hidden" role="dialog" aria-label="Compare Symbols">
+            <div class="dd-head-row">
+              <span class="dd-section-bare" data-i18n="compareMenuTitle">مقارنة مع مؤشر أو سهم (%)</span>
+              <button id="compare-clear-btn" type="button" class="link-btn hidden" data-i18n="compareClearAll">إزالة الكل</button>
+            </div>
+            <div id="compare-active-list" class="compare-chips"></div>
+            <input id="compare-search-input" type="search" class="field-input compact-input" placeholder="ابحث لإضافة سهم للمقارنة (TASI، 1120، SPX)..." autocomplete="off" spellcheck="false">
+            <div id="compare-results-list" class="compare-results"></div>
             <div class="dd-divider"></div>
-            <label class="ind-item"><input id="layout-sync-sym" type="checkbox" checked><span data-i18n="layoutSyncSym">ربط السهم بين جميع الشارتات</span></label>
-            <label class="ind-item"><input id="layout-sync-crosshair" type="checkbox" checked><span data-i18n="layoutSyncCrosshair">مزامنة المؤشر بين الشارتات (Crosshair)</span></label>
+            <div class="dd-section" data-i18n="comparePresets">مقارنة سريعة</div>
+            <div id="compare-presets" class="dd-pill-grid compare-preset-grid">
+              <button type="button" class="dd-pill" data-cmp-sym="KSA">KSA</button>
+              <button type="button" class="dd-pill" data-cmp-sym="9400">9400</button>
+              <button type="button" class="dd-pill" data-cmp-sym="SPX">SPX</button>
+              <button type="button" class="dd-pill" data-cmp-sym="GOLD">GOLD</button>
+              <button type="button" class="dd-pill" data-cmp-sym="BTC">BTC</button>
+              <button type="button" class="dd-pill" data-cmp-sym="1120">1120</button>
+            </div>
           </div>
         </div>
-
-        <!-- Bar Replay button (Free TradingView-Style Market Replay!) -->
-        <button id="replay-btn" type="button" class="icon-text-btn" title="إعادة تشغيل الشارت (Bar Replay)">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5l-6 5 6 5V5zM17 5l-6 5 6 5V5z"/></svg>
-          <span class="replay-btn-lbl" data-i18n="replayBtnShort">إعادة</span>
-        </button>
-
-        <!-- Mobile Alerts button -->
-        <button id="alerts-open-btn" type="button" class="icon-text-btn" title="التنبيهات وإشعارات الجوال">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v3.2L4 13v1h12v-1l-1.5-2.3V7.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.5 16a1.5 1.5 0 0 0 3 0"/></svg>
-          <span data-i18n="alertsBtn">التنبيهات</span>
-          <span id="alerts-badge" class="pill-count hidden">0</span>
-        </button>
       </div>
 
       <div class="toolbar-group toolbar-end">
         <span id="meta-summary" class="meta-text">—</span>
         <span class="sep meta-sep" aria-hidden="true"></span>
-
-        <!-- Quick Symbol Search Button (/) -->
-        <button id="quick-search-btn" type="button" class="icon-only-btn" title="بحث سريع في جميع الأسهم (/)" aria-label="Quick Search">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
-        </button>
-
-        <!-- Market Screener & Heatmap Button -->
-        <button id="screener-open-btn" type="button" class="icon-text-btn compact" title="ماسح السوق والخريطة الحرارية" aria-label="Screener and Heatmap">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="6" height="6" rx="1"/><rect x="11" y="3.5" width="6" height="4" rx="1"/><rect x="11" y="9.5" width="6" height="7" rx="1"/><rect x="3" y="11.5" width="6" height="5" rx="1"/></svg>
-          <span class="screener-btn-lbl" data-i18n="screenerBtn">الماسح والخريطة</span>
-        </button>
-
-        <!-- Seasonality & Historical Performance Button -->
-        <button id="season-open-btn" type="button" class="icon-only-btn" title="تحليل الموسمية والأداء التاريخي" aria-label="Seasonality Analytics">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="1.5"/><path d="M3 8.5h14M6.5 2.5v3M13.5 2.5v3M6.5 11.5h2M11.5 11.5h2M6.5 14.5h2M11.5 14.5h2"/></svg>
-        </button>
-
-        <!-- Trade Journal Button -->
-        <button id="journal-open-btn" type="button" class="icon-only-btn" title="دفتر الصفقات وإحصائيات الأداء" aria-label="Trade Journal">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/></svg>
-        </button>
 
         <!-- Toggle Watchlist Sidebar Button -->
         <button id="sidebar-toggle-btn" type="button" class="icon-only-btn active-soft" title="إخفاء / إظهار قائمة الأسهم" aria-label="Toggle Watchlist Sidebar">
@@ -387,78 +445,6 @@
         <button id="quick-settings-btn" type="button" class="icon-only-btn settings-quick-btn" title="إعدادات الشارت والواجهة (4K)" aria-label="Chart Settings">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.7.7 1.7-1.1 2 2-1.1 1.7.7 1.7 2 .4v2.8l-2 .4-.7 1.7 1.1 1.7-2 2-1.7-1.1-1.7.7-.4 2H8.6l-.4-2-1.7-.7-1.7 1.1-2-2 1.1-1.7-.7-1.7-2-.4V8.6l2-.4.7-1.7-1.1-1.7 2-2 1.7 1.1 1.7-.7z"/></svg>
         </button>
-
-        <!-- Clean Chart Tools Dropdown -->
-        <div class="popover-anchor">
-          <button id="tools-dd-btn" type="button" class="icon-text-btn" title="أدوات الشارت والتصدير" aria-expanded="false">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/><circle cx="14.5" cy="14" r="1.5"/></svg>
-            <span id="tools-dd-label" data-i18n="chartToolsBtn">أدوات الشارت</span>
-            <svg class="caret-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
-          </button>
-          <div id="tools-dd-menu" class="dd-menu dd-end hidden" role="menu" aria-label="Chart Tools">
-            <div class="dd-section" data-i18n="toolsMenuDisplay">العرض والمقياس</div>
-            <button id="toggle-auto-lines" type="button" class="dd-item active-soft">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 14L17 5"/><path d="M3 16L17 11"/></svg><span data-i18n="ctxAutoLines">خطوط الأنماط التلقائية</span></span>
-              <span id="chk-auto-lines" class="dd-check">✓</span>
-            </button>
-            <button id="dd-log-scale" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V4M4 16h12M6 14c3-1 5-4 8-10"/></svg><span data-i18n="ctxLogScale">المقياس اللوغاريتمي (Log)</span></span>
-              <span id="chk-log-scale" class="dd-check"></span>
-            </button>
-            <button id="dd-auto-scale" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M7 6l3-3 3 3M7 14l3 3 3-3"/></svg><span data-i18n="ctxAutoScale">التحجيم التلقائي (Auto)</span></span>
-              <span id="chk-auto-scale" class="dd-check">✓</span>
-            </button>
-            <button id="dd-reset-view" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 1 1.7 4.2M4 15v-4h4"/></svg><span data-i18n="ctxResetChart">إعادة ضبط عرض الشارت</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="dd-fullscreen-btn" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 8V3.5H8M12 3.5h4.5V8M16.5 12v4.5H12M8 16.5H3.5V12"/></svg><span data-i18n="fullscreenMenu">ملء الشاشة للشارت فقط</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="dd-reset-panel-sizes" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12"/></svg><span data-i18n="resetLayoutSizes">إعادة ضبط أحجام التبويبات</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="dd-fav-draw-bar" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 13.7 5.8 16l.8-4.7-3.4-3.3 4.7-.7z"/></svg><span data-i18n="favBarToggle">شريط أدوات الرسم المفضّلة العائم</span></span>
-              <span id="chk-fav-draw-bar" class="dd-check">✓</span>
-            </button>
-            <button id="dd-journal-btn" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/></svg><span data-i18n="journalBtn">دفتر الصفقات</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="dd-shortcuts-btn" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.5"/><path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h0.5M6 12h8"/></svg><span data-i18n="shortcutsMenu">اختصارات لوحة المفاتيح (?)</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <div class="dd-divider"></div>
-            <div class="dd-section" data-i18n="toolsMenuExport">التصدير والمشاركة</div>
-            <button id="btn-export-png" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h2.5l1.3-2h6.4l1.3 2H17v9H3z"/><circle cx="10" cy="11.5" r="2.7"/></svg><span data-i18n="exportPng">صورة</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="btn-share-link" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5l3-3"/><path d="M10.5 6.5l1.8-1.8a2.5 2.5 0 0 1 3.5 3.5L14 10"/><path d="M9.5 13.5l-1.8 1.8a2.5 2.5 0 0 1-3.5-3.5L6 10"/></svg><span data-i18n="shareLink">رابط</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="btn-export-drawings" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"/></svg><span data-i18n="exportDrawings">تصدير الرسومات</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <button id="btn-import-drawings" type="button" class="dd-item">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 7l4-4 4 4M4 16h12"/></svg><span data-i18n="importDrawings">استيراد الرسومات</span></span>
-              <span class="dd-check"></span>
-            </button>
-            <input id="import-drawings-file" type="file" accept=".json" class="hidden">
-            <div class="dd-divider"></div>
-            <button id="btn-chart-settings" type="button" class="dd-item dd-item-accent">
-              <span class="dd-item-row"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.7.7 1.7-1.1 2 2-1.1 1.7.7 1.7 2 .4v2.8l-2 .4-.7 1.7 1.1 1.7-2 2-1.7-1.1-1.7.7-.4 2H8.6l-.4-2-1.7-.7-1.7 1.1-2-2 1.1-1.7-.7-1.7-2-.4V8.6l2-.4.7-1.7-1.1-1.7 2-2 1.7 1.1 1.7-.7z"/></svg><span data-i18n="ctxChartSettings">إعدادات الشارت...</span></span>
-              <span class="dd-check"></span>
-            </button>
-          </div>
-        </div>
 
         <button id="lang-toggle" type="button" class="icon-text-btn compact" title="تبديل اللغة">EN</button>
 
@@ -1725,12 +1711,12 @@
   <script src="static/vendor/lightweight-charts.min.js?v=4.2.3"></script>
   <script src="static/vendor/firebase-sdk.js?v=1"></script>
   <script src="static/firebase-config.js?v=2"></script>
-  <script src="static/i18n.js?v=20"></script>
+  <script src="static/i18n.js?v=21"></script>
   <script src="static/indicators.js?v=3"></script>
   <script src="static/live_crypto.js?v=4"></script>
   <script src="static/drawings.js?v=14"></script>
   <script src="static/cloud.js?v=7"></script>
   <script src="static/auth_ui.js?v=10"></script>
-  <script src="static/app.js?v=24"></script>
+  <script src="static/app.js?v=25"></script>
 </body>
 </html>

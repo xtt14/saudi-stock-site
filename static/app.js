@@ -7437,7 +7437,14 @@
     bindDs(els.dsRiskPct, "input", function () { return { riskPct: Number(els.dsRiskPct.value) }; });
     if (els.journalOpenBtn) {
       els.journalOpenBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
         openJournalModal(null);
+      });
+    }
+    const alertsOpenBtnEl = document.getElementById("alerts-open-btn");
+    if (alertsOpenBtnEl) {
+      alertsOpenBtnEl.addEventListener("click", function () {
+        closeAllDropdowns(null);
       });
     }
     if (els.drawLogTrade) {
@@ -7521,6 +7528,7 @@
     // Bar Replay Controls
     if (els.replayBtn) {
       els.replayBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
         if (state.replay.active) exitReplayMode(false);
         else startReplayMode();
       });
@@ -7957,7 +7965,12 @@
     if (els.rpLogBtn) els.rpLogBtn.addEventListener("click", logReplayLastTrade);
 
     // Market Screener & Interactive Heatmap Modal
-    if (els.screenerOpenBtn) els.screenerOpenBtn.addEventListener("click", openScreenerModal);
+    if (els.screenerOpenBtn) {
+      els.screenerOpenBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openScreenerModal();
+      });
+    }
     if (els.screenerCloseBtn) els.screenerCloseBtn.addEventListener("click", closeScreenerModal);
     if (els.screenerBackdrop) {
       els.screenerBackdrop.addEventListener("click", function (ev) {
@@ -8008,7 +8021,12 @@
     }
 
     // Seasonality & Historical Performance Modal
-    if (els.seasonOpenBtn) els.seasonOpenBtn.addEventListener("click", openSeasonalityModal);
+    if (els.seasonOpenBtn) {
+      els.seasonOpenBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openSeasonalityModal();
+      });
+    }
     if (els.seasonCloseBtn) els.seasonCloseBtn.addEventListener("click", closeSeasonalityModal);
     if (els.seasonBackdrop) {
       els.seasonBackdrop.addEventListener("click", function (ev) {
