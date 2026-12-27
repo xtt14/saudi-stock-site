@@ -332,7 +332,8 @@
     logScale: false,
     chartSettings: Object.assign({}, DEFAULT_CHART_SETTINGS),
     activeSeriesType: "candles",
-    showAutoLines: true,
+    showAutoLines: false,
+    prevWlTab: "saudi",
     chartTf: "1d",
     filters: {
       pattern: "all",
@@ -3964,8 +3965,9 @@
     addSep();
     addItem(t.ctxAutoLines, state.showAutoLines, function () {
       state.showAutoLines = !state.showAutoLines;
-      els.toggleAutoLines.classList.toggle("active-soft", state.showAutoLines);
+      syncScaleAndStyleUI();
       if (state.selectedItem) renderChart(state.selectedItem);
+      if (state.layoutCount > 1) refreshMultiCharts(false);
     }, false);
 
     if (dm) {
@@ -7713,6 +7715,11 @@
   }
 
   function syncWlTabs() {
+    if (state.wlTab !== state.prevWlTab) {
+      state.showAutoLines = state.wlTab === "patterns";
+      state.prevWlTab = state.wlTab;
+      syncScaleAndStyleUI();
+    }
     const tabs = document.querySelectorAll("button[data-wl-tab]");
     for (let i = 0; i < tabs.length; i += 1) {
       tabs[i].classList.toggle("active", tabs[i].dataset.wlTab === state.wlTab);
@@ -8687,6 +8694,7 @@
       state.showAutoLines = !state.showAutoLines;
       syncScaleAndStyleUI();
       if (state.selectedItem) renderChart(state.selectedItem);
+      if (state.layoutCount > 1) refreshMultiCharts(false);
     });
 
     els.btnExportPng.addEventListener("click", function () {
