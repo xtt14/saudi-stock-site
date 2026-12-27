@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=27" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=24">
+  <link rel="preload" href="static/dist/app.min.js?v=28" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=25">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -518,6 +518,10 @@
               </div>
             </div>
             <div class="pane-head-end">
+              <button id="wl-group-sector-btn" type="button" class="mini-pill-btn active-soft" title="تقسيم الأسهم حسب القطاعات" aria-pressed="true">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h10M3 15h14"/></svg>
+                <span data-i18n="wlGroupSectorBtn">قطاعات</span>
+              </button>
               <button id="wl-new-btn" type="button" class="mini-icon-btn" title="إنشاء قائمة متابعة جديدة" aria-label="New Watchlist">+</button>
               <span id="watchlist-count" class="count-pill">0</span>
             </div>
@@ -1739,6 +1743,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=2"></script>
-  <script defer src="static/dist/app.min.js?v=27"></script>
+  <script defer src="static/dist/app.min.js?v=28"></script>
 </body>
 </html>

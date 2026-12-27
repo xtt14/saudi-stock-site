@@ -212,6 +212,15 @@
     lang: "ar",
     theme: "dark",
     wlTab: "saudi", // Separate lists: saudi | us | global_crypto | favs | patterns
+    groupBySector: (function () {
+      try {
+        const saved = window.localStorage.getItem("zg_wl_group_sector");
+        return saved === null ? true : saved === "1";
+      } catch (_) {
+        return true;
+      }
+    })(),
+    collapsedSectors: new Set(),
     groupActiveTool: {
       cursor: "cursor",
       lines: "trendline",
@@ -6971,6 +6980,72 @@
     if (els.breadthFill) els.breadthFill.style.width = pct + "%";
   }
 
+  const SECTOR_PRIORITY = [
+    "البنوك",
+    "الطاقة",
+    "الاتصالات",
+    "المواد الأساسية",
+    "التأمين",
+    "الرعاية الصحية",
+    "التقنية والبرمجيات",
+    "المرافق العامة",
+    "إنتاج الأغذية",
+    "إدارة وتطوير العقارات",
+    "الصناديق العقارية المتداولة",
+    "الخدمات المالية",
+    "تجزئة وتوزيع السلع",
+    "السلع الرأسمالية",
+    "النقل",
+    "الخدمات الاستهلاكية",
+    "الأدوية والتقنية الحيوية",
+    "الإعلام والترفيه",
+    "الخدمات التجارية والمهنية",
+    "السلع طويلة الأجل",
+    "مؤشرات وصناديق متداولة",
+    "مؤشرات",
+    "سلع",
+    "كريبتو",
+    "أخرى",
+  ];
+
+  function sectorRank(secKey) {
+    const idx = SECTOR_PRIORITY.indexOf(secKey);
+    return idx === -1 ? 999 : idx;
+  }
+
+  function getItemSectorKey(it) {
+    if (it && it.sec) return it.sec;
+    const symRef = it ? state.symbolByCode.get(it.s) : null;
+    if (symRef && symRef.sec) return symRef.sec;
+    if (it && (it.m === "global" || it.m === "crypto")) return it.ml || "أخرى";
+    return "أخرى";
+  }
+
+  function getItemSectorLabel(it, secKey) {
+    if (state.lang === "en") {
+      if (it && it.sece) return it.sece;
+      const symRef = it ? state.symbolByCode.get(it.s) : null;
+      if (symRef && symRef.sece) return symRef.sece;
+      if (secKey === "أخرى") return tr().sectorOther || "Other";
+    }
+    return secKey || tr().sectorOther || "أخرى";
+  }
+
+  function shouldGroupWatchlistBySector() {
+    if (!state.groupBySector) return false;
+    if (state.wlTab === "patterns") return false;
+    return true;
+  }
+
+  function syncSectorGroupBtn() {
+    const btn = document.getElementById("wl-group-sector-btn");
+    if (!btn) return;
+    const isPattern = state.wlTab === "patterns";
+    btn.classList.toggle("hidden", isPattern);
+    btn.classList.toggle("active-soft", Boolean(state.groupBySector));
+    btn.setAttribute("aria-pressed", String(Boolean(state.groupBySector)));
+  }
+
   function getActiveSourceList() {
     if (state.wlTab === "patterns") {
       return state.patternItems;
@@ -7002,6 +7077,8 @@
         ne: symObj.ne || symObj.n,
         m: symObj.m,
         ml: symObj.ml,
+        sec: symObj.sec || "",
+        sece: symObj.sece || "",
         tf: tf,
         p: "",
         d: "neutral",
@@ -7026,6 +7103,7 @@
     const isPatternMode = state.wlTab === "patterns";
 
     updateWatchlistTitle();
+    syncSectorGroupBtn();
     els.colSecondHead.textContent = isPatternMode ? t.colPattern : t.colMarket;
     updateActivePatternBar();
 
@@ -7055,18 +7133,45 @@
       });
     }
 
-    state.filtered = out;
-    els.watchlistCount.textContent = out.length + " " + t.stockUnit;
-    updateMarketBreadth(out);
+    // When grouped by sector, order state.filtered in visual sector order so keyboard ↑↓ matches the table
+    let finalList = out;
+    if (shouldGroupWatchlistBySector() && out.length > 0) {
+      const buckets = new Map();
+      for (let i = 0; i < out.length; i += 1) {
+        const it = out[i];
+        const secKey = getItemSectorKey(it);
+        let arr = buckets.get(secKey);
+        if (!arr) {
+          arr = [];
+          buckets.set(secKey, arr);
+        }
+        arr.push(it);
+      }
+      const orderedKeys = Array.from(buckets.keys()).sort(function (a, b) {
+        const ra = sectorRank(a);
+        const rb = sectorRank(b);
+        if (ra !== rb) return ra - rb;
+        return a.localeCompare(b, state.lang);
+      });
+      finalList = [];
+      for (let i = 0; i < orderedKeys.length; i += 1) {
+        const arr = buckets.get(orderedKeys[i]);
+        for (let j = 0; j < arr.length; j += 1) finalList.push(arr[j]);
+      }
+    }
+
+    state.filtered = finalList;
+    els.watchlistCount.textContent = finalList.length + " " + t.stockUnit;
+    updateMarketBreadth(finalList);
     renderWatchlist();
 
-    if (out.length > 0) {
-      const existing = out.find(function (x) { return x.id === state.selectedId; });
-      if (existing) selectItem(existing, out.indexOf(existing));
+    if (finalList.length > 0) {
+      const existing = finalList.find(function (x) { return x.id === state.selectedId; });
+      if (existing) selectItem(existing, finalList.indexOf(existing));
       else {
-        const sameSym = state.selectedItem ? out.find(function (x) { return x.s === state.selectedItem.s; }) : null;
-        if (sameSym) selectItem(sameSym, out.indexOf(sameSym));
-        else selectItem(out[0], 0);
+        const sameSym = state.selectedItem ? finalList.find(function (x) { return x.s === state.selectedItem.s; }) : null;
+        if (sameSym) selectItem(sameSym, finalList.indexOf(sameSym));
+        else selectItem(finalList[0], 0);
       }
     } else if (!getActiveCustomWatchlist()) {
       state.selectedId = null;
@@ -7091,6 +7196,85 @@
     }
   }
 
+  function buildWatchlistStockRow(it, idx, isPatternMode, customWl, t) {
+    const row = document.createElement("tr");
+    row.dataset.id = it.id;
+    row.dataset.idx = String(idx);
+    if (it.id === state.selectedId) row.className = "selected";
+
+    const tdSym = document.createElement("td");
+    const symWrap = document.createElement("div");
+    symWrap.className = "sym-row";
+
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = "star-btn";
+    star.dataset.favSym = it.s;
+    updateFavStar(star, it.s);
+    symWrap.appendChild(star);
+
+    const sMain = document.createElement("span");
+    sMain.className = "sym-main";
+    sMain.textContent = it.s;
+    symWrap.appendChild(sMain);
+
+    if (customWl) {
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "wl-rm-btn";
+      rmBtn.dataset.rmWlSym = it.s;
+      rmBtn.title = t.deleteBtn || "Remove";
+      rmBtn.textContent = "×";
+      symWrap.appendChild(rmBtn);
+    }
+    tdSym.appendChild(symWrap);
+
+    const sSub = document.createElement("span");
+    sSub.className = "sym-sub";
+    sSub.textContent = mktLabel(it.m, it.ml) + " · " + tfLabel(it.tf);
+    tdSym.appendChild(sSub);
+    row.appendChild(tdSym);
+
+    const tdSecond = document.createElement("td");
+    const pMain = document.createElement("span");
+    if (isPatternMode) {
+      pMain.className = "pat-cell-main " + (it.d === "bullish" ? "c-up" : it.d === "bearish" ? "c-down" : "c-neutral");
+      pMain.textContent = patLabel(it.p);
+      if (it.mtf) {
+        const mtfBadge = document.createElement("span");
+        mtfBadge.className = "mtf-tag";
+        mtfBadge.textContent = "★ MTF";
+        pMain.appendChild(mtfBadge);
+      }
+      const pSub = document.createElement("span");
+      pSub.className = "pat-cell-sub";
+      pSub.textContent = it.st === "breakout" ? t.breakoutShort : t.forming;
+      tdSecond.appendChild(pMain);
+      tdSecond.appendChild(pSub);
+    } else {
+      pMain.className = "pat-cell-main";
+      pMain.textContent = state.lang === "en" && it.ne ? it.ne : it.n;
+      pMain.title = pMain.textContent;
+      const pSub = document.createElement("span");
+      pSub.className = "pat-cell-sub";
+      pSub.textContent = it.sc > 0 ? (it.sc + " " + t.tabPatterns) : mktLabel(it.m, it.ml);
+      tdSecond.appendChild(pMain);
+      tdSecond.appendChild(pSub);
+    }
+    row.appendChild(tdSecond);
+
+    const tdPrice = document.createElement("td");
+    tdPrice.className = "num";
+    tdPrice.textContent = fmtNum(it.lp);
+    row.appendChild(tdPrice);
+
+    const tdChg = document.createElement("td");
+    tdChg.className = "num " + (it.cp > 0 ? "c-up" : it.cp < 0 ? "c-down" : "c-neutral");
+    tdChg.textContent = fmtPct(it.cp);
+    row.appendChild(tdChg);
+    return row;
+  }
+
   function renderWatchlist() {
     const t = tr();
     const customWl = getActiveCustomWatchlist();
@@ -7107,86 +7291,81 @@
     }
 
     const isPatternMode = state.wlTab === "patterns";
+    const groupSectors = shouldGroupWatchlistBySector();
+    const hasSearch = Boolean(state.filters.search && state.filters.search.trim());
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < state.filtered.length; i += 1) {
-      const it = state.filtered[i];
-      const row = document.createElement("tr");
-      row.dataset.id = it.id;
-      row.dataset.idx = String(i);
-      if (it.id === state.selectedId) row.className = "selected";
 
-      const tdSym = document.createElement("td");
-      const symWrap = document.createElement("div");
-      symWrap.className = "sym-row";
-
-      const star = document.createElement("button");
-      star.type = "button";
-      star.className = "star-btn";
-      star.dataset.favSym = it.s;
-      updateFavStar(star, it.s);
-      symWrap.appendChild(star);
-
-      const sMain = document.createElement("span");
-      sMain.className = "sym-main";
-      sMain.textContent = it.s;
-      symWrap.appendChild(sMain);
-
-      if (customWl) {
-        const rmBtn = document.createElement("button");
-        rmBtn.type = "button";
-        rmBtn.className = "wl-rm-btn";
-        rmBtn.dataset.rmWlSym = it.s;
-        rmBtn.title = t.deleteBtn || "Remove";
-        rmBtn.textContent = "×";
-        symWrap.appendChild(rmBtn);
+    if (!groupSectors) {
+      for (let i = 0; i < state.filtered.length; i += 1) {
+        frag.appendChild(buildWatchlistStockRow(state.filtered[i], i, isPatternMode, customWl, t));
       }
-      tdSym.appendChild(symWrap);
+      els.tbody.appendChild(frag);
+      return;
+    }
 
-      const sSub = document.createElement("span");
-      sSub.className = "sym-sub";
-      sSub.textContent = mktLabel(it.m, it.ml) + " · " + tfLabel(it.tf);
-      tdSym.appendChild(sSub);
-      row.appendChild(tdSym);
-
-      const tdSecond = document.createElement("td");
-      const pMain = document.createElement("span");
-      if (isPatternMode) {
-        pMain.className = "pat-cell-main " + (it.d === "bullish" ? "c-up" : it.d === "bearish" ? "c-down" : "c-neutral");
-        pMain.textContent = patLabel(it.p);
-        if (it.mtf) {
-          const mtfBadge = document.createElement("span");
-          mtfBadge.className = "mtf-tag";
-          mtfBadge.textContent = "★ MTF";
-          pMain.appendChild(mtfBadge);
+    // Group rows by sector (state.filtered is already ordered by sector)
+    let idx = 0;
+    while (idx < state.filtered.length) {
+      const firstIt = state.filtered[idx];
+      const secKey = getItemSectorKey(firstIt);
+      const secLabel = getItemSectorLabel(firstIt, secKey);
+      const startIdx = idx;
+      let sumCp = 0;
+      let cntCp = 0;
+      while (idx < state.filtered.length && getItemSectorKey(state.filtered[idx]) === secKey) {
+        const cVal = Number(state.filtered[idx].cp);
+        if (Number.isFinite(cVal)) {
+          sumCp += cVal;
+          cntCp += 1;
         }
-        const pSub = document.createElement("span");
-        pSub.className = "pat-cell-sub";
-        pSub.textContent = it.st === "breakout" ? t.breakoutShort : t.forming;
-        tdSecond.appendChild(pMain);
-        tdSecond.appendChild(pSub);
-      } else {
-        pMain.className = "pat-cell-main";
-        pMain.textContent = state.lang === "en" && it.ne ? it.ne : it.n;
-        pMain.title = pMain.textContent;
-        const pSub = document.createElement("span");
-        pSub.className = "pat-cell-sub";
-        pSub.textContent = it.sc > 0 ? (it.sc + " " + t.tabPatterns) : mktLabel(it.m, it.ml);
-        tdSecond.appendChild(pMain);
-        tdSecond.appendChild(pSub);
+        idx += 1;
       }
-      row.appendChild(tdSecond);
+      const groupCount = idx - startIdx;
+      const avgCp = cntCp > 0 ? (sumCp / cntCp) : null;
+      const isCollapsed = !hasSearch && state.collapsedSectors.has(secKey);
 
-      const tdPrice = document.createElement("td");
-      tdPrice.className = "num";
-      tdPrice.textContent = fmtNum(it.lp);
-      row.appendChild(tdPrice);
+      const hRow = document.createElement("tr");
+      hRow.className = "wl-sector-row" + (isCollapsed ? " collapsed" : "");
+      hRow.dataset.sectorKey = secKey;
+      const hTd = document.createElement("td");
+      hTd.colSpan = 4;
 
-      const tdChg = document.createElement("td");
-      tdChg.className = "num " + (it.cp > 0 ? "c-up" : it.cp < 0 ? "c-down" : "c-neutral");
-      tdChg.textContent = fmtPct(it.cp);
-      row.appendChild(tdChg);
+      const inner = document.createElement("div");
+      inner.className = "wl-sector-inner";
 
-      frag.appendChild(row);
+      const startBox = document.createElement("div");
+      startBox.className = "wl-sector-start";
+      const chev = document.createElement("span");
+      chev.className = "wl-sector-chev";
+      chev.setAttribute("aria-hidden", "true");
+      chev.textContent = "▾";
+      const title = document.createElement("span");
+      title.className = "wl-sector-title";
+      title.textContent = secLabel;
+      const cnt = document.createElement("span");
+      cnt.className = "wl-sector-cnt";
+      cnt.textContent = String(groupCount);
+      startBox.appendChild(chev);
+      startBox.appendChild(title);
+      startBox.appendChild(cnt);
+      inner.appendChild(startBox);
+
+      if (avgCp !== null) {
+        const chg = document.createElement("span");
+        chg.className = "wl-sector-chg " + (avgCp > 0.005 ? "c-up" : avgCp < -0.005 ? "c-down" : "c-neutral");
+        chg.textContent = fmtPct(avgCp);
+        inner.appendChild(chg);
+      }
+
+      hTd.appendChild(inner);
+      hRow.appendChild(hTd);
+      frag.appendChild(hRow);
+
+      if (!isCollapsed) {
+        for (let k = startIdx; k < idx; k += 1) {
+          frag.appendChild(buildWatchlistStockRow(state.filtered[k], k, isPatternMode, customWl, t));
+        }
+      }
     }
     els.tbody.appendChild(frag);
   }
@@ -8484,8 +8663,28 @@
       else if (ev.key === "Escape") { ev.preventDefault(); closeTextModal(false); }
     });
 
-    // Watchlist clicks + hover prefetch
+    // Watchlist clicks + sector collapse/expand + hover prefetch
+    const wlGroupSectorBtn = document.getElementById("wl-group-sector-btn");
+    if (wlGroupSectorBtn) {
+      wlGroupSectorBtn.addEventListener("click", function () {
+        state.groupBySector = !state.groupBySector;
+        try { window.localStorage.setItem("zg_wl_group_sector", state.groupBySector ? "1" : "0"); } catch (_) {}
+        syncSectorGroupBtn();
+        applyFilters();
+      });
+    }
+
     els.tbody.addEventListener("click", function (ev) {
+      const secRow = ev.target.closest("tr[data-sector-key]");
+      if (secRow) {
+        const key = secRow.dataset.sectorKey;
+        if (key) {
+          if (state.collapsedSectors.has(key)) state.collapsedSectors.delete(key);
+          else state.collapsedSectors.add(key);
+          renderWatchlist();
+        }
+        return;
+      }
       const rmBtn = ev.target.closest("button[data-rm-wl-sym]");
       if (rmBtn) {
         ev.stopPropagation();
@@ -8855,7 +9054,7 @@
       state.symbolByCode.clear();
       for (let i = 0; i < sItems.length; i += 1) {
         const it = sItems[i];
-        it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + it.ml).toLowerCase();
+        it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + it.ml + " " + (it.sec || "") + " " + (it.sece || "")).toLowerCase();
         state.symbolByCode.set(it.s, it);
       }
       for (let i = 0; i < pItems.length; i += 1) {
@@ -8865,10 +9064,12 @@
           if (symRef.n) it.n = symRef.n;
           if (symRef.ne) it.ne = symRef.ne;
           if (symRef.f) it.f = symRef.f;
+          if (symRef.sec) it.sec = symRef.sec;
+          if (symRef.sece) it.sece = symRef.sece;
         }
         const arP = (window.APP_I18N && window.APP_I18N.ar.patterns[it.p]) || "";
         const enP = (window.APP_I18N && window.APP_I18N.en.patterns[it.p]) || "";
-        it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + arP + " " + enP).toLowerCase();
+        it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + (it.sec || "") + " " + arP + " " + enP).toLowerCase();
         state.byId.set(it.id, it);
       }
 
@@ -8925,7 +9126,7 @@
           });
 
       const loadSymbols = window.ZGCache
-        ? window.ZGCache.fetchJsonSWR("data/symbols.json", "meta:symbols", {
+        ? window.ZGCache.fetchJsonSWR("data/symbols.json", "meta:symbols:v2", {
             ttlMs: window.ZGCache.DEFAULT_META_TTL_MS,
             noCache: true,
             onUpdate: function (freshS) {

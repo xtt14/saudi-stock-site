@@ -1287,6 +1287,134 @@ body {
   contain-intrinsic-size: 44px;
 }
 
+/* Watchlist Sector Grouping Toggle & Sticky Group Headers */
+.mini-pill-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mini-pill-btn svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  flex-shrink: 0;
+}
+
+.mini-pill-btn:hover {
+  background: var(--hover);
+  color: var(--text-strong);
+  border-color: var(--border-strong);
+}
+
+.mini-pill-btn.active-soft {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(59, 130, 246, 0.36);
+}
+
+.wl-table tbody tr.wl-sector-row {
+  cursor: pointer;
+  background: var(--surface-alt);
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
+  content-visibility: visible;
+}
+
+.wl-table tbody tr.wl-sector-row:hover {
+  background: var(--hover);
+}
+
+.wl-table tbody tr.wl-sector-row td {
+  padding: 5px 9px;
+  position: sticky;
+  top: 29px;
+  z-index: 2;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.wl-table tbody tr.wl-sector-row:hover td {
+  background: var(--hover);
+}
+
+.wl-sector-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wl-sector-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wl-sector-chev {
+  font-size: 10px;
+  color: var(--accent);
+  width: 11px;
+  text-align: center;
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+
+.wl-sector-row.collapsed .wl-sector-chev {
+  transform: rotate(-90deg);
+}
+
+[dir="rtl"] .wl-sector-row.collapsed .wl-sector-chev {
+  transform: rotate(90deg);
+}
+
+.wl-sector-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-sector-cnt {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 0 6px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.wl-sector-chg {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* Elevated Asset Details Card */
 .details-pane {
   padding: 11px 12px;
