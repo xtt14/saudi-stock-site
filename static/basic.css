@@ -1865,6 +1865,82 @@ body {
   cursor: grabbing;
 }
 
+.draw-tool-label.dp-lbl-demand {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.draw-tool-label.dp-lbl-supply {
+  color: #f43f5e;
+  background: rgba(244, 63, 94, 0.14);
+}
+
+.dp-opacity-wrap,
+.dp-pos-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dp-mini-lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dp-range {
+  width: 56px;
+  height: 4px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dp-range-val {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+  min-width: 28px;
+  text-align: center;
+}
+
+.dp-pos-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 1px;
+}
+
+.dp-pos-btn {
+  appearance: none;
+  height: 22px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.dp-pos-btn:hover {
+  color: var(--text-strong);
+  background: var(--hover);
+}
+
+.dp-pos-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
 .color-swatches {
   display: inline-flex;
   align-items: center;
@@ -3044,27 +3120,75 @@ body {
 /* Floating Favorite Drawing Tools Bar */
 .fav-draw-bar {
   position: absolute;
-  bottom: 14px;
-  right: 68px;
-  z-index: 6;
+  bottom: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 20px);
+  z-index: 24;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 3px 5px;
-  background: var(--surface-elev);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--shadow-dd);
+  padding: 4px 7px;
+  background: rgba(16, 23, 36, 0.90);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  user-select: none;
+  touch-action: none;
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+
+[data-theme="light"] .fav-draw-bar {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.fav-draw-bar.is-moved {
+  transform: none;
+}
+
+.fav-draw-bar.dragging {
+  cursor: grabbing;
+  border-color: rgba(59, 130, 246, 0.65);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(59, 130, 246, 0.28);
+}
+
+.fav-draw-bar.dragging .fav-drag-handle {
+  cursor: grabbing;
+  color: var(--accent);
 }
 
 .fav-draw-bar .tool-btn {
   width: 28px;
   height: 28px;
+  border-radius: 7px;
 }
 
 .fav-draw-bar .tool-btn svg {
   width: 15px;
   height: 15px;
+}
+
+.fav-draw-bar .tool-btn.tool-demand {
+  color: #10b981;
+}
+
+.fav-draw-bar .tool-btn.tool-demand.active {
+  background: rgba(16, 185, 129, 0.20);
+  color: #10b981;
+}
+
+.fav-draw-bar .tool-btn.tool-supply {
+  color: #f43f5e;
+}
+
+.fav-draw-bar .tool-btn.tool-supply.active {
+  background: rgba(244, 63, 94, 0.20);
+  color: #f43f5e;
 }
 
 .flyout-row-wrap {
@@ -4752,10 +4876,6 @@ html[dir="ltr"] .cs-switch-input:checked + .cs-switch-track::after {
 }
 
 /* Keep floating Favorite Bar & Bar Replay Strip clear of time axis and chart headline */
-.fav-draw-bar {
-  bottom: 38px;
-}
-
 .replay-bar {
   top: auto;
   bottom: 42px;

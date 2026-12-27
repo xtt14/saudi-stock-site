@@ -18,7 +18,7 @@
   const MAX_IND_TEMPLATES = 6;
   const MACRO_TF_MONTHS = { "3M": 3, "6M": 6, "12M": 12 };
   const COMPARE_COLORS = ["#f59e0b", "#a855f7", "#06b6d4"];
-  const DEFAULT_FAV_TOOLS = ["trendline", "hline", "rect", "fib", "price_range", "frvp", "long_pos", "measure"];
+  const DEFAULT_FAV_TOOLS = ["trendline", "hline", "demand_zone", "supply_zone", "fib", "price_range", "frvp", "long_pos"];
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   const VALID_CHART_TYPES = new Set(["candles", "hollow", "heikin_ashi", "bars", "line", "area"]);
   const VALID_PRICE_MODES = new Set(["normal", "log", "percent"]);
@@ -166,6 +166,8 @@
     { kind: "tool", id: "fib", paths: ["M3 4h15", "M3 8.5h15", "M3 13h15", "M3 17.5h15"] },
     { kind: "tool", id: "fib_ext", paths: ["M3 16l5-9 4 5 6-8", "M11 6h8", "M11 10h8"] },
     { kind: "sep" },
+    { kind: "tool", id: "demand_zone", paths: ["M3 5.5h14", "M3 15.5h14", "M3 5.5v10", "M10 13.5v-5.5", "M7.5 10.5L10 8l2.5 2.5"] },
+    { kind: "tool", id: "supply_zone", paths: ["M3 5.5h14", "M3 15.5h14", "M3 5.5v10", "M10 7.5v5.5", "M7.5 10.5L10 13l2.5-2.5"] },
     { kind: "tool", id: "rect", paths: ["M4 5h13v11H4z"] },
     { kind: "tool", id: "triangle", paths: ["M10.5 4L18 17H3z"] },
     { kind: "tool", id: "ellipse", ellipses: [[10.5, 10.5, 7, 5]] },
@@ -195,7 +197,7 @@
     { id: "cursor", tools: ["cursor"] },
     { id: "lines", i18nKey: "drawGroupLines", tools: ["trendline", "ray", "extended", "arrow", "hline", "hray", "vline", "channel", "pitchfork"] },
     { id: "fibs", i18nKey: "drawGroupFib", tools: ["fib", "fib_ext"] },
-    { id: "shapes", i18nKey: "drawGroupShapes", tools: ["rect", "triangle", "ellipse", "polyline", "brush"] },
+    { id: "shapes", i18nKey: "drawGroupShapes", tools: ["demand_zone", "supply_zone", "rect", "triangle", "ellipse", "polyline", "brush"] },
     { id: "notes", i18nKey: "drawGroupNotes", tools: ["text", "callout"] },
     { id: "trade", i18nKey: "drawGroupTrade", tools: ["long_pos", "short_pos"] },
     { id: "measure", i18nKey: "drawGroupMeasure", tools: ["price_range", "date_price_range", "date_range", "frvp", "avwap", "measure"] },
@@ -345,6 +347,7 @@
     editingDrawingPaneIdx: 0,
     syncingDrawState: false,
     drawPropsPos: null,
+    favBarPos: null,
     authUI: null,
     activeChartKey: "",
     renderSeq: 0,
@@ -434,6 +437,10 @@
     drawLogTrade: document.getElementById("draw-log-trade"),
     drawCustomColor: document.getElementById("draw-custom-color"),
     drawTplSelect: document.getElementById("draw-tpl-select"),
+    drawOpacityWrap: document.getElementById("draw-opacity-wrap"),
+    drawFillOpacity: document.getElementById("draw-fill-opacity"),
+    drawFillOpacityVal: document.getElementById("draw-fill-opacity-val"),
+    drawLabelPosWrap: document.getElementById("draw-label-pos-wrap"),
     drawSelActions: document.getElementById("draw-sel-actions"),
     drawExtRight: document.getElementById("draw-ext-right"),
     drawExtLeft: document.getElementById("draw-ext-left"),
@@ -463,6 +470,8 @@
     dsOpacityVal: document.getElementById("ds-opacity-val"),
     dsFillSection: document.getElementById("ds-fill-section"),
     dsFillEnabled: document.getElementById("ds-fill-enabled"),
+    dsLabelPosRow: document.getElementById("ds-label-pos-row"),
+    dsLabelPos: document.getElementById("ds-label-pos"),
     dsFillColor: document.getElementById("ds-fill-color"),
     dsFillOpacity: document.getElementById("ds-fill-opacity"),
     dsFillOpacityVal: document.getElementById("ds-fill-opacity-val"),
@@ -1926,6 +1935,149 @@
     els.drawFlyout.style.left = left + "px";
   }
 
+  const FAV_BAR_POS_KEY = "zg_fav_bar_pos_v1";
+
+  function loadFavBarPos() {
+    try {
+      const raw = window.localStorage.getItem(FAV_BAR_POS_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj && Number.isFinite(Number(obj.x)) && Number.isFinite(Number(obj.y))) {
+        return { x: Number(obj.x), y: Number(obj.y) };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveFavBarPos(pos) {
+    state.favBarPos = pos;
+    try {
+      if (!pos) window.localStorage.removeItem(FAV_BAR_POS_KEY);
+      else window.localStorage.setItem(FAV_BAR_POS_KEY, JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y) }));
+    } catch (_) {}
+  }
+
+  function applyFavBarPosition() {
+    if (!els.favDrawBar || els.favDrawBar.classList.contains("hidden")) return;
+    const stage = els.chartStage || els.favDrawBar.parentElement;
+    if (!stage) return;
+    if (!state.favBarPos) {
+      els.favDrawBar.classList.remove("is-moved");
+      els.favDrawBar.style.left = "";
+      els.favDrawBar.style.top = "";
+      els.favDrawBar.style.right = "";
+      els.favDrawBar.style.bottom = "";
+      return;
+    }
+    els.favDrawBar.classList.add("is-moved");
+    const sw = stage.clientWidth || window.innerWidth;
+    const sh = stage.clientHeight || window.innerHeight;
+    const bw = els.favDrawBar.offsetWidth || 260;
+    const bh = els.favDrawBar.offsetHeight || 36;
+    const maxX = Math.max(8, sw - bw - 8);
+    const maxY = Math.max(8, sh - bh - 44);
+    const clampedX = Math.max(8, Math.min(maxX, state.favBarPos.x));
+    const clampedY = Math.max(8, Math.min(maxY, state.favBarPos.y));
+    els.favDrawBar.style.left = Math.round(clampedX) + "px";
+    els.favDrawBar.style.top = Math.round(clampedY) + "px";
+    els.favDrawBar.style.right = "auto";
+    els.favDrawBar.style.bottom = "auto";
+  }
+
+  function bindFavBarDrag() {
+    if (!els.favDrawBar) return;
+    state.favBarPos = loadFavBarPos();
+    let drag = null;
+    let lastHandleDownMs = 0;
+
+    const resetPos = function () {
+      drag = null;
+      els.favDrawBar.classList.remove("dragging");
+      saveFavBarPos(null);
+      applyFavBarPosition();
+    };
+
+    els.favDrawBar.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0) return;
+      const onGrip = Boolean(ev.target.closest("#fav-draw-drag"));
+      const onToolBtn = Boolean(ev.target.closest("button[data-fav-draw-tool]"));
+      if (onToolBtn && !onGrip) return;
+      const stage = els.chartStage || els.favDrawBar.parentElement;
+      if (!stage) return;
+
+      if (onGrip) {
+        const now = Date.now();
+        if (now - lastHandleDownMs <= 380) {
+          lastHandleDownMs = 0;
+          ev.preventDefault();
+          ev.stopPropagation();
+          resetPos();
+          return;
+        }
+        lastHandleDownMs = now;
+      }
+
+      ev.stopPropagation();
+      const stageRect = stage.getBoundingClientRect();
+      const barRect = els.favDrawBar.getBoundingClientRect();
+      drag = {
+        startX: ev.clientX,
+        startY: ev.clientY,
+        origLeft: barRect.left - stageRect.left,
+        origTop: barRect.top - stageRect.top,
+        moved: false,
+      };
+    });
+
+    window.addEventListener("pointermove", function (ev) {
+      if (!drag) return;
+      const dx = ev.clientX - drag.startX;
+      const dy = ev.clientY - drag.startY;
+      if (!drag.moved) {
+        if (Math.hypot(dx, dy) < 3) return;
+        drag.moved = true;
+        lastHandleDownMs = 0;
+        els.favDrawBar.classList.add("dragging");
+      }
+      const stage = els.chartStage || els.favDrawBar.parentElement;
+      if (!stage) return;
+      const sw = stage.clientWidth || window.innerWidth;
+      const sh = stage.clientHeight || window.innerHeight;
+      const bw = els.favDrawBar.offsetWidth || 260;
+      const bh = els.favDrawBar.offsetHeight || 36;
+      const nx = Math.max(8, Math.min(Math.max(8, sw - bw - 8), drag.origLeft + dx));
+      const ny = Math.max(8, Math.min(Math.max(8, sh - bh - 44), drag.origTop + dy));
+      state.favBarPos = { x: nx, y: ny };
+      els.favDrawBar.classList.add("is-moved");
+      els.favDrawBar.style.left = Math.round(nx) + "px";
+      els.favDrawBar.style.top = Math.round(ny) + "px";
+      els.favDrawBar.style.right = "auto";
+      els.favDrawBar.style.bottom = "auto";
+    });
+
+    const endDrag = function () {
+      if (!drag) return;
+      const didMove = drag.moved;
+      drag = null;
+      els.favDrawBar.classList.remove("dragging");
+      if (didMove && state.favBarPos) {
+        saveFavBarPos(state.favBarPos);
+      }
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+
+    els.favDrawBar.addEventListener("dblclick", function (ev) {
+      if (!ev.target.closest("#fav-draw-drag")) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      resetPos();
+    });
+
+    window.addEventListener("resize", applyFavBarPosition);
+    window.requestAnimationFrame(applyFavBarPosition);
+  }
+
   function renderFavDrawBar() {
     if (!els.favDrawBar) return;
     const tools = Array.isArray(state.chartSettings.favTools) ? state.chartSettings.favTools : [];
@@ -1935,13 +2087,41 @@
     const t = tr();
     const curTool = state.drawingManager ? state.drawingManager.activeTool : "cursor";
     clearNode(els.favDrawBar);
+
+    // 6-dot drag grip handle
+    const grip = document.createElement("button");
+    grip.id = "fav-draw-drag";
+    grip.type = "button";
+    grip.className = "dp-drag-handle fav-drag-handle";
+    grip.title = state.lang === "en" ? "Drag to move bar (double-click to reset)" : "اسحب لتحريك الشريط (دبل كلك لإعادة الموقع)";
+    grip.setAttribute("aria-label", "Move favorite tools bar");
+    const gripSvg = document.createElementNS(SVG_NS, "svg");
+    gripSvg.setAttribute("viewBox", "0 0 12 16");
+    gripSvg.setAttribute("aria-hidden", "true");
+    const dots = [[3.5, 3.5], [8.5, 3.5], [3.5, 8], [8.5, 8], [3.5, 12.5], [8.5, 12.5]];
+    for (let d = 0; d < dots.length; d += 1) {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", String(dots[d][0]));
+      c.setAttribute("cy", String(dots[d][1]));
+      c.setAttribute("r", "1.15");
+      gripSvg.appendChild(c);
+    }
+    grip.appendChild(gripSvg);
+    els.favDrawBar.appendChild(grip);
+
+    const sep = document.createElement("span");
+    sep.className = "dp-sep";
+    sep.setAttribute("aria-hidden", "true");
+    els.favDrawBar.appendChild(sep);
+
     for (let i = 0; i < tools.length; i += 1) {
       const tid = tools[i];
       const spec = TOOL_SPEC_BY_ID[tid];
       if (!spec) continue;
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "tool-btn" + (curTool === tid ? " active" : "");
+      const extraCls = tid === "demand_zone" ? " tool-demand" : (tid === "supply_zone" ? " tool-supply" : "");
+      btn.className = "tool-btn" + extraCls + (curTool === tid ? " active" : "");
       btn.dataset.favDrawTool = tid;
       const tip = (t.tools && t.tools[tid]) || tid;
       btn.title = tip;
@@ -1949,6 +2129,7 @@
       btn.appendChild(buildSvgIcon(spec));
       els.favDrawBar.appendChild(btn);
     }
+    window.requestAnimationFrame(applyFavBarPosition);
   }
 
   function toggleFavDrawingTool(tid) {
@@ -2174,7 +2355,6 @@
       const stageRect = stage.getBoundingClientRect();
       const barRect = els.drawProps.getBoundingClientRect();
       drag = {
-        pointerId: ev.pointerId,
         startX: ev.clientX,
         startY: ev.clientY,
         origLeft: barRect.left - stageRect.left,
@@ -2183,7 +2363,7 @@
       };
     });
 
-    els.drawProps.addEventListener("pointermove", function (ev) {
+    window.addEventListener("pointermove", function (ev) {
       if (!drag) return;
       const dx = ev.clientX - drag.startX;
       const dy = ev.clientY - drag.startY;
@@ -2192,7 +2372,6 @@
         drag.moved = true;
         lastHandleDownMs = 0;
         els.drawProps.classList.add("dragging");
-        try { els.drawProps.setPointerCapture(drag.pointerId); } catch (_) {}
       }
       const stage = els.chartStage || els.drawProps.parentElement;
       if (!stage) return;
@@ -2210,19 +2389,17 @@
       els.drawProps.style.bottom = "auto";
     });
 
-    const endDrag = function (ev) {
+    const endDrag = function () {
       if (!drag) return;
       const didMove = drag.moved;
-      const pid = drag.pointerId;
       drag = null;
       els.drawProps.classList.remove("dragging");
-      if (didMove) {
-        try { els.drawProps.releasePointerCapture(pid); } catch (_) {}
-        if (state.drawPropsPos) saveDrawPropsPos(state.drawPropsPos);
+      if (didMove && state.drawPropsPos) {
+        saveDrawPropsPos(state.drawPropsPos);
       }
     };
-    els.drawProps.addEventListener("pointerup", endDrag);
-    els.drawProps.addEventListener("pointercancel", endDrag);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
 
     if (els.drawPropsDrag) {
       els.drawPropsDrag.addEventListener("dblclick", function (ev) {
@@ -2303,7 +2480,13 @@
     dm.setMagnet(src.magnet, true);
     dm.setLocked(src.locked, true);
     dm.setHidden(src.hidden, true);
-    dm.setDefaultStyle({ color: src.defaultColor, width: src.defaultWidth, lineStyle: src.defaultLineStyle });
+    dm.setDefaultStyle({
+      color: src.defaultColor,
+      width: src.defaultWidth,
+      lineStyle: src.defaultLineStyle,
+      labelPos: src.defaultLabelPos,
+      fillOpacity: src.defaultZoneFillOpacity,
+    });
     dm.setRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct }, true);
     if (src.activeTemplate) dm.setActiveTemplate(src.activeTemplate, true);
     dm.setTool(src.activeTool, true);
@@ -2453,8 +2636,11 @@
       const activeType = ds.selected ? ds.selected.type : ds.tool;
       const rawToolLabel = (t.tools && t.tools[activeType]) || activeType;
       els.drawToolLabel.textContent = rawToolLabel.split(" (")[0].split(" — ")[0].trim();
+      els.drawToolLabel.classList.toggle("dp-lbl-demand", activeType === "demand_zone");
+      els.drawToolLabel.classList.toggle("dp-lbl-supply", activeType === "supply_zone");
 
-      const curColor = (ds.selected && ds.selected.color) || ds.color;
+      const defaultColForTool = activeType === "demand_zone" ? "#089981" : (activeType === "supply_zone" ? "#f23645" : ds.color);
+      const curColor = (ds.selected && ds.selected.color) || defaultColForTool;
       const curWidth = String((ds.selected && ds.selected.width) || ds.width);
       const curStyle = (ds.selected && ds.selected.lineStyle) || ds.lineStyle;
 
@@ -2465,6 +2651,36 @@
       els.drawWidth.value = curWidth;
       els.drawLineStyle.value = curStyle;
       if (els.drawCustomColor && /^#[0-9a-fA-F]{6}$/.test(curColor)) els.drawCustomColor.value = curColor;
+
+      // Quick fill transparency slider for zones / boxes / fibs
+      const showOpacity = FILLABLE_DRAW_TYPES.has(activeType);
+      if (els.drawOpacityWrap) {
+        els.drawOpacityWrap.classList.toggle("hidden", !showOpacity);
+        if (showOpacity) {
+          const defFo = (activeType === "demand_zone" || activeType === "supply_zone")
+            ? (typeof ds.fillOpacity === "number" ? ds.fillOpacity : 0.20)
+            : (activeType === "long_pos" || activeType === "short_pos" ? 0.22 : 0.14);
+          const curFo = (ds.selected && typeof ds.selected.fillOpacity === "number") ? ds.selected.fillOpacity : defFo;
+          const pct = Math.round(curFo * 100);
+          if (els.drawFillOpacity && document.activeElement !== els.drawFillOpacity) els.drawFillOpacity.value = String(pct);
+          if (els.drawFillOpacityVal) els.drawFillOpacityVal.textContent = pct + "%";
+        }
+      }
+
+      // Quick price label alignment pills (Right / Center / Left) for Demand/Supply Zones & Fibs
+      const showLabelPos = LABEL_POS_DRAW_TYPES.has(activeType);
+      if (els.drawLabelPosWrap) {
+        els.drawLabelPosWrap.classList.toggle("hidden", !showLabelPos);
+        if (showLabelPos) {
+          const defAlign = (activeType === "fib" || activeType === "fib_ext") ? "left" : "right";
+          const curAlign = (ds.selected && ds.selected.labelPos) || ds.labelPos || defAlign;
+          const posBtns = els.drawLabelPosWrap.querySelectorAll("button[data-label-pos]");
+          for (let i = 0; i < posBtns.length; i += 1) {
+            posBtns[i].classList.toggle("active", posBtns[i].dataset.labelPos === curAlign);
+          }
+        }
+      }
+
       els.drawDeleteSel.classList.toggle("hidden", !ds.selected);
       els.drawDone.classList.toggle("hidden", ds.tool !== "polyline");
 
@@ -2472,11 +2688,13 @@
       if (els.drawSelActions) {
         els.drawSelActions.classList.toggle("hidden", !sel);
         if (sel) {
-          const canExtR = ["trendline", "ray", "extended", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"].indexOf(sel.type) !== -1;
-          const canExtL = ["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext", "price_range"].indexOf(sel.type) !== -1;
+          const isZone = sel.type === "demand_zone" || sel.type === "supply_zone";
+          const canExtR = ["trendline", "ray", "extended", "channel", "rect", "demand_zone", "supply_zone", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"].indexOf(sel.type) !== -1;
+          const canExtL = ["trendline", "ray", "extended", "hray", "channel", "rect", "demand_zone", "supply_zone", "fib", "fib_ext", "price_range"].indexOf(sel.type) !== -1;
           if (els.drawExtRight) {
             els.drawExtRight.classList.toggle("hidden", !canExtR);
-            els.drawExtRight.classList.toggle("active", Boolean(sel.extendRight || sel.type === "ray" || sel.type === "extended"));
+            const isExtR = isZone ? (sel.extendRight !== false) : Boolean(sel.extendRight || sel.type === "ray" || sel.type === "extended");
+            els.drawExtRight.classList.toggle("active", isExtR);
           }
           if (els.drawExtLeft) {
             els.drawExtLeft.classList.toggle("hidden", !canExtL);
@@ -2499,9 +2717,13 @@
         }
       }
 
-      if (els.drawTplSelect && document.activeElement !== els.drawTplSelect) {
-        if (!sel && ds.activeTemplateId) els.drawTplSelect.value = ds.activeTemplateId;
-        else if (!ds.activeTemplateId) els.drawTplSelect.value = "";
+      if (els.drawTplSelect) {
+        const hideTpl = activeType === "demand_zone" || activeType === "supply_zone";
+        els.drawTplSelect.classList.toggle("hidden", hideTpl);
+        if (!hideTpl && document.activeElement !== els.drawTplSelect) {
+          if (!sel && ds.activeTemplateId) els.drawTplSelect.value = ds.activeTemplateId;
+          else if (!ds.activeTemplateId) els.drawTplSelect.value = "";
+        }
       }
 
       const isPosTool = activeType === "long_pos" || activeType === "short_pos";
@@ -2753,9 +2975,10 @@
   // =========================================================================
   // Per-Drawing Settings Modal, Object Tree & Keyboard Shortcuts Guide
   // =========================================================================
-  const FILLABLE_DRAW_TYPES = new Set(["rect", "channel", "triangle", "ellipse", "pitchfork", "fib", "long_pos", "short_pos", "price_range", "date_range", "date_price_range", "frvp", "measure", "text"]);
-  const EXTENDABLE_DRAW_TYPES = new Set(["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"]);
-  const MIDLINE_DRAW_TYPES = new Set(["rect", "channel", "price_range", "avwap"]);
+  const FILLABLE_DRAW_TYPES = new Set(["rect", "demand_zone", "supply_zone", "channel", "triangle", "ellipse", "pitchfork", "fib", "long_pos", "short_pos", "price_range", "date_range", "date_price_range", "frvp", "measure", "text"]);
+  const EXTENDABLE_DRAW_TYPES = new Set(["trendline", "ray", "extended", "hray", "channel", "rect", "demand_zone", "supply_zone", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"]);
+  const MIDLINE_DRAW_TYPES = new Set(["rect", "demand_zone", "supply_zone", "channel", "price_range", "avwap"]);
+  const LABEL_POS_DRAW_TYPES = new Set(["demand_zone", "supply_zone", "fib", "fib_ext"]);
   const ALL_FIB_RETRACE_OPTS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618];
   const ALL_FIB_EXT_OPTS = [0, 0.5, 0.618, 1, 1.272, 1.618, 2, 2.618];
 
@@ -2804,7 +3027,7 @@
       if (els.dsFillEnabled) els.dsFillEnabled.checked = drawing.fillEnabled !== false;
       const fc = drawing.fillColor || col;
       if (els.dsFillColor) els.dsFillColor.value = /^#[0-9a-fA-F]{6}$/.test(fc) ? fc : "#2962ff";
-      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : 0.14;
+      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : ((drawing.type === "demand_zone" || drawing.type === "supply_zone") ? 0.20 : 0.14);
       const foPct = Math.round((typeof drawing.fillOpacity === "number" ? drawing.fillOpacity : defFill) * 100);
       if (els.dsFillOpacity) els.dsFillOpacity.value = String(foPct);
       if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = foPct + "%";
@@ -2813,7 +3036,8 @@
     const canExt = EXTENDABLE_DRAW_TYPES.has(drawing.type);
     if (els.dsExtendSection) els.dsExtendSection.classList.toggle("hidden", !canExt);
     if (canExt) {
-      if (els.dsExtendRight) els.dsExtendRight.checked = Boolean(drawing.extendRight || drawing.type === "ray" || drawing.type === "extended");
+      const isZone = drawing.type === "demand_zone" || drawing.type === "supply_zone";
+      if (els.dsExtendRight) els.dsExtendRight.checked = isZone ? (drawing.extendRight !== false) : Boolean(drawing.extendRight || drawing.type === "ray" || drawing.type === "extended");
       if (els.dsExtendLeft) els.dsExtendLeft.checked = Boolean(drawing.extendLeft || drawing.type === "extended");
     }
 
@@ -2824,6 +3048,12 @@
     }
 
     if (els.dsShowLabel) els.dsShowLabel.checked = drawing.showLabel !== false;
+    const hasLabelPos = LABEL_POS_DRAW_TYPES.has(drawing.type);
+    if (els.dsLabelPosRow) els.dsLabelPosRow.classList.toggle("hidden", !hasLabelPos);
+    if (hasLabelPos && els.dsLabelPos) {
+      const defPos = (drawing.type === "fib" || drawing.type === "fib_ext") ? "left" : "right";
+      els.dsLabelPos.value = drawing.labelPos || defPos;
+    }
     if (els.dsLabelText) els.dsLabelText.value = (drawing.type === "text" || drawing.type === "callout") ? (drawing.text || "") : (drawing.labelText || "");
     if (els.dsFontSize) els.dsFontSize.value = String(drawing.fontSize || 12);
     if (els.dsLockOne) els.dsLockOne.checked = Boolean(drawing.locked);
@@ -2853,8 +3083,9 @@
           const checked = [];
           const boxes = els.dsFibLevelsGrid.querySelectorAll("input[type='checkbox']:checked");
           for (let k = 0; k < boxes.length; k += 1) checked.push(Number(boxes[k].value));
-          if (state.drawingManager && state.editingDrawingId && checked.length) {
-            state.drawingManager.updateDrawingById(state.editingDrawingId, { fibLevels: checked }, true);
+          const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+          if (editDm && state.editingDrawingId && checked.length) {
+            editDm.updateDrawingById(state.editingDrawingId, { fibLevels: checked }, true);
           }
         });
         const sp = document.createElement("span");
@@ -3028,6 +3259,8 @@
       {
         title: t.scCatDraw || "Drawing Tools",
         items: [
+          ["Ctrl + F", (t.tools && t.tools.demand_zone) || "Demand Zone"],
+          ["Ctrl + D", (t.tools && t.tools.supply_zone) || "Supply Zone"],
           ["Alt + T", (t.tools && t.tools.trendline) || "Trendline"],
           ["Alt + H", (t.tools && t.tools.hline) || "Horizontal Line"],
           ["Alt + V", (t.tools && t.tools.vline) || "Vertical Line"],
@@ -7195,6 +7428,7 @@
     bindDs(els.dsExtendLeft, "change", function () { return { extendLeft: els.dsExtendLeft.checked }; });
     bindDs(els.dsShowMidline, "change", function () { return { showMidline: els.dsShowMidline.checked }; });
     bindDs(els.dsShowLabel, "change", function () { return { showLabel: els.dsShowLabel.checked }; });
+    bindDs(els.dsLabelPos, "change", function () { return { labelPos: els.dsLabelPos.value }; });
     bindDs(els.dsLabelText, "input", function () { return { labelText: els.dsLabelText.value }; });
     bindDs(els.dsFontSize, "change", function () { return { fontSize: Number(els.dsFontSize.value) }; });
     bindDs(els.dsFibReverse, "change", function () { return { reverseFib: els.dsFibReverse.checked }; });
@@ -8059,11 +8293,42 @@
         }
       });
     }
+    if (els.drawFillOpacity) {
+      els.drawFillOpacity.addEventListener("input", function () {
+        const pct = Math.max(0, Math.min(85, Number(els.drawFillOpacity.value) || 0));
+        if (els.drawFillOpacityVal) els.drawFillOpacityVal.textContent = pct + "%";
+        const fo = Number((pct / 100).toFixed(2));
+        const active = getActiveDrawingManager();
+        if (!active) return;
+        const all = getAllDrawingManagers();
+        for (let i = 0; i < all.length; i += 1) {
+          all[i].dm.setDefaultStyle({ fillOpacity: fo });
+        }
+        const sel = active.getSelected();
+        if (sel) {
+          active.updateDrawingById(sel.id, { fillEnabled: pct > 0, fillOpacity: fo }, true);
+        }
+      });
+    }
+    if (els.drawLabelPosWrap) {
+      els.drawLabelPosWrap.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-label-pos]");
+        if (!btn || !state.drawingManager) return;
+        const pos = btn.dataset.labelPos;
+        if (pos === "left" || pos === "center" || pos === "right") {
+          broadcastDrawStyle({ labelPos: pos });
+        }
+      });
+    }
     if (els.drawExtRight) {
       els.drawExtRight.addEventListener("click", function () {
         const dm = getActiveDrawingManager();
         const sel = dm ? dm.getSelected() : null;
-        if (sel) dm.updateDrawingById(sel.id, { extendRight: !sel.extendRight }, false);
+        if (sel) {
+          const isZone = sel.type === "demand_zone" || sel.type === "supply_zone";
+          const curExt = isZone ? (sel.extendRight !== false) : Boolean(sel.extendRight);
+          dm.updateDrawingById(sel.id, { extendRight: !curExt }, false);
+        }
       });
     }
     if (els.drawExtLeft) {
@@ -8235,8 +8500,22 @@
         (document.getElementById("landing-view") && !document.getElementById("landing-view").classList.contains("hidden"));
       if (anyModalOpen) return;
 
-      // Drawing & Tool Keyboard Shortcuts (Alt + Key — uses ev.code so Arabic & English keyboards BOTH work!)
+      // Drawing & Tool Keyboard Shortcuts (uses ev.code so Arabic & English keyboards BOTH work!)
       const activeDm = getActiveDrawingManager();
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && activeDm) {
+        if (ev.code === "KeyF") {
+          ev.preventDefault();
+          closeAllDropdowns(null);
+          broadcastDrawTool("demand_zone");
+          return;
+        }
+        if (ev.code === "KeyD") {
+          ev.preventDefault();
+          closeAllDropdowns(null);
+          broadcastDrawTool("supply_zone");
+          return;
+        }
+      }
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && activeDm) {
         const altTools = {
           KeyT: "trendline",
@@ -8345,6 +8624,7 @@
     bindEvents();
     bindPanelResizers();
     bindDrawPropsDrag();
+    bindFavBarDrag();
 
     if (typeof window.initZeroGreedAuthUI === "function") {
       state.authUI = window.initZeroGreedAuthUI({
