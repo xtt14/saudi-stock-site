@@ -18,22 +18,23 @@
   const MAX_IND_TEMPLATES = 6;
   const MACRO_TF_MONTHS = { "3M": 3, "6M": 6, "12M": 12 };
   const COMPARE_COLORS = ["#f59e0b", "#a855f7", "#06b6d4"];
-  const DEFAULT_FAV_TOOLS = ["trendline", "hline", "rect", "fib", "long_pos", "measure"];
+  const DEFAULT_FAV_TOOLS = ["trendline", "hline", "rect", "fib", "price_range", "frvp", "long_pos", "measure"];
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-  const VALID_CHART_TYPES = new Set(["candles", "hollow", "bars", "line", "area"]);
+  const VALID_CHART_TYPES = new Set(["candles", "hollow", "heikin_ashi", "bars", "line", "area"]);
   const VALID_PRICE_MODES = new Set(["normal", "log", "percent"]);
+  const VALID_UI_SCALES = [0.95, 1, 1.08, 1.16];
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const DEFAULT_CHART_SETTINGS = {
     chartType: "candles",
-    upColor: "#26a69a",
-    downColor: "#ef5350",
+    upColor: "#1fb89a",
+    downColor: "#f05454",
     borderVisible: true,
-    borderUpColor: "#26a69a",
-    borderDownColor: "#ef5350",
+    borderUpColor: "#1fb89a",
+    borderDownColor: "#f05454",
     wickVisible: true,
-    wickUpColor: "#26a69a",
-    wickDownColor: "#ef5350",
+    wickUpColor: "#1fb89a",
+    wickDownColor: "#f05454",
     lastPriceLine: true,
     priceMode: "normal",
     autoScale: true,
@@ -43,18 +44,68 @@
     marginBottom: 8,
     barSpacing: 8,
     useCustomBg: false,
-    bgColor: "#0c0e12",
+    bgColor: "#0a0e16",
     vertGrid: true,
     horzGrid: true,
     useCustomGrid: false,
-    gridColor: "#161a22",
+    gridColor: "#161d2b",
     crosshairMagnet: false,
     watermark: false,
+    chartFontSize: 12,
+    uiScale: 1,
     riskCapital: 100000,
     riskPct: 1,
     showFavBar: true,
     favTools: DEFAULT_FAV_TOOLS.slice(),
     drawTemplates: [],
+  };
+
+  const CHART_THEME_PRESETS = {
+    pro: {
+      theme: "dark",
+      upColor: "#1fb89a", downColor: "#f05454",
+      borderUpColor: "#1fb89a", borderDownColor: "#f05454",
+      wickUpColor: "#1fb89a", wickDownColor: "#f05454",
+      useCustomBg: false, bgColor: "#0b1019",
+      useCustomGrid: false, gridColor: "#161d2b",
+      vertGrid: true, horzGrid: true,
+    },
+    oled: {
+      theme: "dark",
+      upColor: "#22d3aa", downColor: "#ff5c6c",
+      borderUpColor: "#22d3aa", borderDownColor: "#ff5c6c",
+      wickUpColor: "#22d3aa", wickDownColor: "#ff5c6c",
+      useCustomBg: true, bgColor: "#04060a",
+      useCustomGrid: true, gridColor: "#111622",
+      vertGrid: true, horzGrid: true,
+    },
+    classic: {
+      theme: "dark",
+      upColor: "#26a69a", downColor: "#ef5350",
+      borderUpColor: "#26a69a", borderDownColor: "#ef5350",
+      wickUpColor: "#26a69a", wickDownColor: "#ef5350",
+      useCustomBg: true, bgColor: "#131722",
+      useCustomGrid: true, gridColor: "#1e222d",
+      vertGrid: true, horzGrid: true,
+    },
+    emerald: {
+      theme: "dark",
+      upColor: "#34d399", downColor: "#fb7185",
+      borderUpColor: "#34d399", borderDownColor: "#fb7185",
+      wickUpColor: "#34d399", wickDownColor: "#fb7185",
+      useCustomBg: true, bgColor: "#081214",
+      useCustomGrid: true, gridColor: "#122429",
+      vertGrid: false, horzGrid: true,
+    },
+    light: {
+      theme: "light",
+      upColor: "#0d9488", downColor: "#dc2626",
+      borderUpColor: "#0d9488", borderDownColor: "#dc2626",
+      wickUpColor: "#0d9488", wickDownColor: "#dc2626",
+      useCustomBg: false, bgColor: "#ffffff",
+      useCustomGrid: false, gridColor: "#eef2f7",
+      vertGrid: true, horzGrid: true,
+    },
   };
 
   const CRYPTO_INTRADAY_TFS = new Set(["1m", "5m", "15m", "1h", "4h"]);
@@ -124,8 +175,11 @@
     { kind: "sep" },
     { kind: "tool", id: "long_pos", paths: ["M4 4h13v7H4z", "M4 11h13v6H4z", "M10.5 9V6", "M8.5 7.5L10.5 5.5 12.5 7.5"] },
     { kind: "tool", id: "short_pos", paths: ["M4 4h13v6H4z", "M4 10h13v7H4z", "M10.5 12v3", "M8.5 13.5L10.5 15.5 12.5 13.5"] },
-    { kind: "tool", id: "price_range", paths: ["M4 5h13", "M4 16h13", "M10.5 5v11", "M8.5 7.5L10.5 5 12.5 7.5"] },
+    { kind: "tool", id: "price_range", paths: ["M4 4.5h13", "M4 16.5h13", "M10.5 4.5v12", "M8 7.5L10.5 4.5 13 7.5", "M8 13.5L10.5 16.5 13 13.5"] },
+    { kind: "tool", id: "date_price_range", paths: ["M4 4.5h13v12H4z", "M10.5 6.5v8", "M6.5 10.5h8"] },
     { kind: "tool", id: "date_range", paths: ["M4 4v13", "M17 4v13", "M4 10.5h13", "M14.5 8.5L17 10.5 14.5 12.5"] },
+    { kind: "tool", id: "frvp", paths: ["M4 3v15", "M17 3v15", "M4 6h7", "M4 9h11", "M4 12h9", "M4 15h5"] },
+    { kind: "tool", id: "avwap", paths: ["M4 15c3-5 6-6 13-10", "M4 11.5c3-3 6-4 13-6.5"], circles: [[4, 15, 1.8]] },
     { kind: "tool", id: "measure", paths: ["M3 14L14 3l4 4L7 18z", "M7 10l2 2", "M10 7l2 2"] },
     { kind: "sep" },
     { kind: "action", id: "magnet", paths: ["M6 4v7a4.5 4.5 0 0 0 9 0V4", "M4.5 4h3", "M13.5 4h3"] },
@@ -142,7 +196,8 @@
     { id: "fibs", i18nKey: "drawGroupFib", tools: ["fib", "fib_ext"] },
     { id: "shapes", i18nKey: "drawGroupShapes", tools: ["rect", "triangle", "ellipse", "polyline", "brush"] },
     { id: "notes", i18nKey: "drawGroupNotes", tools: ["text", "callout"] },
-    { id: "trade", i18nKey: "drawGroupTrade", tools: ["long_pos", "short_pos", "price_range", "date_range", "measure"] },
+    { id: "trade", i18nKey: "drawGroupTrade", tools: ["long_pos", "short_pos"] },
+    { id: "measure", i18nKey: "drawGroupMeasure", tools: ["price_range", "date_price_range", "date_range", "frvp", "avwap", "measure"] },
   ];
 
   const TOOL_SPEC_BY_ID = {};
@@ -161,6 +216,7 @@
       shapes: "rect",
       notes: "text",
       trade: "long_pos",
+      measure: "price_range",
     },
     activeFlyoutGroup: null,
     editingDrawingId: null,
@@ -210,7 +266,25 @@
       idx: 0,
       timer: null,
       speedMs: 650,
+      paper: {
+        initialBalance: 100000,
+        balance: 100000,
+        pos: null, // { dir: "long"|"short", entry, qty, time }
+        entryLine: null,
+        trades: 0,
+        wins: 0,
+        lastClosed: null,
+      },
     },
+    screener: {
+      view: "heatmap",
+      market: "saudi",
+      filter: "all",
+      search: "",
+      scanning: false,
+      metrics: new Map(), // sym -> { rsi, ema200, aboveEma200, volRatio }
+    },
+    settingsSaveTimer: null,
     qsActiveIdx: 0,
     qsResults: [],
     logScale: false,
@@ -569,6 +643,44 @@
     csGridColor: document.getElementById("cs-grid-color"),
     csCrosshairMagnet: document.getElementById("cs-crosshair-magnet"),
     csWatermark: document.getElementById("cs-watermark"),
+    csPanelWorkspace: document.getElementById("cs-panel-workspace"),
+    csFontSize: document.getElementById("cs-font-size"),
+    csFontSizeVal: document.getElementById("cs-font-size-val"),
+    csUiScale: document.getElementById("cs-ui-scale"),
+    csUiScaleVal: document.getElementById("cs-ui-scale-val"),
+    csThemePresets: document.getElementById("cs-theme-presets"),
+    csRiskCapital: document.getElementById("cs-risk-capital"),
+    csRiskPct: document.getElementById("cs-risk-pct"),
+    csShowFavBar: document.getElementById("cs-show-fav-bar"),
+    csResetLayoutBtn: document.getElementById("cs-reset-layout-btn"),
+    quickSettingsBtn: document.getElementById("quick-settings-btn"),
+    // Replay Paper Trading
+    rpBuyBtn: document.getElementById("rp-buy-btn"),
+    rpSellBtn: document.getElementById("rp-sell-btn"),
+    rpCloseBtn: document.getElementById("rp-close-btn"),
+    rpStatus: document.getElementById("rp-status"),
+    rpLogBtn: document.getElementById("rp-log-btn"),
+    // Screener & Heatmap Modal
+    screenerOpenBtn: document.getElementById("screener-open-btn"),
+    screenerBackdrop: document.getElementById("screener-modal-backdrop"),
+    screenerCloseBtn: document.getElementById("screener-close-btn"),
+    scrMarket: document.getElementById("scr-market"),
+    scrSearch: document.getElementById("scr-search"),
+    scrFilterChips: document.getElementById("scr-filter-chips"),
+    scrScanBtn: document.getElementById("scr-scan-btn"),
+    scrScanNote: document.getElementById("scr-scan-note"),
+    scrHeatmapWrap: document.getElementById("scr-heatmap-wrap"),
+    scrHeatmapGrid: document.getElementById("scr-heatmap-grid"),
+    scrTableWrap: document.getElementById("scr-table-wrap"),
+    scrTableBody: document.getElementById("scr-table-body"),
+    // Seasonality Modal
+    seasonOpenBtn: document.getElementById("season-open-btn"),
+    seasonBackdrop: document.getElementById("season-modal-backdrop"),
+    seasonCloseBtn: document.getElementById("season-close-btn"),
+    seasonTitle: document.getElementById("season-modal-title"),
+    seasonKpis: document.getElementById("season-kpis"),
+    seasonMonthsGrid: document.getElementById("season-months-grid"),
+    seasonYearsGrid: document.getElementById("season-years-grid"),
   };
 
   function tr() {
@@ -1172,6 +1284,9 @@
     if (HEX_COLOR_RE.test(String(src.gridColor || ""))) out.gridColor = src.gridColor;
     if (typeof src.crosshairMagnet === "boolean") out.crosshairMagnet = src.crosshairMagnet;
     if (typeof src.watermark === "boolean") out.watermark = src.watermark;
+    out.chartFontSize = clampInt(src.chartFontSize, 10, 16, DEFAULT_CHART_SETTINGS.chartFontSize);
+    const uiSc = Number(src.uiScale);
+    if (VALID_UI_SCALES.indexOf(uiSc) !== -1) out.uiScale = uiSc;
     const cap = Number(src.riskCapital);
     if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) out.riskCapital = Math.round(cap);
     const rp = Number(src.riskPct);
@@ -1221,12 +1336,28 @@
     return out;
   }
 
+  function applyUiScale() {
+    const sc = state.chartSettings.uiScale || 1;
+    document.documentElement.dataset.uiScale = String(sc);
+    document.documentElement.style.setProperty("--ui-scale", String(sc));
+    if (state.chart && els.chartBox) {
+      window.requestAnimationFrame(function () {
+        const cw = els.chartBox.clientWidth;
+        const ch = els.chartBox.clientHeight;
+        if (cw > 100 && ch > 100) state.chart.resize(cw, ch);
+        if (state.drawingManager) state.drawingManager.resize();
+        resizeMcPanes();
+      });
+    }
+  }
+
   function loadChartSettings() {
     try {
       const raw = window.localStorage.getItem(CHART_SETTINGS_KEY);
       if (raw) state.chartSettings = sanitizeChartSettings(JSON.parse(raw));
     } catch (_) {}
     state.logScale = state.chartSettings.priceMode === "log";
+    applyUiScale();
     try {
       const xh = window.localStorage.getItem(LAYOUT_SYNC_XHAIR_KEY);
       if (xh === "0") state.layoutSyncCrosshair = false;
@@ -1234,17 +1365,53 @@
   }
 
   function saveChartSettings(skipCloud) {
-    try {
-      window.localStorage.setItem(CHART_SETTINGS_KEY, JSON.stringify(state.chartSettings));
-    } catch (_) {}
-    if (!skipCloud && state.authUI) {
-      const payload = Object.assign({}, state.chartSettings, { theme: state.theme });
-      // Keep cloud chartSettings strictly under Firestore's 4000-char limit
-      if (JSON.stringify(payload).length > 3850 && Array.isArray(payload.drawTemplates)) {
-        payload.drawTemplates = payload.drawTemplates.slice(0, 5);
-      }
-      state.authUI.onChartSettingsChanged(payload);
+    if (state.settingsSaveTimer) {
+      clearTimeout(state.settingsSaveTimer);
+      state.settingsSaveTimer = null;
     }
+    const doSave = function () {
+      try {
+        window.localStorage.setItem(CHART_SETTINGS_KEY, JSON.stringify(state.chartSettings));
+      } catch (_) {}
+      if (!skipCloud && state.authUI) {
+        const payload = Object.assign({}, state.chartSettings, { theme: state.theme });
+        // Keep cloud chartSettings strictly under Firestore's 4000-char limit
+        if (JSON.stringify(payload).length > 3850 && Array.isArray(payload.drawTemplates)) {
+          payload.drawTemplates = payload.drawTemplates.slice(0, 5);
+        }
+        state.authUI.onChartSettingsChanged(payload);
+      }
+    };
+    state.settingsSaveTimer = setTimeout(doSave, 180);
+  }
+
+  function applyChartThemePreset(presetKey) {
+    const p = CHART_THEME_PRESETS[presetKey];
+    if (!p) return;
+    if (p.theme && p.theme !== state.theme && typeof applyTheme === "function") {
+      applyTheme(p.theme, true);
+    }
+    Object.assign(state.chartSettings, {
+      upColor: p.upColor,
+      downColor: p.downColor,
+      borderUpColor: p.borderUpColor,
+      borderDownColor: p.borderDownColor,
+      wickUpColor: p.wickUpColor,
+      wickDownColor: p.wickDownColor,
+      useCustomBg: p.useCustomBg,
+      bgColor: p.bgColor,
+      useCustomGrid: p.useCustomGrid,
+      gridColor: p.gridColor,
+      vertGrid: p.vertGrid,
+      horzGrid: p.horzGrid,
+    });
+    if (els.csThemePresets) {
+      const cards = els.csThemePresets.querySelectorAll("[data-cs-preset]");
+      for (let i = 0; i < cards.length; i += 1) {
+        cards[i].classList.toggle("active", cards[i].dataset.csPreset === presetKey);
+      }
+    }
+    applyChartSettings(false);
   }
 
   function syncChartSettingsModalUI() {
@@ -1279,6 +1446,18 @@
     els.csGridColor.value = cs.gridColor;
     els.csCrosshairMagnet.checked = cs.crosshairMagnet;
     els.csWatermark.checked = cs.watermark;
+    if (els.csFontSize) els.csFontSize.value = String(cs.chartFontSize || 12);
+    if (els.csFontSizeVal) els.csFontSizeVal.textContent = (cs.chartFontSize || 12) + "px";
+    if (els.csUiScaleVal) els.csUiScaleVal.textContent = Math.round((cs.uiScale || 1) * 100) + "%";
+    if (els.csUiScale) {
+      const pills = els.csUiScale.querySelectorAll("[data-ui-scale]");
+      for (let i = 0; i < pills.length; i += 1) {
+        pills[i].classList.toggle("active", Number(pills[i].dataset.uiScale) === Number(cs.uiScale || 1));
+      }
+    }
+    if (els.csRiskCapital) els.csRiskCapital.value = String(cs.riskCapital || 100000);
+    if (els.csRiskPct) els.csRiskPct.value = String(cs.riskPct || 1);
+    if (els.csShowFavBar) els.csShowFavBar.checked = Boolean(cs.showFavBar);
     syncScaleAndStyleUI();
   }
 
@@ -1297,6 +1476,7 @@
     const styleNameMap = {
       candles: t.csTypeCandles || "Candles",
       hollow: t.csTypeHollow || "Hollow",
+      heikin_ashi: t.csTypeHeikinAshi || "Heikin Ashi",
       bars: t.csTypeBars || "Bars",
       line: t.csTypeLine || "Line",
       area: t.csTypeArea || "Area",
@@ -1457,6 +1637,7 @@
     if (els.csPanelCandles) els.csPanelCandles.classList.toggle("hidden", tab !== "candles");
     if (els.csPanelScales) els.csPanelScales.classList.toggle("hidden", tab !== "scales");
     if (els.csPanelAppearance) els.csPanelAppearance.classList.toggle("hidden", tab !== "appearance");
+    if (els.csPanelWorkspace) els.csPanelWorkspace.classList.toggle("hidden", tab !== "workspace");
   }
 
   function closeChartContextMenu() {
@@ -2233,9 +2414,9 @@
   // =========================================================================
   // Per-Drawing Settings Modal, Object Tree & Keyboard Shortcuts Guide
   // =========================================================================
-  const FILLABLE_DRAW_TYPES = new Set(["rect", "channel", "triangle", "ellipse", "pitchfork", "fib", "long_pos", "short_pos", "price_range", "date_range", "measure", "text"]);
-  const EXTENDABLE_DRAW_TYPES = new Set(["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos"]);
-  const MIDLINE_DRAW_TYPES = new Set(["rect", "channel"]);
+  const FILLABLE_DRAW_TYPES = new Set(["rect", "channel", "triangle", "ellipse", "pitchfork", "fib", "long_pos", "short_pos", "price_range", "date_range", "date_price_range", "frvp", "measure", "text"]);
+  const EXTENDABLE_DRAW_TYPES = new Set(["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"]);
+  const MIDLINE_DRAW_TYPES = new Set(["rect", "channel", "price_range", "avwap"]);
   const ALL_FIB_RETRACE_OPTS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618];
   const ALL_FIB_EXT_OPTS = [0, 0.5, 0.618, 1, 1.272, 1.618, 2, 2.618];
 
@@ -2515,6 +2696,9 @@
           ["Alt + E", (t.tools && t.tools.fib_ext) || "Fibonacci Extension"],
           ["Alt + L", (t.tools && t.tools.long_pos) || "Long Position"],
           ["Alt + S", (t.tools && t.tools.short_pos) || "Short Position"],
+          ["Alt + Q", (t.tools && t.tools.price_range) || "Price Range"],
+          ["Alt + K", (t.tools && t.tools.frvp) || "Fixed Range Volume Profile"],
+          ["Alt + A", (t.tools && t.tools.avwap) || "Anchored VWAP"],
           ["Alt + M", (t.tools && t.tools.measure) || "Measure"],
           ["Alt + N", (t.tools && t.tools.text) || "Text Note"],
           ["Alt + B", (t.tools && t.tools.brush) || "Brush"],
@@ -2602,17 +2786,18 @@
   function chartThemeOptions() {
     const dark = state.theme === "dark";
     const cs = state.chartSettings;
-    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0d1017" : "#ffffff");
-    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#171d29" : "#eef2f7");
-    const borderCol = dark ? "#1f2636" : "#e2e7f0";
+    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0b1019" : "#ffffff");
+    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#151d2b" : "#eef2f7");
+    const borderCol = dark ? "#1f293d" : "#e2e7f0";
     const modeNum = cs.priceMode === "log" ? 1 : cs.priceMode === "percent" ? 2 : 0;
     const wmText = state.selectedItem ? (state.selectedItem.s + " · " + tfLabel(state.selectedItem.tf)) : "";
+    const axisFontSize = clampInt(cs.chartFontSize, 10, 16, 12);
     return {
       layout: {
         background: { type: "solid", color: bgCol },
-        textColor: dark ? "#93a0b6" : "#334155",
-        fontFamily: '"Segoe UI", Tahoma, Arial, sans-serif',
-        fontSize: 11,
+        textColor: dark ? "#a3b1c6" : "#334155",
+        fontFamily: '"IBM Plex Sans Arabic", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
+        fontSize: axisFontSize,
       },
       grid: {
         vertLines: { visible: cs.vertGrid, color: gridCol },
@@ -2638,10 +2823,10 @@
       crosshair: { mode: cs.crosshairMagnet ? 1 : 0 },
       watermark: {
         visible: Boolean(cs.watermark && wmText),
-        fontSize: 44,
+        fontSize: 48,
         horzAlign: "center",
         vertAlign: "center",
-        color: dark ? "rgba(209, 212, 220, 0.06)" : "rgba(28, 32, 38, 0.06)",
+        color: dark ? "rgba(209, 218, 236, 0.055)" : "rgba(28, 32, 38, 0.055)",
         text: wmText,
       },
     };
@@ -2657,6 +2842,9 @@
   function formatMainSeriesData(candles) {
     if (state.activeSeriesType === "line" || state.activeSeriesType === "area") {
       return candles.map(function (b) { return { time: b.time, value: b.close }; });
+    }
+    if (state.activeSeriesType === "heikin_ashi" && window.TechnicalIndicators && window.TechnicalIndicators.calcHeikinAshi) {
+      return window.TechnicalIndicators.calcHeikinAshi(candles);
     }
     return candles;
   }
@@ -2733,9 +2921,9 @@
     if (cs.chartType !== state.activeSeriesType) {
       buildMainSeries();
       if (state.currentCandles.length) {
-        state.candleSeries.setData(formatMainSeriesData(state.currentCandles));
+        state.candleSeries.setData(formatMainSeriesData(getDisplayedCandles()));
       }
-      if (state.selectedItem) renderChart(state.selectedItem);
+      if (state.selectedItem && !state.replay.active) renderChart(state.selectedItem);
       return;
     }
     if (cs.chartType === "hollow") {
@@ -2781,15 +2969,14 @@
         priceLineVisible: cs.lastPriceLine,
       });
     }
-    if (pane.drawingManager && pane.series) {
-      pane.drawingManager.setSeries(pane.series);
-    }
   }
 
   function applyChartSettings(skipCloud) {
     const cs = state.chartSettings;
     state.logScale = cs.priceMode === "log";
     syncChartSettingsModalUI();
+    applyUiScale();
+    if (typeof renderFavDrawBar === "function") renderFavDrawBar();
     saveChartSettings(skipCloud);
 
     const opts = chartThemeOptions();
@@ -4602,11 +4789,136 @@
     els.replayProgress.textContent = (rp.idx + 1) + " / " + rp.fullCandles.length + (dt ? (" · " + dt) : "");
   }
 
+  function clearReplayPaperLine() {
+    const pp = state.replay.paper;
+    if (pp && pp.entryLine && state.candleSeries) {
+      try { state.candleSeries.removePriceLine(pp.entryLine); } catch (_) {}
+      pp.entryLine = null;
+    }
+  }
+
+  function resetReplayPaper() {
+    clearReplayPaperLine();
+    const cap = state.chartSettings.riskCapital || 100000;
+    state.replay.paper = {
+      initialBalance: cap,
+      balance: cap,
+      pos: null,
+      entryLine: null,
+      trades: 0,
+      wins: 0,
+      lastClosed: null,
+    };
+    updateReplayPaperUI();
+  }
+
+  function updateReplayPaperUI() {
+    const rp = state.replay;
+    const pp = rp.paper;
+    if (!pp || !els.rpStatus) return;
+    const curBar = rp.fullCandles[rp.idx];
+    const price = curBar ? curBar.close : 0;
+    let openPnl = 0;
+    let openPct = 0;
+    if (pp.pos && price > 0) {
+      const diff = pp.pos.dir === "long" ? (price - pp.pos.entry) : (pp.pos.entry - price);
+      openPnl = diff * pp.pos.qty;
+      openPct = pp.pos.entry > 0 ? (diff / pp.pos.entry) * 100 : 0;
+    }
+    const equity = pp.balance + openPnl;
+    const totalPct = pp.initialBalance > 0 ? ((equity - pp.initialBalance) / pp.initialBalance) * 100 : 0;
+    const signEq = totalPct >= 0 ? "+" : "";
+    const wr = pp.trades > 0 ? (" · WR " + Math.round((pp.wins / pp.trades) * 100) + "%") : "";
+    if (pp.pos) {
+      const signP = openPct >= 0 ? "+" : "";
+      const tag = pp.pos.dir === "long" ? "LONG" : "SHORT";
+      els.rpStatus.textContent = tag + " " + signP + openPct.toFixed(2) + "% · " + Math.round(equity).toLocaleString("en-US");
+      els.rpStatus.classList.toggle("c-up", openPnl >= 0);
+      els.rpStatus.classList.toggle("c-down", openPnl < 0);
+    } else {
+      els.rpStatus.textContent = Math.round(equity).toLocaleString("en-US") + " (" + signEq + totalPct.toFixed(1) + "%)" + wr;
+      els.rpStatus.classList.toggle("c-up", totalPct > 0.01);
+      els.rpStatus.classList.toggle("c-down", totalPct < -0.01);
+    }
+    if (els.rpBuyBtn) els.rpBuyBtn.classList.toggle("hidden", Boolean(pp.pos));
+    if (els.rpSellBtn) els.rpSellBtn.classList.toggle("hidden", Boolean(pp.pos));
+    if (els.rpCloseBtn) els.rpCloseBtn.classList.toggle("hidden", !pp.pos);
+    if (els.rpLogBtn) els.rpLogBtn.classList.toggle("hidden", !pp.lastClosed);
+  }
+
+  function openReplayPaperPos(dir) {
+    const rp = state.replay;
+    const pp = rp.paper;
+    if (!rp.active || rp.picking || pp.pos || !rp.fullCandles.length) return;
+    const curBar = rp.fullCandles[rp.idx];
+    if (!curBar || !curBar.close || curBar.close <= 0) return;
+    const qty = pp.balance / curBar.close;
+    pp.pos = { dir: dir, entry: curBar.close, qty: qty, time: curBar.time };
+    clearReplayPaperLine();
+    if (state.candleSeries) {
+      try {
+        pp.entryLine = state.candleSeries.createPriceLine({
+          price: curBar.close,
+          color: dir === "long" ? "#1fb89a" : "#f05454",
+          lineWidth: 2,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title: (dir === "long" ? "BUY " : "SHORT ") + fmtNum(curBar.close),
+        });
+      } catch (_) {}
+    }
+    updateReplayPaperUI();
+  }
+
+  function closeReplayPaperPos() {
+    const rp = state.replay;
+    const pp = rp.paper;
+    if (!pp.pos || !rp.fullCandles.length) return;
+    const curBar = rp.fullCandles[rp.idx];
+    if (!curBar || !curBar.close) return;
+    const diff = pp.pos.dir === "long" ? (curBar.close - pp.pos.entry) : (pp.pos.entry - curBar.close);
+    const pnl = diff * pp.pos.qty;
+    pp.balance += pnl;
+    pp.trades += 1;
+    if (pnl > 0) pp.wins += 1;
+    pp.lastClosed = {
+      symbol: state.selectedItem ? state.selectedItem.s : "",
+      dir: pp.pos.dir,
+      entry: pp.pos.entry,
+      exit: curBar.close,
+      qty: Number(pp.pos.qty.toFixed(2)),
+      pnl: Number(pnl.toFixed(2)),
+      status: pnl > 0 ? "win" : pnl < 0 ? "loss" : "be",
+    };
+    pp.pos = null;
+    clearReplayPaperLine();
+    updateReplayPaperUI();
+  }
+
+  function logReplayLastTrade() {
+    const lc = state.replay.paper && state.replay.paper.lastClosed;
+    if (!lc) return;
+    if (typeof openJournalModal === "function") {
+      openJournalModal({
+        symbol: lc.symbol,
+        dir: lc.dir,
+        status: lc.status,
+        entry: lc.entry,
+        target: lc.exit,
+        stop: "",
+        qty: lc.qty,
+        pnl: lc.pnl,
+        note: "Bar Replay Paper Trade",
+      });
+    }
+  }
+
   function startReplayMode() {
     if (!state.chart || !state.currentCandles || state.currentCandles.length < 15) return;
     if (state.liveFeed) state.liveFeed.stop();
     if (els.liveBadge) els.liveBadge.classList.add("hidden");
     stopReplayTimer();
+    resetReplayPaper();
 
     state.replay.active = true;
     state.replay.picking = true;
@@ -4626,6 +4938,7 @@
     const rp = state.replay;
     if (!rp.active || !rp.fullCandles.length || !state.candleSeries) return;
     stopReplayTimer();
+    resetReplayPaper();
     const clamped = Math.max(10, Math.min(rp.fullCandles.length - 2, Math.round(cutIdx)));
     rp.picking = false;
     rp.idx = clamped;
@@ -4650,6 +4963,7 @@
       to: sliced.length - 1 + ro,
     });
     updateReplayProgressUI();
+    updateReplayPaperUI();
   }
 
   function stepReplay(delta) {
@@ -4662,7 +4976,7 @@
     }
     rp.idx = nextIdx;
     const sliced = rp.fullCandles.slice(0, rp.idx + 1);
-    if (delta === 1) {
+    if (delta === 1 && state.activeSeriesType !== "heikin_ashi") {
       state.candleSeries.update(formatMainSeriesBar(sliced[sliced.length - 1]));
     } else {
       state.candleSeries.setData(formatMainSeriesData(sliced));
@@ -4675,6 +4989,7 @@
         "O " + fmtNum(lastBar.open) + "   H " + fmtNum(lastBar.high) + "   L " + fmtNum(lastBar.low) + "   C " + fmtNum(lastBar.close);
     }
     updateReplayProgressUI();
+    updateReplayPaperUI();
     if (rp.idx >= rp.fullCandles.length - 1) stopReplayTimer();
   }
 
@@ -4698,6 +5013,7 @@
   function exitReplayMode(skipRerender) {
     if (!state.replay.active) return;
     stopReplayTimer();
+    clearReplayPaperLine();
     state.replay.active = false;
     state.replay.picking = false;
     state.replay.fullCandles = [];
@@ -4707,6 +5023,387 @@
     if (!skipRerender && state.selectedItem) {
       renderChart(state.selectedItem);
     }
+  }
+
+  // =========================================================================
+  // Market Screener & Interactive Heatmap Modal
+  // =========================================================================
+  function getScreenerFilteredItems() {
+    const scr = state.screener;
+    const q = scr.search.trim().toLowerCase();
+    const mtfSyms = new Set();
+    for (let i = 0; i < state.patternItems.length; i += 1) {
+      if (state.patternItems[i].mtf) mtfSyms.add(state.patternItems[i].s);
+    }
+    const items = [];
+    for (let i = 0; i < state.allSymbolItems.length; i += 1) {
+      const it = state.allSymbolItems[i];
+      if (scr.market !== "all" && it.m !== scr.market) continue;
+      if (q && (!it._q || it._q.indexOf(q) === -1)) continue;
+      const met = scr.metrics.get(it.s) || null;
+      if (scr.filter === "gainers" && !(it.cp >= 1)) continue;
+      if (scr.filter === "losers" && !(it.cp <= -1)) continue;
+      if (scr.filter === "patterns" && !(it.pc > 0)) continue;
+      if (scr.filter === "mtf" && !mtfSyms.has(it.s)) continue;
+      if (scr.filter === "rsi_low" && !(met && met.rsi !== null && met.rsi < 35)) continue;
+      if (scr.filter === "rsi_high" && !(met && met.rsi !== null && met.rsi > 70)) continue;
+      if (scr.filter === "above_ema200" && !(met && met.aboveEma200 === true)) continue;
+      if (scr.filter === "vol_spike" && !(met && met.volRatio !== null && met.volRatio >= 1.5)) continue;
+      items.push({ item: it, met: met, isMtf: mtfSyms.has(it.s) });
+    }
+    items.sort(function (a, b) {
+      if (scr.filter === "losers") return (a.item.cp || 0) - (b.item.cp || 0);
+      if (scr.filter === "rsi_low") return ((a.met && a.met.rsi) || 99) - ((b.met && b.met.rsi) || 99);
+      if (scr.filter === "vol_spike") return ((b.met && b.met.volRatio) || 0) - ((a.met && a.met.volRatio) || 0);
+      return (b.item.cp || 0) - (a.item.cp || 0);
+    });
+    return items;
+  }
+
+  function jumpFromScreener(symObj) {
+    if (!symObj) return;
+    closeScreenerModal();
+    state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
+    syncWlTabs();
+    const freeItem = buildFreeAssetItem(symObj, state.chartTf);
+    state.selectedId = freeItem.id;
+    applyFilters();
+    selectItem(freeItem);
+  }
+
+  function renderScreenerContent() {
+    if (!els.scrHeatmapGrid || !els.scrTableBody) return;
+    const t = tr();
+    const scr = state.screener;
+    const rows = getScreenerFilteredItems();
+
+    if (els.scrHeatmapWrap) els.scrHeatmapWrap.classList.toggle("hidden", scr.view !== "heatmap");
+    if (els.scrTableWrap) els.scrTableWrap.classList.toggle("hidden", scr.view !== "table");
+
+    const viewBtns = document.querySelectorAll("button[data-scr-view]");
+    for (let i = 0; i < viewBtns.length; i += 1) {
+      viewBtns[i].classList.toggle("active", viewBtns[i].dataset.scrView === scr.view);
+    }
+
+    if (scr.view === "heatmap") {
+      clearNode(els.scrHeatmapGrid);
+      if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "scr-empty";
+        empty.textContent = t.scrEmpty || "No matching symbols.";
+        els.scrHeatmapGrid.appendChild(empty);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      const maxTiles = Math.min(rows.length, 160);
+      for (let i = 0; i < maxTiles; i += 1) {
+        const r = rows[i];
+        const it = r.item;
+        const cp = Number(it.cp) || 0;
+        const tile = document.createElement("button");
+        tile.type = "button";
+        let heatCls = "hm-flat";
+        if (cp >= 3) heatCls = "hm-up-3";
+        else if (cp >= 1.2) heatCls = "hm-up-2";
+        else if (cp > 0.05) heatCls = "hm-up-1";
+        else if (cp <= -3) heatCls = "hm-dn-3";
+        else if (cp <= -1.2) heatCls = "hm-dn-2";
+        else if (cp < -0.05) heatCls = "hm-dn-1";
+        tile.className = "hm-tile " + heatCls + (r.isMtf ? " hm-mtf" : "");
+        tile.title = it.s + " — " + (state.lang === "en" && it.ne ? it.ne : it.n);
+
+        const symEl = document.createElement("strong");
+        symEl.className = "hm-sym";
+        symEl.textContent = it.s + (r.isMtf ? " ★" : "");
+        const nameEl = document.createElement("span");
+        nameEl.className = "hm-name";
+        nameEl.textContent = state.lang === "en" && it.ne ? it.ne : it.n;
+        const chgEl = document.createElement("span");
+        chgEl.className = "hm-chg num";
+        chgEl.textContent = (cp >= 0 ? "+" : "") + cp.toFixed(2) + "%";
+        tile.appendChild(symEl);
+        tile.appendChild(nameEl);
+        tile.appendChild(chgEl);
+
+        if (r.met && r.met.rsi !== null) {
+          const rsiEl = document.createElement("span");
+          rsiEl.className = "hm-sub num";
+          rsiEl.textContent = "RSI " + Math.round(r.met.rsi);
+          tile.appendChild(rsiEl);
+        }
+        tile.addEventListener("click", function () { jumpFromScreener(it); });
+        frag.appendChild(tile);
+      }
+      els.scrHeatmapGrid.appendChild(frag);
+    } else {
+      clearNode(els.scrTableBody);
+      if (!rows.length) {
+        const trEl = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7;
+        td.className = "empty-cell";
+        td.textContent = t.scrEmpty || "No matching symbols.";
+        trEl.appendChild(td);
+        els.scrTableBody.appendChild(trEl);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      const maxRows = Math.min(rows.length, 200);
+      for (let i = 0; i < maxRows; i += 1) {
+        const r = rows[i];
+        const it = r.item;
+        const met = r.met;
+        const cp = Number(it.cp) || 0;
+        const trEl = document.createElement("tr");
+        trEl.className = "scr-row";
+        trEl.addEventListener("click", function () { jumpFromScreener(it); });
+
+        const tdSym = document.createElement("td");
+        const sStrong = document.createElement("strong");
+        sStrong.textContent = it.s + (r.isMtf ? " ★" : "");
+        const sSub = document.createElement("small");
+        sSub.className = "scr-row-sub";
+        sSub.textContent = state.lang === "en" && it.ne ? it.ne : it.n;
+        tdSym.appendChild(sStrong);
+        tdSym.appendChild(sSub);
+
+        const tdPrice = document.createElement("td");
+        tdPrice.className = "num";
+        tdPrice.textContent = fmtNum(it.lp);
+
+        const tdChg = document.createElement("td");
+        tdChg.className = "num " + (cp > 0 ? "c-up" : cp < 0 ? "c-down" : "");
+        tdChg.textContent = (cp >= 0 ? "+" : "") + cp.toFixed(2) + "%";
+
+        const tdRsi = document.createElement("td");
+        tdRsi.className = "num";
+        if (met && met.rsi !== null) {
+          tdRsi.textContent = met.rsi.toFixed(1);
+          if (met.rsi < 35) tdRsi.classList.add("c-up");
+          else if (met.rsi > 70) tdRsi.classList.add("c-down");
+        } else {
+          tdRsi.textContent = "—";
+        }
+
+        const tdEma = document.createElement("td");
+        tdEma.className = "num";
+        if (met && met.ema200 !== null) {
+          tdEma.textContent = met.aboveEma200 ? "▲ +" + met.emaDistPct.toFixed(1) + "%" : "▼ " + met.emaDistPct.toFixed(1) + "%";
+          tdEma.classList.add(met.aboveEma200 ? "c-up" : "c-down");
+        } else {
+          tdEma.textContent = "—";
+        }
+
+        const tdVol = document.createElement("td");
+        tdVol.className = "num";
+        if (met && met.volRatio !== null) {
+          tdVol.textContent = met.volRatio.toFixed(2) + "x";
+          if (met.volRatio >= 1.5) tdVol.classList.add("c-up");
+        } else {
+          tdVol.textContent = "—";
+        }
+
+        const tdPat = document.createElement("td");
+        tdPat.className = "num";
+        tdPat.textContent = it.pc > 0 ? String(it.pc) : "—";
+
+        trEl.appendChild(tdSym);
+        trEl.appendChild(tdPrice);
+        trEl.appendChild(tdChg);
+        trEl.appendChild(tdRsi);
+        trEl.appendChild(tdEma);
+        trEl.appendChild(tdVol);
+        trEl.appendChild(tdPat);
+        frag.appendChild(trEl);
+      }
+      els.scrTableBody.appendChild(frag);
+    }
+  }
+
+  async function runScreenerTechnicalScan() {
+    const scr = state.screener;
+    if (scr.scanning || !window.TechnicalIndicators) return;
+    scr.scanning = true;
+    const t = tr();
+    if (els.scrScanBtn) {
+      els.scrScanBtn.disabled = true;
+      els.scrScanBtn.textContent = t.scrScanning || "Scanning...";
+    }
+    const targets = state.allSymbolItems.filter(function (it) {
+      return scr.market === "all" || it.m === scr.market;
+    }).slice(0, 90);
+    let done = 0;
+    const concurrency = 6;
+    let cursor = 0;
+
+    async function worker() {
+      while (cursor < targets.length) {
+        const idx = cursor;
+        cursor += 1;
+        const sym = targets[idx].s;
+        if (!scr.metrics.has(sym)) {
+          try {
+            const bars = await fetchCandles(sym + "_1d");
+            if (bars && bars.length >= 25) {
+              const rsiArr = window.TechnicalIndicators.calcRSI(bars, 14);
+              const lastRsi = rsiArr.length ? rsiArr[rsiArr.length - 1].value : null;
+              const emaArr = bars.length >= 200 ? window.TechnicalIndicators.calcEMA(bars, 200) : [];
+              const lastEma = emaArr.length ? emaArr[emaArr.length - 1].value : null;
+              const lastClose = bars[bars.length - 1].close;
+              const emaDistPct = lastEma ? ((lastClose - lastEma) / lastEma) * 100 : 0;
+              // 20-day average volume spike
+              let avgVol = 0;
+              const vStart = Math.max(0, bars.length - 21);
+              const vEnd = bars.length - 1;
+              for (let k = vStart; k < vEnd; k += 1) avgVol += (bars[k].volume || 0);
+              const cnt = Math.max(1, vEnd - vStart);
+              avgVol /= cnt;
+              const curVol = bars[bars.length - 1].volume || 0;
+              const volRatio = avgVol > 0 ? (curVol / avgVol) : null;
+              scr.metrics.set(sym, {
+                rsi: lastRsi,
+                ema200: lastEma,
+                aboveEma200: lastEma !== null ? lastClose > lastEma : null,
+                emaDistPct: emaDistPct,
+                volRatio: volRatio,
+              });
+            }
+          } catch (_) {}
+        }
+        done += 1;
+        if (els.scrScanNote && (done % 6 === 0 || done === targets.length)) {
+          els.scrScanNote.textContent = (t.scrScanning || "Scanning...") + " " + done + " / " + targets.length;
+        }
+      }
+    }
+
+    const workers = [];
+    for (let w = 0; w < concurrency; w += 1) workers.push(worker());
+    await Promise.all(workers);
+
+    scr.scanning = false;
+    if (els.scrScanBtn) {
+      els.scrScanBtn.disabled = false;
+      els.scrScanBtn.textContent = t.scrScanBtn || "Scan Indicators";
+    }
+    if (els.scrScanNote) {
+      els.scrScanNote.textContent = "✓ " + done + " / " + targets.length;
+    }
+    renderScreenerContent();
+  }
+
+  function openScreenerModal() {
+    if (!els.screenerBackdrop) return;
+    closeAllDropdowns(null);
+    if (els.scrMarket) els.scrMarket.value = state.screener.market;
+    renderScreenerContent();
+    els.screenerBackdrop.classList.remove("hidden");
+  }
+
+  function closeScreenerModal() {
+    if (els.screenerBackdrop) els.screenerBackdrop.classList.add("hidden");
+  }
+
+  // =========================================================================
+  // Seasonality & Full Historical Performance Analytics Modal
+  // =========================================================================
+  function openSeasonalityModal() {
+    if (!els.seasonBackdrop) return;
+    closeAllDropdowns(null);
+    const t = tr();
+    const sym = state.selectedItem ? state.selectedItem.s : "";
+    const symName = state.selectedItem ? (state.lang === "en" && state.selectedItem.ne ? state.selectedItem.ne : state.selectedItem.n) : "";
+    if (els.seasonTitle) {
+      els.seasonTitle.textContent = (t.seasonTitle || "Seasonality") + (sym ? (" — " + sym + " (" + symName + ")") : "");
+    }
+    clearNode(els.seasonKpis);
+    clearNode(els.seasonMonthsGrid);
+    clearNode(els.seasonYearsGrid);
+
+    const bars = state.currentCandles || [];
+    const data = window.TechnicalIndicators && window.TechnicalIndicators.calcSeasonality
+      ? window.TechnicalIndicators.calcSeasonality(bars)
+      : null;
+
+    if (!data || !data.years.length) {
+      const msg = document.createElement("div");
+      msg.className = "scr-empty";
+      msg.textContent = t.seasonNoData || "Insufficient history.";
+      els.seasonMonthsGrid.appendChild(msg);
+      els.seasonBackdrop.classList.remove("hidden");
+      return;
+    }
+
+    // 4 KPI Cards
+    const addKpi = function (label, valText, subText, cls) {
+      const card = document.createElement("div");
+      card.className = "jkpi-card";
+      const sp = document.createElement("span");
+      sp.textContent = label;
+      const st = document.createElement("strong");
+      st.className = "num " + (cls || "");
+      st.textContent = valText;
+      card.appendChild(sp);
+      card.appendChild(st);
+      if (subText) {
+        const sm = document.createElement("small");
+        sm.className = "season-kpi-sub num";
+        sm.textContent = subText;
+        card.appendChild(sm);
+      }
+      els.seasonKpis.appendChild(card);
+    };
+
+    addKpi(t.seasonAth || "ATH", fmtNum(data.ath), data.athTime + " (" + data.fromAthPct.toFixed(1) + "%)", data.fromAthPct >= -5 ? "c-up" : "");
+    addKpi(t.seasonAtl || "ATL", fmtNum(data.atl), data.atlTime, "");
+    addKpi(t.season52w || "52W Position", Math.round(data.pos52) + "%", fmtNum(data.lo52) + " — " + fmtNum(data.hi52), data.pos52 >= 70 ? "c-up" : data.pos52 <= 30 ? "c-down" : "");
+    addKpi(t.seasonYears || "Years", String(data.totalYears), bars.length.toLocaleString("en-US") + " " + (t.barsUnit || "bars"), "");
+
+    // 12-Month Seasonality Grid
+    const mNames = t.monthsShort || ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    for (let m = 0; m < 12; m += 1) {
+      const st = data.months[m];
+      const cell = document.createElement("div");
+      const up = st.avg >= 0;
+      const tone = st.count === 0 ? "sm-flat" : (st.avg >= 2 ? "sm-up-2" : st.avg > 0 ? "sm-up-1" : st.avg <= -2 ? "sm-dn-2" : "sm-dn-1");
+      cell.className = "season-month-card " + tone;
+      const mTitle = document.createElement("span");
+      mTitle.className = "sm-name";
+      mTitle.textContent = mNames[m] || String(m + 1);
+      const mAvg = document.createElement("strong");
+      mAvg.className = "sm-avg num " + (up ? "c-up" : "c-down");
+      mAvg.textContent = st.count ? ((up ? "+" : "") + st.avg.toFixed(2) + "%") : "—";
+      const mWr = document.createElement("span");
+      mWr.className = "sm-wr num";
+      mWr.textContent = st.count ? ((t.seasonWinRate || "Up") + " " + Math.round(st.winRate) + "% (" + st.wins + "/" + st.count + ")") : "—";
+      cell.appendChild(mTitle);
+      cell.appendChild(mAvg);
+      cell.appendChild(mWr);
+      els.seasonMonthsGrid.appendChild(cell);
+    }
+
+    // Annual Returns Chips
+    const recentYears = data.years.slice(-16).reverse();
+    for (let i = 0; i < recentYears.length; i += 1) {
+      const y = recentYears[i];
+      const chip = document.createElement("div");
+      chip.className = "season-year-chip " + (y.ret >= 0 ? "up" : "dn");
+      const yLbl = document.createElement("span");
+      yLbl.className = "num";
+      yLbl.textContent = String(y.year);
+      const yVal = document.createElement("strong");
+      yVal.className = "num " + (y.ret >= 0 ? "c-up" : "c-down");
+      yVal.textContent = (y.ret >= 0 ? "+" : "") + y.ret.toFixed(1) + "%";
+      chip.appendChild(yLbl);
+      chip.appendChild(yVal);
+      els.seasonYearsGrid.appendChild(chip);
+    }
+
+    els.seasonBackdrop.classList.remove("hidden");
+  }
+
+  function closeSeasonalityModal() {
+    if (els.seasonBackdrop) els.seasonBackdrop.classList.add("hidden");
   }
 
   // =========================================================================
@@ -6525,6 +7222,12 @@
         openChartSettingsModal();
       });
     }
+    if (els.quickSettingsBtn) {
+      els.quickSettingsBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openChartSettingsModal();
+      });
+    }
     if (els.csCloseBtn) els.csCloseBtn.addEventListener("click", closeChartSettingsModal);
     if (els.csDoneBtn) els.csDoneBtn.addEventListener("click", closeChartSettingsModal);
     if (els.csBackdrop) {
@@ -6534,7 +7237,7 @@
     }
     if (els.csResetBtn) {
       els.csResetBtn.addEventListener("click", function () {
-        state.chartSettings = Object.assign({}, DEFAULT_CHART_SETTINGS);
+        state.chartSettings = Object.assign({}, DEFAULT_CHART_SETTINGS, { favTools: DEFAULT_FAV_TOOLS.slice() });
         applyChartSettings(false);
       });
     }
@@ -6543,6 +7246,32 @@
     for (let i = 0; i < csTabBtns.length; i += 1) {
       csTabBtns[i].addEventListener("click", function (ev) {
         setChartSettingsTab(ev.currentTarget.dataset.csTab);
+      });
+    }
+
+    if (els.csThemePresets) {
+      els.csThemePresets.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-cs-preset]");
+        if (!btn) return;
+        applyChartThemePreset(btn.dataset.csPreset);
+      });
+    }
+
+    if (els.csUiScale) {
+      els.csUiScale.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ui-scale]");
+        if (!btn) return;
+        const val = Number(btn.dataset.uiScale);
+        if (VALID_UI_SCALES.indexOf(val) !== -1) {
+          state.chartSettings.uiScale = val;
+          applyChartSettings(false);
+        }
+      });
+    }
+
+    if (els.csResetLayoutBtn) {
+      els.csResetLayoutBtn.addEventListener("click", function () {
+        if (typeof resetPanelSizes === "function") resetPanelSizes();
       });
     }
 
@@ -6575,6 +7304,7 @@
     bindCsControl(els.csMarginTop, "input", function () { state.chartSettings.marginTop = clampInt(els.csMarginTop.value, 0, 40, 8); });
     bindCsControl(els.csMarginBottom, "input", function () { state.chartSettings.marginBottom = clampInt(els.csMarginBottom.value, 0, 40, 8); });
     bindCsControl(els.csBarSpacing, "input", function () { state.chartSettings.barSpacing = clampInt(els.csBarSpacing.value, 3, 24, 8); });
+    bindCsControl(els.csFontSize, "input", function () { state.chartSettings.chartFontSize = clampInt(els.csFontSize.value, 10, 16, 12); });
     bindCsControl(els.csCustomBg, "change", function () { state.chartSettings.useCustomBg = els.csCustomBg.checked; });
     bindCsControl(els.csBgColor, "input", function () { state.chartSettings.bgColor = els.csBgColor.value; state.chartSettings.useCustomBg = true; });
     bindCsControl(els.csVertGrid, "change", function () { state.chartSettings.vertGrid = els.csVertGrid.checked; });
@@ -6583,6 +7313,87 @@
     bindCsControl(els.csGridColor, "input", function () { state.chartSettings.gridColor = els.csGridColor.value; state.chartSettings.useCustomGrid = true; });
     bindCsControl(els.csCrosshairMagnet, "change", function () { state.chartSettings.crosshairMagnet = els.csCrosshairMagnet.checked; });
     bindCsControl(els.csWatermark, "change", function () { state.chartSettings.watermark = els.csWatermark.checked; });
+    bindCsControl(els.csRiskCapital, "change", function () {
+      const cap = Number(els.csRiskCapital.value);
+      if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) {
+        state.chartSettings.riskCapital = Math.round(cap);
+        if (els.drawRiskCapital) els.drawRiskCapital.value = String(state.chartSettings.riskCapital);
+      }
+    });
+    bindCsControl(els.csRiskPct, "change", function () {
+      const rp = Number(els.csRiskPct.value);
+      if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) {
+        state.chartSettings.riskPct = Number(rp.toFixed(2));
+        if (els.drawRiskPct) els.drawRiskPct.value = String(state.chartSettings.riskPct);
+      }
+    });
+    bindCsControl(els.csShowFavBar, "change", function () { state.chartSettings.showFavBar = els.csShowFavBar.checked; });
+
+    // Bar Replay Paper Trading Controls
+    if (els.rpBuyBtn) els.rpBuyBtn.addEventListener("click", function () { openReplayPaperPos("long"); });
+    if (els.rpSellBtn) els.rpSellBtn.addEventListener("click", function () { openReplayPaperPos("short"); });
+    if (els.rpCloseBtn) els.rpCloseBtn.addEventListener("click", closeReplayPaperPos);
+    if (els.rpLogBtn) els.rpLogBtn.addEventListener("click", logReplayLastTrade);
+
+    // Market Screener & Interactive Heatmap Modal
+    if (els.screenerOpenBtn) els.screenerOpenBtn.addEventListener("click", openScreenerModal);
+    if (els.screenerCloseBtn) els.screenerCloseBtn.addEventListener("click", closeScreenerModal);
+    if (els.screenerBackdrop) {
+      els.screenerBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.screenerBackdrop) closeScreenerModal();
+      });
+    }
+    const scrViewBtns = document.querySelectorAll("button[data-scr-view]");
+    for (let i = 0; i < scrViewBtns.length; i += 1) {
+      scrViewBtns[i].addEventListener("click", function (ev) {
+        state.screener.view = ev.currentTarget.dataset.scrView || "heatmap";
+        renderScreenerContent();
+      });
+    }
+    if (els.scrMarket) {
+      els.scrMarket.addEventListener("change", function () {
+        state.screener.market = els.scrMarket.value;
+        renderScreenerContent();
+      });
+    }
+    if (els.scrSearch) {
+      els.scrSearch.addEventListener("input", function () {
+        state.screener.search = els.scrSearch.value || "";
+        renderScreenerContent();
+      });
+    }
+    if (els.scrFilterChips) {
+      els.scrFilterChips.addEventListener("click", function (ev) {
+        const chip = ev.target.closest("button[data-scr-filter]");
+        if (!chip) return;
+        const flt = chip.dataset.scrFilter || "all";
+        state.screener.filter = flt;
+        const allChips = els.scrFilterChips.querySelectorAll("button[data-scr-filter]");
+        for (let k = 0; k < allChips.length; k += 1) {
+          allChips[k].classList.toggle("active", allChips[k] === chip);
+        }
+        if ((flt === "rsi_low" || flt === "rsi_high" || flt === "above_ema200" || flt === "vol_spike") && state.screener.metrics.size === 0) {
+          runScreenerTechnicalScan();
+        } else {
+          renderScreenerContent();
+        }
+      });
+    }
+    if (els.scrScanBtn) {
+      els.scrScanBtn.addEventListener("click", function () {
+        state.screener.view = "table";
+        runScreenerTechnicalScan();
+      });
+    }
+
+    // Seasonality & Historical Performance Modal
+    if (els.seasonOpenBtn) els.seasonOpenBtn.addEventListener("click", openSeasonalityModal);
+    if (els.seasonCloseBtn) els.seasonCloseBtn.addEventListener("click", closeSeasonalityModal);
+    if (els.seasonBackdrop) {
+      els.seasonBackdrop.addEventListener("click", function (ev) {
+        if (ev.target === els.seasonBackdrop) closeSeasonalityModal();
+      });
+    }
 
     els.toggleAutoLines.addEventListener("click", function () {
       state.showAutoLines = !state.showAutoLines;
@@ -6988,6 +7799,8 @@
         closeChartSettingsModal();
         closeDrawingSettingsModal();
         closeShortcutsModal();
+        closeScreenerModal();
+        closeSeasonalityModal();
         closeWlModal();
         closeQuickSearch();
         closeJournalModal();
@@ -7018,6 +7831,8 @@
         (els.csBackdrop && !els.csBackdrop.classList.contains("hidden")) ||
         (els.dsBackdrop && !els.dsBackdrop.classList.contains("hidden")) ||
         (els.shortcutsBackdrop && !els.shortcutsBackdrop.classList.contains("hidden")) ||
+        (els.screenerBackdrop && !els.screenerBackdrop.classList.contains("hidden")) ||
+        (els.seasonBackdrop && !els.seasonBackdrop.classList.contains("hidden")) ||
         (els.wlModalBackdrop && !els.wlModalBackdrop.classList.contains("hidden")) ||
         (els.quickSearchBackdrop && !els.quickSearchBackdrop.classList.contains("hidden")) ||
         (els.journalModalBackdrop && !els.journalModalBackdrop.classList.contains("hidden")) ||
@@ -7039,6 +7854,9 @@
           KeyE: "fib_ext",
           KeyL: "long_pos",
           KeyS: "short_pos",
+          KeyQ: "price_range",
+          KeyK: "frvp",
+          KeyA: "avwap",
           KeyM: "measure",
           KeyN: "text",
           KeyB: "brush",

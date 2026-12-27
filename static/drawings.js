@@ -23,14 +23,19 @@
     fib_ext: { ar: "امتداد فيبوناتشي", points: 3 },
     long_pos: { ar: "صفقة شراء (R:R)", points: 1 },
     short_pos: { ar: "صفقة بيع (R:R)", points: 1 },
-    price_range: { ar: "مدى السعر", points: 2 },
-    date_range: { ar: "مدى الزمن", points: 2 },
+    price_range: { ar: "نطاق السعر", points: 2 },
+    date_range: { ar: "نطاق الزمن", points: 2 },
+    date_price_range: { ar: "نطاق السعر والزمن", points: 2 },
+    frvp: { ar: "بروفايل الحجم لنطاق السعر (FRVP)", points: 2 },
+    avwap: { ar: "VWAP مربوط بنقطة (AVWAP)", points: 1 },
     measure: { ar: "مسطرة قياس", points: 2 },
     polyline: { ar: "مسار / موجات", points: -1 },
     brush: { ar: "فرشاة حرة", points: -2 },
     text: { ar: "نص / ملاحظة", points: 1 },
     callout: { ar: "ملاحظة بسهم", points: 2 },
   };
+
+  const CANVAS_FONT_STACK = '"IBM Plex Sans Arabic", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif';
 
   function fmtPrice(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return "";
@@ -49,6 +54,39 @@
     const abs = Math.abs(v);
     if (abs >= 100) return Math.round(v).toLocaleString("en-US");
     return v.toFixed(2);
+  }
+
+  function fmtVol(v) {
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return "0";
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + "B";
+    if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
+    if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
+    return Math.round(v).toString();
+  }
+
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function drawArrowHead(ctx, x, y, angle, size) {
+    const sz = size || 7;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - sz * Math.cos(angle - 0.45), y - sz * Math.sin(angle - 0.45));
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - sz * Math.cos(angle + 0.45), y - sz * Math.sin(angle + 0.45));
+    ctx.stroke();
   }
 
   function distToSegment(px, py, x1, y1, x2, y2) {
@@ -1052,13 +1090,36 @@
             return { id: d.id, handleIdx: -1 };
           }
         }
-        if ((d.type === "rect" || d.type === "measure" || d.type === "price_range" || d.type === "date_range") && pts.length >= 2) {
-          const minX = (d.type === "rect" && d.extendLeft) ? 0 : (Math.min(pts[0].x, pts[1].x) - 4);
-          const maxX = (d.type === "rect" && d.extendRight) ? bounds.plotW : (Math.max(pts[0].x, pts[1].x) + 4);
-          const minY = Math.min(pts[0].y, pts[1].y) - 4;
-          const maxY = Math.max(pts[0].y, pts[1].y) + 4;
+        if ((d.type === "rect" || d.type === "measure" || d.type === "price_range" || d.type === "date_range" || d.type === "date_price_range" || d.type === "frvp") && pts.length >= 2) {
+          const canExt = d.type === "rect" || d.type === "price_range";
+          const minX = (canExt && d.extendLeft) ? 0 : (Math.min(pts[0].x, pts[1].x) - 6);
+          const maxX = (canExt && d.extendRight) ? bounds.plotW : (Math.max(pts[0].x, pts[1].x) + 6);
+          const minY = d.type === "frvp" ? 0 : (Math.min(pts[0].y, pts[1].y) - 6);
+          const maxY = d.type === "frvp" ? bounds.plotH : (Math.max(pts[0].y, pts[1].y) + 6);
           if (mx >= minX && mx <= maxX && my >= minY && my <= maxY) {
             return { id: d.id, handleIdx: -1 };
+          }
+        }
+        if (d.type === "avwap" && pts.length >= 1) {
+          if (Math.hypot(mx - pts[0].x, my - pts[0].y) <= 12) {
+            return { id: d.id, handleIdx: -1 };
+          }
+          if (this.candles.length && window.TechnicalIndicators && window.TechnicalIndicators.calcAnchoredVWAP) {
+            const startIdx = Math.max(0, Math.min(this.candles.length - 1, Math.round(this._resolveLogical(d.points[0]))));
+            const av = window.TechnicalIndicators.calcAnchoredVWAP(this.candles, startIdx);
+            const step = Math.max(1, Math.floor(av.length / 120));
+            let prevX = null;
+            let prevY = null;
+            for (let k = 0; k < av.length; k += step) {
+              const cx = this._logicalToX(av[k].idx);
+              const cy = this.series.priceToCoordinate(av[k].value);
+              if (cx === null || cy === null) continue;
+              if (prevX !== null && distToSegment(mx, my, prevX, prevY, cx, cy) <= LINE_TOL + 2) {
+                return { id: d.id, handleIdx: -1 };
+              }
+              prevX = cx;
+              prevY = cy;
+            }
           }
         }
         if (d.type === "triangle" && pts.length >= 3) {
@@ -1508,10 +1569,18 @@
     render() {
       const ctx = this.ctx;
       if (!ctx) return;
+      const curDpr = Math.min(4, window.devicePixelRatio || 1);
+      if (Math.abs(curDpr - this.dpr) > 0.01 && this.width > 0 && this.height > 0) {
+        this.dpr = curDpr;
+        this.canvas.width = Math.round(this.width * curDpr);
+        this.canvas.height = Math.round(this.height * curDpr);
+      }
       ctx.save();
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.direction = "ltr";
       ctx.textAlign = "left";
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
       ctx.clearRect(0, 0, this.width, this.height);
 
       const bounds = this._getPlotBounds();
@@ -1546,7 +1615,11 @@
           points: this.draft.points.slice(),
         });
         if (this.hoverPt && this.draft.type !== "brush") {
-          preview.points.push({ logical: this.hoverPt.logical, price: this.hoverPt.price });
+          preview.points.push({
+            logical: this.hoverPt.logical,
+            price: this.hoverPt.price,
+            time: this.hoverPt.time,
+          });
         }
         this._drawItem(ctx, preview, true, bounds, true);
       }
@@ -1556,9 +1629,12 @@
         const sp = this._pointToScreen(this.hoverPt);
         if (sp) {
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 4, 0, Math.PI * 2);
+          ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = this.defaultColor;
           ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
         }
       }
 
@@ -1576,10 +1652,10 @@
       ctx.setLineDash([]);
       for (let i = 0; i < pts.length; i += 1) {
         ctx.beginPath();
-        ctx.arc(pts[i].x, pts[i].y, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = dark ? "#131722" : "#ffffff";
+        ctx.arc(pts[i].x, pts[i].y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = dark ? "#0f141e" : "#ffffff";
         ctx.fill();
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 2;
         ctx.strokeStyle = color;
         ctx.stroke();
       }
@@ -1628,9 +1704,11 @@
       if (!vp || !vp.bins.length || vp.maxVol <= 0) return;
 
       const dark = this.getTheme() === "dark";
-      const maxBarW = Math.min(135, Math.max(48, bounds.plotW * 0.18));
-      const upCol = dark ? "rgba(38, 166, 154, 0.28)" : "rgba(15, 123, 85, 0.24)";
-      const dnCol = dark ? "rgba(239, 83, 80, 0.28)" : "rgba(201, 42, 42, 0.24)";
+      const maxBarW = Math.min(140, Math.max(50, bounds.plotW * 0.18));
+      const upVaCol = dark ? "rgba(38, 166, 154, 0.36)" : "rgba(15, 123, 85, 0.30)";
+      const dnVaCol = dark ? "rgba(239, 83, 80, 0.36)" : "rgba(201, 42, 42, 0.30)";
+      const upOutCol = dark ? "rgba(38, 166, 154, 0.16)" : "rgba(15, 123, 85, 0.14)";
+      const dnOutCol = dark ? "rgba(239, 83, 80, 0.16)" : "rgba(201, 42, 42, 0.14)";
 
       ctx.save();
       for (let i = 0; i < vp.bins.length; i += 1) {
@@ -1638,6 +1716,7 @@
         const yTop = this.series.priceToCoordinate(b.high);
         const yBot = this.series.priceToCoordinate(b.low);
         if (yTop === null || yBot === null || !Number.isFinite(yTop) || !Number.isFinite(yBot)) continue;
+        const inVa = typeof vp.vaLowIdx === "number" ? (i >= vp.vaLowIdx && i <= vp.vaHighIdx) : true;
         const top = Math.min(yTop, yBot);
         const h = Math.max(1.5, Math.abs(yBot - yTop) - 1);
         const totalW = (b.total / vp.maxVol) * maxBarW;
@@ -1645,27 +1724,49 @@
         const dnW = Math.max(0, totalW - upW);
 
         if (dnW > 0.5) {
-          ctx.fillStyle = dnCol;
+          ctx.fillStyle = inVa ? dnVaCol : dnOutCol;
           ctx.fillRect(bounds.plotW - totalW, top, dnW, h);
         }
         if (upW > 0.5) {
-          ctx.fillStyle = upCol;
+          ctx.fillStyle = inVa ? upVaCol : upOutCol;
           ctx.fillRect(bounds.plotW - upW, top, upW, h);
+        }
+      }
+
+      // VAH / VAL dashed blue lines (70% Value Area)
+      if (typeof vp.vahPrice === "number" && typeof vp.valPrice === "number") {
+        const yVah = this.series.priceToCoordinate(vp.vahPrice);
+        const yVal = this.series.priceToCoordinate(vp.valPrice);
+        ctx.strokeStyle = dark ? "rgba(96, 165, 250, 0.45)" : "rgba(37, 99, 235, 0.42)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        if (yVah !== null && Number.isFinite(yVah) && yVah >= 4 && yVah <= bounds.plotH - 4) {
+          ctx.beginPath();
+          ctx.moveTo(bounds.plotW - maxBarW - 24, Math.round(yVah) + 0.5);
+          ctx.lineTo(bounds.plotW, Math.round(yVah) + 0.5);
+          ctx.stroke();
+        }
+        if (yVal !== null && Number.isFinite(yVal) && yVal >= 4 && yVal <= bounds.plotH - 4) {
+          ctx.beginPath();
+          ctx.moveTo(bounds.plotW - maxBarW - 24, Math.round(yVal) + 0.5);
+          ctx.lineTo(bounds.plotW, Math.round(yVal) + 0.5);
+          ctx.stroke();
         }
       }
 
       // POC (Point of Control) dashed amber line
       const yPoc = this.series.priceToCoordinate(vp.pocPrice);
       if (yPoc !== null && Number.isFinite(yPoc) && yPoc >= 4 && yPoc <= bounds.plotH - 4) {
+        const py = Math.round(yPoc) + 0.5;
         ctx.strokeStyle = "#f59e0b";
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.4;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.moveTo(0, yPoc);
-        ctx.lineTo(bounds.plotW, yPoc);
+        ctx.moveTo(0, py);
+        ctx.lineTo(bounds.plotW, py);
         ctx.stroke();
         ctx.setLineDash([]);
-        this._drawTag(ctx, Math.max(6, bounds.plotW - maxBarW - 76), yPoc, "POC " + fmtPrice(vp.pocPrice), "#b45309", "#ffffff");
+        this._drawTag(ctx, Math.max(6, bounds.plotW - maxBarW - 84), yPoc, "POC " + fmtPrice(vp.pocPrice), "#b45309", "#ffffff");
       }
       ctx.restore();
     }
@@ -1683,32 +1784,34 @@
         const y = this.series.priceToCoordinate(price);
         if (y === null || !Number.isFinite(y) || y < 2 || y > bounds.plotH - 2) continue;
 
+        const py = Math.round(y) + 0.5;
         const col = dragging ? "#fbbf24" : "#f59e0b";
         ctx.strokeStyle = col;
         ctx.lineWidth = dragging ? 2 : 1.35;
         ctx.setLineDash(dragging ? [] : [6, 4]);
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(bounds.plotW, y);
+        ctx.moveTo(0, py);
+        ctx.lineTo(bounds.plotW, py);
         ctx.stroke();
 
         const op = cond === "below" ? "≤" : "≥";
         const noteShort = a.note ? (" · " + String(a.note).slice(0, 18)) : "";
         const pillText = "🔔 " + op + " " + fmtPrice(price) + noteShort + " ⇅";
-        ctx.font = 'bold 11px Tahoma, "Segoe UI", Arial, sans-serif';
-        const padX = 7;
+        ctx.font = "600 11px " + CANVAS_FONT_STACK;
+        const padX = 8;
         const pillW = ctx.measureText(pillText).width + padX * 2;
-        const pillH = 20;
+        const pillH = 21;
         const pillX = Math.max(6, bounds.plotW - pillW - 6);
         ctx.setLineDash([]);
-        ctx.fillStyle = dragging ? "#d97706" : (dark ? "rgba(180, 83, 9, 0.94)" : "rgba(217, 119, 6, 0.95)");
-        ctx.fillRect(pillX, y - pillH / 2, pillW, pillH);
+        drawRoundRect(ctx, pillX, y - pillH / 2, pillW, pillH, 5);
+        ctx.fillStyle = dragging ? "#d97706" : (dark ? "rgba(180, 83, 9, 0.95)" : "rgba(217, 119, 6, 0.96)");
+        ctx.fill();
         ctx.strokeStyle = "#fcd34d";
-        ctx.lineWidth = dragging ? 1.4 : 0.8;
-        ctx.strokeRect(pillX, y - pillH / 2, pillW, pillH);
+        ctx.lineWidth = dragging ? 1.5 : 0.9;
+        ctx.stroke();
         ctx.fillStyle = "#ffffff";
         ctx.textBaseline = "middle";
-        ctx.fillText(pillText, pillX + padX, y);
+        ctx.fillText(pillText, pillX + padX, y + 0.5);
       }
       ctx.restore();
     }
@@ -1759,8 +1862,8 @@
           ctx.lineWidth = 1.6;
           ctx.setLineDash([]);
           ctx.beginPath();
-          ctx.moveTo(x1, yPr);
-          ctx.lineTo(x2, yPr);
+          ctx.moveTo(x1, Math.round(yPr) + 0.5);
+          ctx.lineTo(x2, Math.round(yPr) + 0.5);
           ctx.stroke();
         }
 
@@ -1770,8 +1873,8 @@
           ctx.lineWidth = 1.2;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
-          ctx.moveTo(x1, yDs);
-          ctx.lineTo(x2, yDs);
+          ctx.moveTo(x1, Math.round(yDs) + 0.5);
+          ctx.lineTo(x2, Math.round(yDs) + 0.5);
           ctx.stroke();
         }
 
@@ -1787,23 +1890,31 @@
         const mtfBadge = z.mtf ? (" ★ MTF(" + String(z.mtf).replace("1wk", isEn ? "1W" : "W").replace("1mo", isEn ? "1M" : "M") + ")") : "";
         const label = tagText + " · " + fmtPrice(prVal) + mtfBadge;
         ctx.setLineDash([]);
-        const tagY = rectH >= 20 ? (rectY + 10) : (isDemand ? Math.max(12, rectY - 10) : Math.min(bounds.plotH - 12, rectY + rectH + 10));
+        const tagY = rectH >= 20 ? (rectY + 11) : (isDemand ? Math.max(13, rectY - 11) : Math.min(bounds.plotH - 13, rectY + rectH + 11));
         this._drawTag(ctx, Math.min(bounds.plotW - 140, x1 + 4), tagY, label, z.mtf ? "#b45309" : col, "#ffffff");
       }
       ctx.restore();
     }
 
     _drawTag(ctx, x, y, text, bgColor, textColor, fontSize) {
-      const fs = Math.max(9, Math.min(22, Number(fontSize) || 11));
-      ctx.font = fs + 'px Tahoma, "Segoe UI", Arial, sans-serif';
-      const padX = 5;
+      const fs = Math.max(10, Math.min(22, Number(fontSize) || 11.5));
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.font = "600 " + fs + "px " + CANVAS_FONT_STACK;
+      const padX = 7;
       const w = ctx.measureText(text).width + padX * 2;
-      const h = fs + 7;
+      const h = fs + 8;
+      drawRoundRect(ctx, Math.round(x), Math.round(y - h / 2), Math.round(w), Math.round(h), 4);
       ctx.fillStyle = bgColor;
-      ctx.fillRect(x, y - h / 2, w, h);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
       ctx.fillStyle = textColor;
       ctx.textBaseline = "middle";
-      ctx.fillText(text, x + padX, y);
+      ctx.fillText(text, Math.round(x) + padX, Math.round(y) + 0.5);
+      ctx.restore();
+      return w;
     }
 
     _drawItem(ctx, d, isSelected, bounds, isDraft) {
@@ -1964,58 +2075,361 @@
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "price_range" && pts.length >= 2) {
-        const x = Math.min(pts[0].x, pts[1].x);
+        const x = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x);
+        const rightX = d.extendRight ? bounds.plotW : Math.max(pts[0].x, pts[1].x);
         const y = Math.min(pts[0].y, pts[1].y);
-        const w = Math.max(36, Math.abs(pts[1].x - pts[0].x));
+        const w = Math.max(44, rightX - x);
         const h = Math.abs(pts[1].y - pts[0].y);
         const diff = d.points[1].price - d.points[0].price;
         const pct = d.points[0].price > 0 ? (diff / d.points[0].price) * 100 : 0;
         const up = diff >= 0;
-        const rCol = up ? "#26a69a" : "#ef5350";
-        ctx.fillStyle = hexToRgba(rCol, 0.14);
-        ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = rCol;
-        ctx.lineWidth = 1.3;
-        ctx.setLineDash([]);
+        const autoCol = up ? "#1fb89a" : "#f05454";
+        const useCustom = d.color && d.color !== "#2962ff";
+        const rCol = useCustom ? d.color : autoCol;
+        const rStroke = hexToRgba(rCol, strokeAlpha);
+        const rFillCol = d.fillColor ? d.fillColor : rCol;
+        const rFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.15;
+
+        if (fillEnabled) {
+          ctx.fillStyle = hexToRgba(rFillCol, rFillAlpha);
+          ctx.fillRect(x, y, w, h);
+        }
+
+        // Crisp top & bottom horizontal price boundary lines
+        ctx.strokeStyle = rStroke;
+        ctx.lineWidth = Math.max(1.4, lw * 0.85);
+        this._applyLineDash(ctx, d.lineStyle);
+        const y0 = Math.round(pts[0].y) + 0.5;
+        const y1 = Math.round(pts[1].y) + 0.5;
+        const midX = Math.round(x + w * 0.5) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(x, pts[0].y);
-        ctx.lineTo(x + w, pts[0].y);
-        ctx.moveTo(x, pts[1].y);
-        ctx.lineTo(x + w, pts[1].y);
-        ctx.moveTo(x + w / 2, pts[0].y);
-        ctx.lineTo(x + w / 2, pts[1].y);
+        ctx.moveTo(x, y0);
+        ctx.lineTo(x + w, y0);
+        ctx.moveTo(x, y1);
+        ctx.lineTo(x + w, y1);
         ctx.stroke();
-        const label = (diff >= 0 ? "+" : "") + fmtPrice(diff) + " (" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%)";
-        this._drawTag(ctx, Math.max(4, x + 4), up ? Math.max(14, y - 12) : Math.min(bounds.plotH - 14, y + h + 12), label, rCol, "#ffffff");
+
+        // Optional 50% midpoint line
+        if (d.showMidline) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = hexToRgba(rCol, strokeAlpha * 0.75);
+          const ym = Math.round(y + h * 0.5) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, ym);
+          ctx.lineTo(x + w, ym);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crisp vertical center arrow with directional arrowhead
+        ctx.setLineDash([]);
+        ctx.lineWidth = Math.max(1.5, lw * 0.85);
+        ctx.beginPath();
+        ctx.moveTo(midX, y0);
+        ctx.lineTo(midX, y1);
+        ctx.stroke();
+        if (h >= 12) {
+          drawArrowHead(ctx, midX, y1, pts[1].y < pts[0].y ? -Math.PI / 2 : Math.PI / 2, 7.5);
+        }
+
+        if (showLabel) {
+          const sign = diff >= 0 ? "+" : "";
+          const baseLbl =
+            sign + fmtPrice(diff) + " (" + sign + pct.toFixed(2) + "%)  ·  " +
+            fmtPrice(d.points[0].price) + " → " + fmtPrice(d.points[1].price);
+          const label = customNote ? (customNote + " · " + baseLbl) : baseLbl;
+          ctx.font = "600 " + (fs - 0.5) + "px " + CANVAS_FONT_STACK;
+          const estW = ctx.measureText(label).width + 16;
+          const tagX = Math.max(6, Math.min(bounds.plotW - estW - 6, midX - estW * 0.5));
+          const tagY = up ? Math.max(15, y - 14) : Math.min(bounds.plotH - 15, y + h + 14);
+          this._drawTag(ctx, tagX, tagY, label, rCol, "#ffffff", fs - 0.5);
+        }
         if (isSelected) this._drawHandles(ctx, pts, rCol);
       } else if (d.type === "date_range" && pts.length >= 2) {
         const x = Math.min(pts[0].x, pts[1].x);
         const y = Math.min(pts[0].y, pts[1].y);
         const w = Math.abs(pts[1].x - pts[0].x);
-        const h = Math.max(36, Math.abs(pts[1].y - pts[0].y));
+        const h = Math.max(40, Math.abs(pts[1].y - pts[0].y));
         const l0 = this._resolveLogical(d.points[0]);
         const l1 = this._resolveLogical(d.points[1]);
+        const iStart = Math.max(0, Math.min(this.candles.length - 1, Math.round(Math.min(l0, l1))));
+        const iEnd = Math.max(iStart, Math.min(this.candles.length - 1, Math.round(Math.max(l0, l1))));
         const bars = Math.abs(Math.round(l1 - l0));
         let daysText = "";
-        if (d.points[0].time && d.points[1].time && /^\d{4}-\d{2}-\d{2}$/.test(String(d.points[0].time)) && /^\d{4}-\d{2}-\d{2}$/.test(String(d.points[1].time))) {
-          const days = Math.abs(Math.round((Date.parse(String(d.points[1].time)) - Date.parse(String(d.points[0].time))) / 86400000));
+        const tA = d.points[0].time || (this.candles[iStart] && this.candles[iStart].time);
+        const tB = d.points[1].time || (this.candles[iEnd] && this.candles[iEnd].time);
+        if (tA && tB && /^\d{4}-\d{2}-\d{2}$/.test(String(tA)) && /^\d{4}-\d{2}-\d{2}$/.test(String(tB))) {
+          const days = Math.abs(Math.round((Date.parse(String(tB)) - Date.parse(String(tA))) / 86400000));
           daysText = " · " + days + (this.getLang() === "en" ? "d" : " يوم");
         }
-        ctx.fillStyle = hexToRgba(col, 0.14);
-        ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.3;
+        let volSum = 0;
+        for (let vi = iStart; vi <= iEnd && vi < this.candles.length; vi += 1) {
+          volSum += this.candles[vi].volume || 0;
+        }
+        const volText = volSum > 0 ? (" · Vol " + fmtVol(volSum)) : "";
+
+        if (fillEnabled) {
+          ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+          ctx.fillRect(x, y, w, h);
+        }
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = Math.max(1.4, lw * 0.85);
+        this._applyLineDash(ctx, d.lineStyle);
+        const x0 = Math.round(pts[0].x) + 0.5;
+        const x1 = Math.round(pts[1].x) + 0.5;
+        const midY = Math.round(y + h * 0.5) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, y);
+        ctx.lineTo(x0, y + h);
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x1, y + h);
+        ctx.stroke();
+
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, y);
-        ctx.lineTo(pts[0].x, y + h);
-        ctx.moveTo(pts[1].x, y);
-        ctx.lineTo(pts[1].x, y + h);
-        ctx.moveTo(pts[0].x, y + h / 2);
-        ctx.lineTo(pts[1].x, y + h / 2);
+        ctx.moveTo(x0, midY);
+        ctx.lineTo(x1, midY);
         ctx.stroke();
-        const barUnit = this.getLang() === "en" ? " bars" : " شمعة";
-        this._drawTag(ctx, Math.max(4, x + 4), Math.min(bounds.plotH - 14, y + h + 12), bars + barUnit + daysText, col, "#ffffff");
+        if (w >= 14) {
+          drawArrowHead(ctx, x1, midY, pts[1].x >= pts[0].x ? 0 : Math.PI, 7.5);
+        }
+
+        if (showLabel) {
+          const barUnit = this.getLang() === "en" ? " bars" : " شمعة";
+          const baseLbl = bars + barUnit + daysText + volText;
+          const label = customNote ? (customNote + " · " + baseLbl) : baseLbl;
+          ctx.font = "600 " + (fs - 0.5) + "px " + CANVAS_FONT_STACK;
+          const estW = ctx.measureText(label).width + 16;
+          const tagX = Math.max(6, Math.min(bounds.plotW - estW - 6, x + w * 0.5 - estW * 0.5));
+          this._drawTag(ctx, tagX, Math.min(bounds.plotH - 15, y + h + 14), label, col, "#ffffff", fs - 0.5);
+        }
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "date_price_range" && pts.length >= 2) {
+        const x = Math.min(pts[0].x, pts[1].x);
+        const y = Math.min(pts[0].y, pts[1].y);
+        const w = Math.max(36, Math.abs(pts[1].x - pts[0].x));
+        const h = Math.max(24, Math.abs(pts[1].y - pts[0].y));
+        const diff = d.points[1].price - d.points[0].price;
+        const pct = d.points[0].price > 0 ? (diff / d.points[0].price) * 100 : 0;
+        const up = diff >= 0;
+        const autoCol = up ? "#1fb89a" : "#f05454";
+        const useCustom = d.color && d.color !== "#2962ff";
+        const rCol = useCustom ? d.color : autoCol;
+        const rStroke = hexToRgba(rCol, strokeAlpha);
+
+        const l0 = this._resolveLogical(d.points[0]);
+        const l1 = this._resolveLogical(d.points[1]);
+        const iStart = Math.max(0, Math.min(this.candles.length - 1, Math.round(Math.min(l0, l1))));
+        const iEnd = Math.max(iStart, Math.min(this.candles.length - 1, Math.round(Math.max(l0, l1))));
+        const bars = Math.abs(Math.round(l1 - l0));
+        let daysText = "";
+        const tA = d.points[0].time || (this.candles[iStart] && this.candles[iStart].time);
+        const tB = d.points[1].time || (this.candles[iEnd] && this.candles[iEnd].time);
+        if (tA && tB && /^\d{4}-\d{2}-\d{2}$/.test(String(tA)) && /^\d{4}-\d{2}-\d{2}$/.test(String(tB))) {
+          const days = Math.abs(Math.round((Date.parse(String(tB)) - Date.parse(String(tA))) / 86400000));
+          daysText = " · " + days + (this.getLang() === "en" ? "d" : " يوم");
+        }
+        let volSum = 0;
+        for (let vi = iStart; vi <= iEnd && vi < this.candles.length; vi += 1) {
+          volSum += this.candles[vi].volume || 0;
+        }
+
+        if (fillEnabled) {
+          ctx.fillStyle = hexToRgba(d.fillColor || rCol, typeof d.fillOpacity === "number" ? d.fillOpacity : 0.14);
+          ctx.fillRect(x, y, w, h);
+        }
+        ctx.strokeStyle = rStroke;
+        ctx.lineWidth = Math.max(1.3, lw * 0.8);
+        this._applyLineDash(ctx, d.lineStyle);
+        ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
+
+        // Cross arrows inside the box
+        const midX = Math.round(x + w * 0.5) + 0.5;
+        const midY = Math.round(y + h * 0.5) + 0.5;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(midX, pts[0].y);
+        ctx.lineTo(midX, pts[1].y);
+        ctx.moveTo(pts[0].x, midY);
+        ctx.lineTo(pts[1].x, midY);
+        ctx.stroke();
+        if (h >= 14) drawArrowHead(ctx, midX, pts[1].y, pts[1].y < pts[0].y ? -Math.PI / 2 : Math.PI / 2, 6.5);
+        if (w >= 14) drawArrowHead(ctx, pts[1].x, midY, pts[1].x >= pts[0].x ? 0 : Math.PI, 6.5);
+
+        if (showLabel) {
+          const sign = diff >= 0 ? "+" : "";
+          const barUnit = this.getLang() === "en" ? " bars" : " شمعة";
+          const line1 = sign + fmtPrice(diff) + " (" + sign + pct.toFixed(2) + "%)  ·  " + bars + barUnit + daysText + (volSum > 0 ? ("  ·  Vol " + fmtVol(volSum)) : "");
+          const label = customNote ? (customNote + " | " + line1) : line1;
+          ctx.font = "600 " + (fs - 0.5) + "px " + CANVAS_FONT_STACK;
+          const estW = ctx.measureText(label).width + 16;
+          const tagX = Math.max(6, Math.min(bounds.plotW - estW - 6, midX - estW * 0.5));
+          const tagY = up ? Math.max(15, y - 14) : Math.min(bounds.plotH - 15, y + h + 14);
+          this._drawTag(ctx, tagX, tagY, label, rCol, "#ffffff", fs - 0.5);
+        }
+        if (isSelected) this._drawHandles(ctx, pts, rCol);
+      } else if (d.type === "frvp" && pts.length >= 2) {
+        const l0 = this._resolveLogical(d.points[0]);
+        const l1 = this._resolveLogical(d.points[1]);
+        const iStart = Math.max(0, Math.min(this.candles.length - 1, Math.round(Math.min(l0, l1))));
+        const iEnd = Math.max(iStart, Math.min(this.candles.length - 1, Math.round(Math.max(l0, l1))));
+        const xLeft = Math.min(pts[0].x, pts[1].x);
+        const xRight = Math.max(pts[0].x, pts[1].x);
+        const spanW = Math.max(24, xRight - xLeft);
+
+        // Vertical range guide boundaries
+        ctx.save();
+        ctx.strokeStyle = hexToRgba(col, strokeAlpha * 0.6);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(xLeft) + 0.5, 0);
+        ctx.lineTo(Math.round(xLeft) + 0.5, bounds.plotH);
+        ctx.moveTo(Math.round(xRight) + 0.5, 0);
+        ctx.lineTo(Math.round(xRight) + 0.5, bounds.plotH);
+        ctx.stroke();
+
+        const vp = (this.candles.length && window.TechnicalIndicators && window.TechnicalIndicators.calcVolumeProfile)
+          ? window.TechnicalIndicators.calcVolumeProfile(this.candles, iStart, iEnd, 32)
+          : null;
+
+        if (vp && vp.bins && vp.bins.length && vp.maxVol > 0) {
+          const maxBarW = Math.max(24, Math.min(spanW * 0.78, 220));
+          const upVa = dark ? "rgba(31, 184, 154, 0.55)" : "rgba(13, 148, 136, 0.48)";
+          const dnVa = dark ? "rgba(240, 84, 84, 0.55)" : "rgba(220, 38, 38, 0.48)";
+          const upOut = dark ? "rgba(31, 184, 154, 0.22)" : "rgba(13, 148, 136, 0.20)";
+          const dnOut = dark ? "rgba(240, 84, 84, 0.22)" : "rgba(220, 38, 38, 0.20)";
+
+          // Value Area shaded backdrop
+          const yVah = this.series.priceToCoordinate(vp.vahPrice);
+          const yVal = this.series.priceToCoordinate(vp.valPrice);
+          if (fillEnabled && yVah !== null && yVal !== null) {
+            ctx.fillStyle = hexToRgba(col, Math.min(0.25, fillAlpha * 0.7));
+            ctx.fillRect(xLeft, Math.min(yVah, yVal), spanW, Math.abs(yVal - yVah));
+          }
+
+          // Histogram bars anchored on left edge of the selected range
+          for (let bi = 0; bi < vp.bins.length; bi += 1) {
+            const b = vp.bins[bi];
+            const yt = this.series.priceToCoordinate(b.high);
+            const yb = this.series.priceToCoordinate(b.low);
+            if (yt === null || yb === null) continue;
+            const top = Math.min(yt, yb);
+            const bh = Math.max(1.5, Math.abs(yb - yt) - 1);
+            const totW = (b.total / vp.maxVol) * maxBarW;
+            const uW = (b.upVol / vp.maxVol) * maxBarW;
+            const dW = Math.max(0, totW - uW);
+            const inVa = bi >= vp.vaLowIdx && bi <= vp.vaHighIdx;
+            if (uW > 0.5) {
+              ctx.fillStyle = inVa ? upVa : upOut;
+              ctx.fillRect(xLeft, top, uW, bh);
+            }
+            if (dW > 0.5) {
+              ctx.fillStyle = inVa ? dnVa : dnOut;
+              ctx.fillRect(xLeft + uW, top, dW, bh);
+            }
+          }
+
+          // VAH / VAL crisp boundary lines
+          const extX = d.extendRight ? bounds.plotW : xRight;
+          if (yVah !== null && yVal !== null) {
+            ctx.strokeStyle = hexToRgba(col, 0.8);
+            ctx.lineWidth = 1.1;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(xLeft, Math.round(yVah) + 0.5);
+            ctx.lineTo(extX, Math.round(yVah) + 0.5);
+            ctx.moveTo(xLeft, Math.round(yVal) + 0.5);
+            ctx.lineTo(extX, Math.round(yVal) + 0.5);
+            ctx.stroke();
+          }
+
+          // POC highlighted amber line
+          const yPoc = this.series.priceToCoordinate(vp.pocPrice);
+          if (yPoc !== null && Number.isFinite(yPoc)) {
+            const py = Math.round(yPoc) + 0.5;
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(xLeft, py);
+            ctx.lineTo(extX, py);
+            ctx.stroke();
+            if (showLabel) {
+              const pocLbl = "POC " + fmtPrice(vp.pocPrice) + " · VA " + fmtPrice(vp.valPrice) + "–" + fmtPrice(vp.vahPrice) + " · Vol " + fmtVol(vp.totalVol);
+              const tagX = Math.max(6, Math.min(bounds.plotW - 260, xLeft + 6));
+              this._drawTag(ctx, tagX, Math.max(15, yPoc - 13), pocLbl, "#b45309", "#ffffff", fs - 1);
+            }
+          }
+        }
+        ctx.restore();
+        if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if (d.type === "avwap" && pts.length >= 1) {
+        if (this.candles.length && window.TechnicalIndicators && window.TechnicalIndicators.calcAnchoredVWAP) {
+          const startIdx = Math.max(0, Math.min(this.candles.length - 1, Math.round(this._resolveLogical(d.points[0]))));
+          const av = window.TechnicalIndicators.calcAnchoredVWAP(this.candles, startIdx);
+          if (av.length >= 1) {
+            ctx.save();
+            // Optional ±1σ bands when showMidline is enabled
+            if (d.showMidline && av.length >= 2) {
+              ctx.strokeStyle = hexToRgba(col, strokeAlpha * 0.45);
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 4]);
+              for (let band = 0; band < 2; band += 1) {
+                const key = band === 0 ? "upper" : "lower";
+                ctx.beginPath();
+                let started = false;
+                for (let k = 0; k < av.length; k += 1) {
+                  const ax = this._logicalToX(av[k].idx);
+                  const ay = this.series.priceToCoordinate(av[k][key]);
+                  if (ax === null || ay === null) continue;
+                  if (!started) { ctx.moveTo(ax, ay); started = true; }
+                  else ctx.lineTo(ax, ay);
+                }
+                ctx.stroke();
+              }
+            }
+
+            // Main Anchored VWAP line
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = Math.max(1.8, lw);
+            this._applyLineDash(ctx, d.lineStyle);
+            ctx.beginPath();
+            let started = false;
+            let lastX = pts[0].x;
+            let lastY = pts[0].y;
+            let lastVal = av[av.length - 1].value;
+            for (let k = 0; k < av.length; k += 1) {
+              const ax = this._logicalToX(av[k].idx);
+              const ay = this.series.priceToCoordinate(av[k].value);
+              if (ax === null || ay === null) continue;
+              if (!started) { ctx.moveTo(ax, ay); started = true; }
+              else ctx.lineTo(ax, ay);
+              lastX = ax;
+              lastY = ay;
+            }
+            ctx.stroke();
+
+            // Anchor diamond marker
+            ctx.setLineDash([]);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(pts[0].x, pts[0].y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            if (showLabel) {
+              const avLbl = (customNote ? (customNote + " · ") : "AVWAP ") + fmtPrice(lastVal);
+              const tagX = Math.max(6, Math.min(bounds.plotW - 140, Math.min(lastX + 6, bounds.plotW - 120)));
+              this._drawTag(ctx, tagX, Math.max(15, Math.min(bounds.plotH - 15, lastY)), avLbl, col, "#ffffff", fs - 1);
+            }
+            ctx.restore();
+          }
+        }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "callout" && pts.length >= 2) {
         ctx.setLineDash([]);
@@ -2029,17 +2443,19 @@
         ctx.fill();
 
         const label = String(d.text || "...");
-        ctx.font = 'bold 12px Tahoma, "Segoe UI", Arial, sans-serif';
-        const padX = 7;
-        const tw = Math.max(36, ctx.measureText(label).width + padX * 2);
-        ctx.fillStyle = dark ? "rgba(19, 23, 34, 0.94)" : "rgba(255, 255, 255, 0.96)";
-        ctx.fillRect(pts[1].x, pts[1].y - 12, tw, 24);
+        ctx.font = "600 " + fs + "px " + CANVAS_FONT_STACK;
+        const padX = 8;
+        const tw = Math.max(40, ctx.measureText(label).width + padX * 2);
+        const bh = fs + 12;
+        drawRoundRect(ctx, Math.round(pts[1].x), Math.round(pts[1].y - bh / 2), Math.round(tw), Math.round(bh), 5);
+        ctx.fillStyle = dark ? "rgba(17, 22, 32, 0.95)" : "rgba(255, 255, 255, 0.97)";
+        ctx.fill();
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.3;
-        ctx.strokeRect(pts[1].x, pts[1].y - 12, tw, 24);
-        ctx.fillStyle = dark ? "#eef0f4" : "#0d1015";
+        ctx.stroke();
+        ctx.fillStyle = dark ? "#f1f5fc" : "#0f172a";
         ctx.textBaseline = "middle";
-        ctx.fillText(label, pts[1].x + padX, pts[1].y);
+        ctx.fillText(label, Math.round(pts[1].x) + padX, Math.round(pts[1].y) + 0.5);
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "channel" && pts.length >= 2) {
         const dxSeg = pts[1].x - pts[0].x;
@@ -2154,7 +2570,7 @@
         ctx.restore();
 
         const levelColors = ["#787b86", "#ef5350", "#ff9800", "#4caf50", "#26a69a", "#2962ff", "#787b86", "#ab47bc", "#ec407a"];
-        ctx.font = (fs - 1) + 'px Tahoma, "Segoe UI", Arial, sans-serif';
+        ctx.font = "600 " + (fs - 1) + "px " + CANVAS_FONT_STACK;
         ctx.textBaseline = "bottom";
 
         for (let k = 0; k < lvls.length; k += 1) {
@@ -2206,7 +2622,7 @@
           const xStart = d.extendLeft ? 0 : pts[2].x;
           const xEnd = d.extendRight ? bounds.plotW : Math.min(bounds.plotW - 10, Math.max(pts[2].x + 160, bounds.plotW * 0.92));
           const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_EXT_LEVELS;
-          ctx.font = (fs - 1) + 'px Tahoma, "Segoe UI", Arial, sans-serif';
+          ctx.font = "600 " + (fs - 1) + "px " + CANVAS_FONT_STACK;
           ctx.textBaseline = "bottom";
 
           for (let k = 0; k < lvls.length; k += 1) {
@@ -2337,21 +2753,22 @@
         if (isSelected && d.type === "polyline") this._drawHandles(ctx, pts, col);
       } else if (d.type === "text" && pts.length >= 1) {
         const label = String(d.text || "");
-        ctx.font = "bold " + fs + 'px Tahoma, "Segoe UI", Arial, sans-serif';
-        const padX = 6;
+        ctx.font = "600 " + fs + "px " + CANVAS_FONT_STACK;
+        const padX = 8;
         const tw = ctx.measureText(label).width + padX * 2;
-        const bh = fs + 10;
+        const bh = fs + 11;
+        drawRoundRect(ctx, Math.round(pts[0].x), Math.round(pts[0].y - bh / 2), Math.round(tw), Math.round(bh), 5);
         if (fillEnabled) {
-          ctx.fillStyle = dark ? "rgba(19, 23, 34, " + Math.max(0.4, strokeAlpha * 0.9) + ")" : "rgba(255, 255, 255, " + Math.max(0.4, strokeAlpha * 0.94) + ")";
-          ctx.fillRect(pts[0].x, pts[0].y - bh / 2, tw, bh);
+          ctx.fillStyle = dark ? "rgba(17, 22, 32, " + Math.max(0.45, strokeAlpha * 0.94) + ")" : "rgba(255, 255, 255, " + Math.max(0.45, strokeAlpha * 0.96) + ")";
+          ctx.fill();
         }
-        ctx.strokeStyle = isSelected ? strokeCol : (dark ? "#343b4d" : "#c2c8d1");
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = isSelected ? strokeCol : (dark ? "#334155" : "#cbd5e1");
+        ctx.lineWidth = isSelected ? 1.4 : 1;
         ctx.setLineDash([]);
-        ctx.strokeRect(pts[0].x, pts[0].y - bh / 2, tw, bh);
+        ctx.stroke();
         ctx.fillStyle = strokeCol;
         ctx.textBaseline = "middle";
-        ctx.fillText(label, pts[0].x + padX, pts[0].y);
+        ctx.fillText(label, Math.round(pts[0].x) + padX, Math.round(pts[0].y) + 0.5);
         if (isSelected) this._drawHandles(ctx, pts, col);
       }
 
