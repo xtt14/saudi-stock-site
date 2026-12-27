@@ -1282,6 +1282,11 @@ body {
   white-space: normal !important;
 }
 
+.watch-table tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: 44px;
+}
+
 /* Elevated Asset Details Card */
 .details-pane {
   padding: 11px 12px;
@@ -4198,19 +4203,21 @@ body.chart-fullscreen .chart-stage {
   background: var(--accent-soft);
 }
 
+@media (max-width: 820px) {
+  #style-dd-label {
+    display: none;
+  }
+}
+
 @media (max-width: 1440px) {
   .meta-text,
-  .meta-sep,
-  #style-dd-label,
-  .replay-btn-lbl,
-  #tools-dd-label {
+  .meta-sep {
     display: none;
   }
 
   body.crypto-mode .seg-mo-btn,
   body.crypto-mode button[data-tf="1wk"].seg-btn,
-  body.crypto-mode #layout-dd-label,
-  body.crypto-mode #alerts-open-btn > span:not(.pill-count) {
+  body.crypto-mode #layout-dd-label {
     display: none;
   }
 

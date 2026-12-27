@@ -1,0 +1,105 @@
+/* ZeroGreed Shared Formatters & Candle Data Helpers */
+(function () {
+  "use strict";
+
+  function fmtNum(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    if (Math.abs(v) >= 1000) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return Math.abs(v) >= 10 ? v.toFixed(2) : v.toFixed(3);
+  }
+
+  function fmtPct(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    return (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+  }
+
+  function fmtCompactMetric(val, t) {
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) return "—";
+    const n = Number(val);
+    const abs = Math.abs(n);
+    const sign = n < 0 ? "-" : "";
+    const labels = t || {};
+    if (abs >= 1e12) return sign + (abs / 1e12).toFixed(2) + " " + (labels.finUnitT || "T");
+    if (abs >= 1e9) return sign + (abs / 1e9).toFixed(2) + " " + (labels.finUnitB || "B");
+    if (abs >= 1e6) return sign + (abs / 1e6).toFixed(2) + " " + (labels.finUnitM || "M");
+    if (abs >= 1e3) return sign + (abs / 1e3).toFixed(1) + " " + (labels.finUnitK || "K");
+    return sign + abs.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  }
+
+  function fmtFinMoney(val, cur, t, isCompact) {
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) return "—";
+    const n = Number(val);
+    const labels = t || {};
+    const numStr = isCompact ? fmtCompactMetric(n, labels) : n.toFixed(2);
+    const c = String(cur || "").toUpperCase();
+    if (c === "SAR") return numStr + " " + (labels.finCurSar || "SAR");
+    if (c === "USD") return (n < 0 ? "-$" : "$") + (isCompact ? fmtCompactMetric(Math.abs(n), labels) : Math.abs(n).toFixed(2));
+    return c ? (numStr + " " + c) : numStr;
+  }
+
+  function parseCompactCandles(raw) {
+    const arr = Array.isArray(raw) ? raw : [];
+    const out = new Array(arr.length);
+    let len = 0;
+    for (let i = 0; i < arr.length; i += 1) {
+      const r = arr[i];
+      if (!Array.isArray(r) || r.length < 5) continue;
+      const o = Number(r[1]);
+      const h = Number(r[2]);
+      const l = Number(r[3]);
+      const c = Number(r[4]);
+      const v = r.length >= 6 ? Number(r[5]) : 0;
+      if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
+      out[len] = { time: String(r[0]), open: o, high: h, low: l, close: c, volume: Number.isFinite(v) ? v : 0 };
+      len += 1;
+    }
+    out.length = len;
+    return out;
+  }
+
+  function aggregateMonthlyCandles(monthly, monthsPerBar) {
+    if (!Array.isArray(monthly) || !monthly.length) return [];
+    const span = Math.max(1, Number(monthsPerBar) || 1);
+    const out = [];
+    let curKey = "";
+    let curBar = null;
+    for (let i = 0; i < monthly.length; i += 1) {
+      const c = monthly[i];
+      const dt = String(c.time || "");
+      const yr = parseInt(dt.slice(0, 4), 10);
+      const mo = parseInt(dt.slice(5, 7), 10);
+      if (!Number.isFinite(yr) || !Number.isFinite(mo)) continue;
+      const bucketIdx = Math.floor((mo - 1) / span);
+      const key = yr + "_" + bucketIdx;
+      if (key !== curKey) {
+        if (curBar) out.push(curBar);
+        curKey = key;
+        const startMo = String(bucketIdx * span + 1).padStart(2, "0");
+        curBar = {
+          time: yr + "-" + startMo + "-01",
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume || 0,
+        };
+      } else {
+        if (c.high > curBar.high) curBar.high = c.high;
+        if (c.low < curBar.low) curBar.low = c.low;
+        curBar.close = c.close;
+        curBar.volume += c.volume || 0;
+      }
+    }
+    if (curBar) out.push(curBar);
+    return out;
+  }
+
+  window.ZGFormat = {
+    fmtNum: fmtNum,
+    fmtPct: fmtPct,
+    fmtCompactMetric: fmtCompactMetric,
+    fmtFinMoney: fmtFinMoney,
+    parseCompactCandles: parseCompactCandles,
+    aggregateMonthlyCandles: aggregateMonthlyCandles,
+  };
+})();

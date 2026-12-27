@@ -310,6 +310,7 @@
     chartCache: new Map(),
     inflight: new Map(),
     chart: null,
+    watermarkHandle: null,
     candleSeries: null,
     volumeSeries: null,
     overlaySeries: [],
@@ -3368,7 +3369,6 @@
     const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#151d2b" : "#eef2f7");
     const borderCol = dark ? "#1f293d" : "#e2e7f0";
     const modeNum = cs.priceMode === "log" ? 1 : cs.priceMode === "percent" ? 2 : 0;
-    const wmText = state.selectedItem ? (state.selectedItem.s + " · " + tfLabel(state.selectedItem.tf)) : "";
     const axisFontSize = clampInt(cs.chartFontSize, 10, 16, 12);
     return {
       layout: {
@@ -3376,6 +3376,7 @@
         textColor: dark ? "#a3b1c6" : "#334155",
         fontFamily: '"IBM Plex Sans Arabic", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
         fontSize: axisFontSize,
+        attributionLogo: false,
       },
       grid: {
         vertLines: { visible: cs.vertGrid, color: gridCol },
@@ -3399,15 +3400,20 @@
         timeVisible: false,
       },
       crosshair: { mode: cs.crosshairMagnet ? 1 : 0 },
-      watermark: {
-        visible: Boolean(cs.watermark && wmText),
-        fontSize: 48,
-        horzAlign: "center",
-        vertAlign: "center",
-        color: dark ? "rgba(209, 218, 236, 0.055)" : "rgba(28, 32, 38, 0.055)",
-        text: wmText,
-      },
     };
+  }
+
+  function syncMainWatermark() {
+    if (!state.chart || !window.ZGChart) return;
+    const dark = state.theme === "dark";
+    const cs = state.chartSettings;
+    const wmText = state.selectedItem ? (state.selectedItem.s + " · " + tfLabel(state.selectedItem.tf)) : "";
+    state.watermarkHandle = window.ZGChart.syncWatermark(state.chart, state.watermarkHandle, {
+      visible: Boolean(cs.watermark && wmText),
+      text: wmText,
+      fontSize: 44,
+      color: dark ? "rgba(209, 218, 236, 0.06)" : "rgba(28, 32, 38, 0.055)",
+    });
   }
 
   function formatMainSeriesBar(bar) {
@@ -3440,53 +3446,7 @@
 
     const cs = state.chartSettings;
     state.activeSeriesType = cs.chartType;
-
-    if (cs.chartType === "hollow") {
-      state.candleSeries = state.chart.addCandlestickSeries({
-        upColor: "transparent",
-        downColor: cs.downColor,
-        borderVisible: true,
-        borderUpColor: cs.upColor,
-        borderDownColor: cs.downColor,
-        wickVisible: cs.wickVisible,
-        wickUpColor: cs.wickUpColor,
-        wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "bars") {
-      state.candleSeries = state.chart.addBarSeries({
-        upColor: cs.upColor,
-        downColor: cs.downColor,
-        thinBars: false,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "line") {
-      state.candleSeries = state.chart.addLineSeries({
-        color: cs.upColor,
-        lineWidth: 2,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "area") {
-      state.candleSeries = state.chart.addAreaSeries({
-        lineColor: cs.upColor,
-        topColor: hexToRgbaSafe(cs.upColor, 0.28),
-        bottomColor: hexToRgbaSafe(cs.upColor, 0.02),
-        lineWidth: 2,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else {
-      state.candleSeries = state.chart.addCandlestickSeries({
-        upColor: cs.upColor,
-        downColor: cs.downColor,
-        borderVisible: cs.borderVisible,
-        borderUpColor: cs.borderUpColor,
-        borderDownColor: cs.borderDownColor,
-        wickVisible: cs.wickVisible,
-        wickUpColor: cs.wickUpColor,
-        wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    }
+    state.candleSeries = window.ZGChart.buildPrimarySeries(state.chart, cs, 0.28);
 
     if (state.drawingManager) {
       state.drawingManager.setSeries(state.candleSeries);
@@ -3504,49 +3464,7 @@
       if (state.selectedItem && !state.replay.active) renderChart(state.selectedItem);
       return;
     }
-    if (cs.chartType === "hollow") {
-      state.candleSeries.applyOptions({
-        upColor: "transparent",
-        downColor: cs.downColor,
-        borderVisible: true,
-        borderUpColor: cs.upColor,
-        borderDownColor: cs.downColor,
-        wickVisible: cs.wickVisible,
-        wickUpColor: cs.wickUpColor,
-        wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "bars") {
-      state.candleSeries.applyOptions({
-        upColor: cs.upColor,
-        downColor: cs.downColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "line") {
-      state.candleSeries.applyOptions({
-        color: cs.upColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "area") {
-      state.candleSeries.applyOptions({
-        lineColor: cs.upColor,
-        topColor: hexToRgbaSafe(cs.upColor, 0.28),
-        bottomColor: hexToRgbaSafe(cs.upColor, 0.02),
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else {
-      state.candleSeries.applyOptions({
-        upColor: cs.upColor,
-        downColor: cs.downColor,
-        borderVisible: cs.borderVisible,
-        borderUpColor: cs.borderUpColor,
-        borderDownColor: cs.borderDownColor,
-        wickVisible: cs.wickVisible,
-        wickUpColor: cs.wickUpColor,
-        wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    }
+    window.ZGChart.applyPrimarySeriesOptions(state.candleSeries, cs, 0.28);
   }
 
   function applyChartSettings(skipCloud) {
@@ -3560,6 +3478,7 @@
     const opts = chartThemeOptions();
     if (state.chart) {
       state.chart.applyOptions(opts);
+      syncMainWatermark();
       applyMainSeriesOptions();
       if (state.currentCandles.length > 0) {
         try { state.chart.timeScale().applyOptions({ rightOffset: cs.rightOffset, barSpacing: cs.barSpacing }); } catch (_) {}
@@ -3793,7 +3712,10 @@
     } catch (_) {}
 
     const opts = chartThemeOptions();
-    if (state.chart) state.chart.applyOptions(opts);
+    if (state.chart) {
+      state.chart.applyOptions(opts);
+      syncMainWatermark();
+    }
     if (state.rsiChart) state.rsiChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
     if (state.macdChart) state.macdChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
     if (state.stochChart) state.stochChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
@@ -3952,7 +3874,7 @@
       timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
       crosshair: { mode: 0 },
     });
-    state.rsiSeries = state.rsiChart.addLineSeries({ color: "#ab47bc", lineWidth: 1.6, priceLineVisible: false });
+    state.rsiSeries = window.ZGChart.addSeries(state.rsiChart, "line", { color: "#ab47bc", lineWidth: 2, priceLineVisible: false });
     state.rsiSeries.createPriceLine({ price: 70, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
     state.rsiSeries.createPriceLine({ price: 30, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
     state.rsiChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
@@ -3972,9 +3894,9 @@
       timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
       crosshair: { mode: 0 },
     });
-    const histSeries = state.macdChart.addHistogramSeries({ priceLineVisible: false });
-    const macdLine = state.macdChart.addLineSeries({ color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
-    const sigLine = state.macdChart.addLineSeries({ color: "#f59e0b", lineWidth: 1.4, priceLineVisible: false });
+    const histSeries = window.ZGChart.addSeries(state.macdChart, "histogram", { priceLineVisible: false });
+    const macdLine = window.ZGChart.addSeries(state.macdChart, "line", { color: "#2962ff", lineWidth: 2, priceLineVisible: false });
+    const sigLine = window.ZGChart.addSeries(state.macdChart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
     state.macdSeries = [histSeries, macdLine, sigLine];
     state.macdChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
       syncSubChartsRange(state.macdChart, range);
@@ -3993,8 +3915,8 @@
       timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
       crosshair: { mode: 0 },
     });
-    const kLine = state.stochChart.addLineSeries({ color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
-    const dLine = state.stochChart.addLineSeries({ color: "#f59e0b", lineWidth: 1.4, priceLineVisible: false });
+    const kLine = window.ZGChart.addSeries(state.stochChart, "line", { color: "#2962ff", lineWidth: 2, priceLineVisible: false });
+    const dLine = window.ZGChart.addSeries(state.stochChart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
     kLine.createPriceLine({ price: 80, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
     kLine.createPriceLine({ price: 20, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
     state.stochSeries = [kLine, dLine];
@@ -4015,7 +3937,7 @@
       timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
       crosshair: { mode: 0 },
     });
-    state.atrSeries = state.atrChart.addLineSeries({ color: state.indCfg.atr.color || "#f59e0b", lineWidth: 1.6, priceLineVisible: false });
+    state.atrSeries = window.ZGChart.addSeries(state.atrChart, "line", { color: state.indCfg.atr.color || "#f59e0b", lineWidth: 2, priceLineVisible: false });
     state.atrChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
       syncSubChartsRange(state.atrChart, range);
     });
@@ -4306,9 +4228,7 @@
       pane.chart = window.LightweightCharts.createChart(pane.bodyEl, Object.assign({
         width: Math.max(180, pane.bodyEl.clientWidth || 320),
         height: Math.max(140, pane.bodyEl.clientHeight || 260),
-      }, opts, {
-        watermark: { visible: false },
-      }));
+      }, opts));
       buildMcSeries(pane);
       pane.chart.subscribeCrosshairMove(function (param) {
         syncCrosshairFrom(pane.idx, param);
@@ -4349,43 +4269,7 @@
     }
     const cs = state.chartSettings;
     pane.seriesType = cs.chartType;
-    if (cs.chartType === "hollow") {
-      pane.series = pane.chart.addCandlestickSeries({
-        upColor: "transparent",
-        downColor: cs.downColor,
-        borderVisible: true,
-        borderUpColor: cs.upColor,
-        borderDownColor: cs.downColor,
-        wickVisible: cs.wickVisible,
-        wickUpColor: cs.wickUpColor,
-        wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else if (cs.chartType === "bars") {
-      pane.series = pane.chart.addBarSeries({ upColor: cs.upColor, downColor: cs.downColor, priceLineVisible: cs.lastPriceLine });
-    } else if (cs.chartType === "line") {
-      pane.series = pane.chart.addLineSeries({ color: cs.upColor, lineWidth: 2, priceLineVisible: cs.lastPriceLine });
-    } else if (cs.chartType === "area") {
-      pane.series = pane.chart.addAreaSeries({
-        lineColor: cs.upColor,
-        topColor: hexToRgbaSafe(cs.upColor, 0.25),
-        bottomColor: hexToRgbaSafe(cs.upColor, 0.02),
-        lineWidth: 2,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    } else {
-      pane.series = pane.chart.addCandlestickSeries({
-        upColor: cs.upColor,
-        downColor: cs.downColor,
-        borderVisible: cs.borderVisible,
-        borderUpColor: cs.borderUpColor,
-        borderDownColor: cs.borderDownColor,
-        wickVisible: cs.wickVisible,
-        wickUpColor: cs.wickUpColor,
-        wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      });
-    }
+    pane.series = window.ZGChart.buildPrimarySeries(pane.chart, cs, 0.25);
     if (pane.drawingManager && pane.series) {
       pane.drawingManager.setSeries(pane.series);
     }
@@ -4420,7 +4304,6 @@
 
     const opts = chartThemeOptions();
     pane.chart.applyOptions(Object.assign({}, opts, {
-      watermark: { visible: false },
       rightPriceScale: Object.assign({}, opts.rightPriceScale, { autoScale: true }),
     }));
     if (styleUpdated || pane.seriesType !== state.chartSettings.chartType) {
@@ -4558,9 +4441,9 @@
           }
           if (pts.length >= 2) {
             const st = lineStyle(String(pair[0]));
-            const ls = pane.chart.addLineSeries({
+            const ls = window.ZGChart.addSeries(pane.chart, "line", {
               color: st.color,
-              lineWidth: 1.5,
+              lineWidth: 2,
               lineStyle: st.lineStyle,
               priceLineVisible: false,
               lastValueVisible: false,
@@ -5062,7 +4945,7 @@
     if (ind.volume) {
       const volData = TI.calcVolumeHistogram(candles, state.theme === "dark");
       if (volData.length) {
-        state.volumeSeries = state.chart.addHistogramSeries({
+        state.volumeSeries = window.ZGChart.addSeries(state.chart, "histogram", {
           priceFormat: { type: "volume" },
           priceScaleId: "vol",
           priceLineVisible: false,
@@ -5075,9 +4958,9 @@
 
     const addOverlayLine = function (data, color, lineWidth, lineStyle) {
       if (!data.length) return;
-      const s = state.chart.addLineSeries({
+      const s = window.ZGChart.addSeries(state.chart, "line", {
         color: color,
-        lineWidth: lineWidth || 1.4,
+        lineWidth: lineWidth || 1.5,
         lineStyle: lineStyle || 0,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -5264,9 +5147,43 @@
       const baseKey = macroMatch[1] + "_1mo";
       const monthsPerBar = MACRO_TF_MONTHS[macroMatch[2]] || 3;
       return fetchCandles(baseKey).then(function (monthly) {
-        const agg = aggregateMonthlyCandles(monthly, monthsPerBar);
+        const agg = window.ZGFormat
+          ? window.ZGFormat.aggregateMonthlyCandles(monthly, monthsPerBar)
+          : aggregateMonthlyCandles(monthly, monthsPerBar);
         state.chartCache.set(chartKey, agg);
         return agg;
+      });
+    }
+
+    const parseRaw = function (raw) {
+      if (window.ZGFormat) return window.ZGFormat.parseCompactCandles(raw);
+      const arr = Array.isArray(raw) ? raw : [];
+      const out = new Array(arr.length);
+      let len = 0;
+      for (let i = 0; i < arr.length; i += 1) {
+        const r = arr[i];
+        if (!Array.isArray(r) || r.length < 5) continue;
+        const o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]);
+        const v = r.length >= 6 ? Number(r[5]) : 0;
+        if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
+        out[len] = { time: String(r[0]), open: o, high: h, low: l, close: c, volume: Number.isFinite(v) ? v : 0 };
+        len += 1;
+      }
+      out.length = len;
+      return out;
+    };
+
+    if (window.ZGCache) {
+      const url = "data/charts/" + encodeURIComponent(chartKey) + ".json";
+      return window.ZGCache.fetchJsonSWR(url, "chart:" + chartKey, {
+        ttlMs: window.ZGCache.DEFAULT_CHART_TTL_MS,
+        transform: parseRaw,
+        onUpdate: function (fresh) {
+          state.chartCache.set(chartKey, fresh);
+        },
+      }).then(function (out) {
+        state.chartCache.set(chartKey, out);
+        return out;
       });
     }
 
@@ -5278,22 +5195,7 @@
         return resp.json();
       })
       .then(function (raw) {
-        const arr = Array.isArray(raw) ? raw : [];
-        const out = new Array(arr.length);
-        let len = 0;
-        for (let i = 0; i < arr.length; i += 1) {
-          const r = arr[i];
-          if (!Array.isArray(r) || r.length < 5) continue;
-          const o = Number(r[1]);
-          const h = Number(r[2]);
-          const l = Number(r[3]);
-          const c = Number(r[4]);
-          const v = r.length >= 6 ? Number(r[5]) : 0;
-          if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
-          out[len] = { time: String(r[0]), open: o, high: h, low: l, close: c, volume: Number.isFinite(v) ? v : 0 };
-          len += 1;
-        }
-        out.length = len;
+        const out = parseRaw(raw);
         state.chartCache.set(chartKey, out);
         state.inflight.delete(chartKey);
         return out;
@@ -5306,13 +5208,34 @@
     return req;
   }
 
-  function prefetchNeighbors(index) {
-    for (let offset = 1; offset <= 2; offset += 1) {
-      const next = state.filtered[index + offset];
-      if (next && !state.chartCache.has(next.ck) && !state.inflight.has(next.ck)) {
-        fetchCandles(next.ck).catch(function () {});
+  function prefetchSymbolTimeframes(symbol, activeTf) {
+    if (!symbol) return;
+    const targets = ["1d", "1wk", "1mo"];
+    const run = function () {
+      for (let i = 0; i < targets.length; i += 1) {
+        const tf = targets[i];
+        if (tf === activeTf) continue;
+        const key = symbol + "_" + tf;
+        if (!state.chartCache.has(key) && (!window.ZGCache || !window.ZGCache.isInflight("chart:" + key))) {
+          fetchCandles(key).catch(function () {});
+        }
       }
-    }
+    };
+    if (window.ZGCache) window.ZGCache.scheduleIdle(run);
+    else setTimeout(run, 250);
+  }
+
+  function prefetchNeighbors(index) {
+    const run = function () {
+      for (let offset = 1; offset <= 2; offset += 1) {
+        const next = state.filtered[index + offset];
+        if (next && !state.chartCache.has(next.ck) && !state.inflight.has(next.ck)) {
+          fetchCandles(next.ck).catch(function () {});
+        }
+      }
+    };
+    if (window.ZGCache) window.ZGCache.scheduleIdle(run);
+    else run();
   }
 
   function updateShareUrl(item) {
@@ -6194,9 +6117,9 @@
       }
       if (aligned.length < 2) continue;
       const col = COMPARE_COLORS[i % COMPARE_COLORS.length];
-      const ls = state.chart.addLineSeries({
+      const ls = window.ZGChart.addSeries(state.chart, "line", {
         color: col,
-        lineWidth: 1.8,
+        lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: true,
         title: sym,
@@ -6736,8 +6659,9 @@
         barSpacing: state.chartSettings.barSpacing,
         minBarSpacing: 0.03,
       },
-      watermark: curOpts.watermark,
     });
+    syncMainWatermark();
+    if (!isIntraday) prefetchSymbolTimeframes(item.s, activeTf);
 
     if (!candles.length) {
       state.candleSeries.setData([]);
@@ -6800,7 +6724,7 @@
         }
         if (seriesPts.length < 2) continue;
         const st = lineStyle(kind);
-        const ls = state.chart.addLineSeries({
+        const ls = window.ZGChart.addSeries(state.chart, "line", {
           color: st.color,
           lineWidth: st.lineWidth,
           lineStyle: st.lineStyle,
@@ -8038,6 +7962,21 @@
         if (typeof resetPanelSizes === "function") resetPanelSizes();
       });
     }
+    const csClearCacheBtn = document.getElementById("cs-clear-cache-btn");
+    if (csClearCacheBtn) {
+      csClearCacheBtn.addEventListener("click", function () {
+        const t = tr();
+        csClearCacheBtn.disabled = true;
+        csClearCacheBtn.textContent = t.csCacheCleared || "Clearing...";
+        state.chartCache.clear();
+        const done = function () { window.location.reload(); };
+        if (window.ZGCache && typeof window.ZGCache.clearAll === "function") {
+          window.ZGCache.clearAll().then(done, done);
+        } else {
+          done();
+        }
+      });
+    }
 
     const bindCsControl = function (node, evName, getter) {
       if (!node) return;
@@ -8901,21 +8840,17 @@
       });
     }
 
-    try {
-      const results = await Promise.all([
-        fetch("data/patterns.json", { cache: "no-cache" }).then(function (r) {
-          if (!r.ok) throw new Error("patterns HTTP " + r.status);
-          return r.json();
-        }),
-        fetch("data/symbols.json", { cache: "no-cache" })
-          .then(function (r) { return r.ok ? r.json() : { items: [] }; })
-          .catch(function () { return { items: [] }; }),
-      ]);
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator && window.location.protocol !== "file:") {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    }
 
-      const pData = results[0];
-      const sData = results[1];
+    function hydrateMarketData(pData, sData, isBgRefresh) {
       const pItems = Array.isArray(pData && pData.items) ? pData.items : [];
       const sItems = Array.isArray(sData && sData.items) ? sData.items : [];
+      const nextAt = String((pData && pData.at) || "—");
+      if (isBgRefresh && nextAt === state.metaInfo.at && sItems.length === state.allSymbolItems.length && pItems.length === state.patternItems.length) {
+        return;
+      }
 
       state.symbolByCode.clear();
       for (let i = 0; i < sItems.length; i += 1) {
@@ -8939,12 +8874,12 @@
 
       state.patternItems = pItems;
       state.allSymbolItems = sItems;
-      state.catalog = Array.isArray(pData.catalog) ? pData.catalog : [];
+      state.catalog = Array.isArray(pData && pData.catalog) ? pData.catalog : [];
       state.catalogCounts = {};
       for (let i = 0; i < state.catalog.length; i += 1) {
         state.catalogCounts[state.catalog[i].k] = state.catalog[i].c;
       }
-      state.metaInfo = { scanned: Number(pData.scanned) || sItems.length, at: String(pData.at || "—") };
+      state.metaInfo = { scanned: Number(pData && pData.scanned) || sItems.length, at: nextAt };
       state.mtfCount = Number(pData && pData.counts && pData.counts.mtf) || pItems.filter(function (x) { return Boolean(x.mtf); }).length;
       els.patternsBadge.textContent = String(pItems.length);
       if (els.patternsMtfCnt) els.patternsMtfCnt.textContent = String(state.mtfCount);
@@ -8952,6 +8887,14 @@
       updateMetaBanner();
       renderPatternsModalGrid();
       renderPatternsQuickMenu();
+
+      if (isBgRefresh) {
+        applyFilters();
+        if (state.selectedItem) {
+          updateDetails(Object.assign({}, state.selectedItem, { tf: state.chartTf || state.selectedItem.tf }));
+        }
+        return;
+      }
 
       if (!applyUrlSelection()) {
         applyFilters();
@@ -8962,6 +8905,42 @@
           setMultiChartLayout(savedLayout);
         }
       } catch (_) {}
+    }
+
+    try {
+      let latestP = null;
+      let latestS = null;
+      const loadPatterns = window.ZGCache
+        ? window.ZGCache.fetchJsonSWR("data/patterns.json", "meta:patterns", {
+            ttlMs: window.ZGCache.DEFAULT_META_TTL_MS,
+            noCache: true,
+            onUpdate: function (freshP) {
+              latestP = freshP;
+              if (latestS) hydrateMarketData(latestP, latestS, true);
+            },
+          })
+        : fetch("data/patterns.json", { cache: "no-cache" }).then(function (r) {
+            if (!r.ok) throw new Error("patterns HTTP " + r.status);
+            return r.json();
+          });
+
+      const loadSymbols = window.ZGCache
+        ? window.ZGCache.fetchJsonSWR("data/symbols.json", "meta:symbols", {
+            ttlMs: window.ZGCache.DEFAULT_META_TTL_MS,
+            noCache: true,
+            onUpdate: function (freshS) {
+              latestS = freshS;
+              if (latestP) hydrateMarketData(latestP, latestS, true);
+            },
+          }).catch(function () { return { items: [] }; })
+        : fetch("data/symbols.json", { cache: "no-cache" })
+            .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+            .catch(function () { return { items: [] }; });
+
+      const results = await Promise.all([loadPatterns, loadSymbols]);
+      latestP = results[0];
+      latestS = results[1];
+      hydrateMarketData(latestP, latestS, false);
     } catch (_) {
       els.metaSummary.textContent = "—";
       clearNode(els.tbody);
