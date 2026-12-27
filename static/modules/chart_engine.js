@@ -28,7 +28,12 @@
   }
 
   function hexToRgba(hex, alpha) {
-    const clean = String(hex || "").replace("#", "").trim();
+    const raw = String(hex || "").trim();
+    const rgbm = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(raw);
+    if (rgbm) {
+      return "rgba(" + Math.round(Number(rgbm[1])) + "," + Math.round(Number(rgbm[2])) + "," + Math.round(Number(rgbm[3])) + "," + alpha + ")";
+    }
+    const clean = raw.replace("#", "");
     if (/^[0-9a-fA-F]{6}$/.test(clean)) {
       const r = parseInt(clean.slice(0, 2), 16);
       const g = parseInt(clean.slice(2, 4), 16);

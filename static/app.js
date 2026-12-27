@@ -20,6 +20,7 @@
   const COMPARE_COLORS = ["#f59e0b", "#a855f7", "#06b6d4"];
   const DEFAULT_FAV_TOOLS = ["trendline", "hline", "demand_zone", "supply_zone", "fib", "price_range", "frvp", "long_pos"];
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+  const CSS_COLOR_RE = /^(#[0-9a-fA-F]{6}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/;
   const VALID_CHART_TYPES = new Set(["candles", "hollow", "heikin_ashi", "bars", "line", "area"]);
   const VALID_PRICE_MODES = new Set(["normal", "log", "percent"]);
   const VALID_UI_SCALES = [0.95, 1, 1.08, 1.16];
@@ -61,6 +62,17 @@
   };
 
   const CHART_THEME_PRESETS = {
+    white_ink: {
+      theme: "light",
+      chartType: "hollow",
+      upColor: "#111111", downColor: "#111111",
+      borderVisible: true, borderUpColor: "#111111", borderDownColor: "#111111",
+      wickVisible: true, wickUpColor: "#111111", wickDownColor: "#111111",
+      useCustomBg: true, bgColor: "#ffffff",
+      useCustomGrid: false, gridColor: "#eef2f7",
+      vertGrid: false, horzGrid: false,
+      watermark: true,
+    },
     pro: {
       theme: "dark",
       upColor: "#1fb89a", downColor: "#f05454",
@@ -99,6 +111,7 @@
     },
     light: {
       theme: "light",
+      chartType: "candles",
       upColor: "#0d9488", downColor: "#dc2626",
       borderUpColor: "#0d9488", borderDownColor: "#dc2626",
       wickUpColor: "#0d9488", wickDownColor: "#dc2626",
@@ -113,6 +126,16 @@
   const LAYOUT_SYNC_XHAIR_KEY = "tv_layout_sync_xhair";
 
   const DEFAULT_IND_CFG = {
+    sd_nawaf: {
+      maPeriod: 20,
+      maStyle: "line",
+      maColor: "#089981",
+      baseStyle: "circles",
+      baseColor: "#ff0000",
+      bullColor: "#11b916",
+      bearColor: "#ff0000",
+      insideColor: "#8B4513",
+    },
     ema20: { period: 20, color: "#f59e0b" },
     ema50: { period: 50, color: "#2962ff" },
     ema200: { period: 200, color: "#ab47bc" },
@@ -250,6 +273,7 @@
     priceAlerts: [],
     mtfCount: 0,
     indicators: {
+      sd_nawaf: false,
       volume: true,
       ema20: false,
       ema50: false,
@@ -628,6 +652,9 @@
     drawProps: document.getElementById("draw-props"),
     drawPropsDrag: document.getElementById("draw-props-drag"),
     drawToolLabel: document.getElementById("draw-tool-label"),
+    drawColorPill: document.getElementById("draw-color-pill"),
+    drawWidthPills: document.getElementById("draw-width-pills"),
+    drawStylePills: document.getElementById("draw-style-pills"),
     drawColors: document.getElementById("draw-colors"),
     drawWidth: document.getElementById("draw-width"),
     drawLineStyle: document.getElementById("draw-linestyle"),
@@ -813,6 +840,21 @@
     };
     const pickCol = function (v, fb) { return HEX_COLOR_RE.test(String(v || "")) ? String(v) : fb; };
 
+    if (src.sd_nawaf && typeof src.sd_nawaf === "object") {
+      out.sd_nawaf.maPeriod = clampP(src.sd_nawaf.maPeriod, 2, 200, out.sd_nawaf.maPeriod);
+      if (src.sd_nawaf.maStyle === "line" || src.sd_nawaf.maStyle === "circles" || src.sd_nawaf.maStyle === "area") {
+        out.sd_nawaf.maStyle = src.sd_nawaf.maStyle;
+      }
+      if (src.sd_nawaf.baseStyle === "circles" || src.sd_nawaf.baseStyle === "line") {
+        out.sd_nawaf.baseStyle = src.sd_nawaf.baseStyle;
+      }
+      out.sd_nawaf.maColor = pickCol(src.sd_nawaf.maColor, out.sd_nawaf.maColor);
+      out.sd_nawaf.baseColor = pickCol(src.sd_nawaf.baseColor, out.sd_nawaf.baseColor);
+      out.sd_nawaf.bullColor = pickCol(src.sd_nawaf.bullColor, out.sd_nawaf.bullColor);
+      out.sd_nawaf.bearColor = pickCol(src.sd_nawaf.bearColor, out.sd_nawaf.bearColor);
+      out.sd_nawaf.insideColor = pickCol(src.sd_nawaf.insideColor, out.sd_nawaf.insideColor);
+    }
+
     ["ema20", "ema50", "ema200", "sma20", "vwap", "rsi", "atr"].forEach(function (k) {
       if (src[k] && typeof src[k] === "object") {
         out[k].period = clampP(src[k].period, 2, 400, out[k].period);
@@ -919,6 +961,7 @@
         saveIndicators();
         syncIndicatorCheckboxes();
         updateIndicatorLabels();
+        refreshMainSeriesForStrategy();
         renderIndicators(getDisplayedCandles());
       });
       row.appendChild(btn);
@@ -956,6 +999,7 @@
     saveIndicators();
     syncIndicatorCheckboxes();
     updateIndicatorLabels();
+    refreshMainSeriesForStrategy();
     renderIndicators(getDisplayedCandles());
   }
 
@@ -970,6 +1014,7 @@
     const c = state.indCfg;
     const isAr = state.lang !== "en";
     const labels = {
+      sd_nawaf: isAr ? "العرض والطلب | Nawaf" : "Supply & Demand | Nawaf",
       ema20: (isAr ? "متوسط EMA " : "EMA ") + c.ema20.period,
       ema50: (isAr ? "متوسط EMA " : "EMA ") + c.ema50.period,
       ema200: (isAr ? "متوسط EMA " : "EMA ") + c.ema200.period,
@@ -1030,11 +1075,11 @@
       panelEl.appendChild(wrap);
     };
 
-    const addColor = function (field) {
+    const addColor = function (field, labelText) {
       const wrap = document.createElement("label");
       wrap.className = "ind-cfg-field";
       const sp = document.createElement("span");
-      sp.textContent = t.indColorLbl || "Color";
+      sp.textContent = labelText || t.indColorLbl || "Color";
       const inp = document.createElement("input");
       inp.type = "color";
       inp.className = "ind-cfg-col";
@@ -1045,14 +1090,59 @@
         state.indicators[key] = true;
         saveIndicators();
         syncIndicatorCheckboxes();
-        renderIndicators(state.currentCandles);
+        if (key === "sd_nawaf") refreshMainSeriesForStrategy();
+        renderIndicators(getDisplayedCandles());
       });
       wrap.appendChild(sp);
       wrap.appendChild(inp);
       panelEl.appendChild(wrap);
     };
 
-    if (key === "ema20" || key === "ema50" || key === "ema200" || key === "sma20" || key === "vwap" || key === "rsi" || key === "atr") {
+    const addSelect = function (field, labelText, options) {
+      const wrap = document.createElement("label");
+      wrap.className = "ind-cfg-field";
+      const sp = document.createElement("span");
+      sp.textContent = labelText;
+      const sel = document.createElement("select");
+      sel.className = "ind-cfg-select";
+      for (let i = 0; i < options.length; i += 1) {
+        const opt = document.createElement("option");
+        opt.value = options[i].v;
+        opt.textContent = options[i].l;
+        if (cfg[field] === options[i].v) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener("change", function () {
+        cfg[field] = sel.value;
+        state.indCfg = sanitizeIndCfg(state.indCfg);
+        state.indicators[key] = true;
+        saveIndicators();
+        syncIndicatorCheckboxes();
+        if (key === "sd_nawaf") refreshMainSeriesForStrategy();
+        renderIndicators(getDisplayedCandles());
+      });
+      wrap.appendChild(sp);
+      wrap.appendChild(sel);
+      panelEl.appendChild(wrap);
+    };
+
+    if (key === "sd_nawaf") {
+      addSelect("maStyle", t.sdMaStyleLbl || "شكل المتوسط", [
+        { v: "line", l: t.sdOptLine || "خط" },
+        { v: "circles", l: t.sdOptCircles || "دوائر" },
+        { v: "area", l: t.sdOptArea || "مساحة" },
+      ]);
+      addSelect("baseStyle", t.sdBaseStyleLbl || "شمعة البيس", [
+        { v: "circles", l: t.sdOptCircles || "دوائر" },
+        { v: "line", l: t.sdOptBaseLine || "خطي" },
+      ]);
+      addNum("maPeriod", t.indPeriodLbl || "الفترة", 2, 200, 1);
+      addColor("maColor", t.sdMaColorLbl || "المتوسط 20");
+      addColor("baseColor", t.sdBaseColorLbl || "البيس");
+      addColor("bullColor", t.sdBullColorLbl || "ابتلاع صاعد");
+      addColor("bearColor", t.sdBearColorLbl || "ابتلاع هابط");
+      addColor("insideColor", t.sdInsideColorLbl || "ابن بار");
+    } else if (key === "ema20" || key === "ema50" || key === "ema200" || key === "sma20" || key === "vwap" || key === "rsi" || key === "atr") {
       addNum("period", t.indPeriodLbl || "Period", 2, 400, 1);
       addColor("color");
     } else if (key === "bb") {
@@ -1277,7 +1367,10 @@
   }
 
   function hexToRgbaSafe(hex, alpha) {
-    const clean = HEX_COLOR_RE.test(String(hex || "")) ? String(hex).slice(1) : "26a69a";
+    const raw = String(hex || "").trim();
+    const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(raw);
+    if (m) return "rgba(" + Math.round(Number(m[1])) + "," + Math.round(Number(m[2])) + "," + Math.round(Number(m[3])) + "," + alpha + ")";
+    const clean = HEX_COLOR_RE.test(raw) ? raw.slice(1) : "26a69a";
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
     const b = parseInt(clean.slice(4, 6), 16);
@@ -1294,14 +1387,14 @@
     const src = raw && typeof raw === "object" ? raw : {};
     const out = Object.assign({}, DEFAULT_CHART_SETTINGS);
     if (VALID_CHART_TYPES.has(src.chartType)) out.chartType = src.chartType;
-    if (HEX_COLOR_RE.test(String(src.upColor || ""))) out.upColor = src.upColor;
-    if (HEX_COLOR_RE.test(String(src.downColor || ""))) out.downColor = src.downColor;
+    if (CSS_COLOR_RE.test(String(src.upColor || ""))) out.upColor = src.upColor;
+    if (CSS_COLOR_RE.test(String(src.downColor || ""))) out.downColor = src.downColor;
     if (typeof src.borderVisible === "boolean") out.borderVisible = src.borderVisible;
-    if (HEX_COLOR_RE.test(String(src.borderUpColor || ""))) out.borderUpColor = src.borderUpColor;
-    if (HEX_COLOR_RE.test(String(src.borderDownColor || ""))) out.borderDownColor = src.borderDownColor;
+    if (CSS_COLOR_RE.test(String(src.borderUpColor || ""))) out.borderUpColor = src.borderUpColor;
+    if (CSS_COLOR_RE.test(String(src.borderDownColor || ""))) out.borderDownColor = src.borderDownColor;
     if (typeof src.wickVisible === "boolean") out.wickVisible = src.wickVisible;
-    if (HEX_COLOR_RE.test(String(src.wickUpColor || ""))) out.wickUpColor = src.wickUpColor;
-    if (HEX_COLOR_RE.test(String(src.wickDownColor || ""))) out.wickDownColor = src.wickDownColor;
+    if (CSS_COLOR_RE.test(String(src.wickUpColor || ""))) out.wickUpColor = src.wickUpColor;
+    if (CSS_COLOR_RE.test(String(src.wickDownColor || ""))) out.wickDownColor = src.wickDownColor;
     if (typeof src.lastPriceLine === "boolean") out.lastPriceLine = src.lastPriceLine;
     if (VALID_PRICE_MODES.has(src.priceMode)) out.priceMode = src.priceMode;
     if (typeof src.autoScale === "boolean") out.autoScale = src.autoScale;
@@ -1311,11 +1404,11 @@
     out.marginBottom = clampInt(src.marginBottom, 0, 40, DEFAULT_CHART_SETTINGS.marginBottom);
     out.barSpacing = clampInt(src.barSpacing, 3, 24, DEFAULT_CHART_SETTINGS.barSpacing);
     if (typeof src.useCustomBg === "boolean") out.useCustomBg = src.useCustomBg;
-    if (HEX_COLOR_RE.test(String(src.bgColor || ""))) out.bgColor = src.bgColor;
+    if (CSS_COLOR_RE.test(String(src.bgColor || ""))) out.bgColor = src.bgColor;
     if (typeof src.vertGrid === "boolean") out.vertGrid = src.vertGrid;
     if (typeof src.horzGrid === "boolean") out.horzGrid = src.horzGrid;
     if (typeof src.useCustomGrid === "boolean") out.useCustomGrid = src.useCustomGrid;
-    if (HEX_COLOR_RE.test(String(src.gridColor || ""))) out.gridColor = src.gridColor;
+    if (CSS_COLOR_RE.test(String(src.gridColor || ""))) out.gridColor = src.gridColor;
     if (typeof src.crosshairMagnet === "boolean") out.crosshairMagnet = src.crosshairMagnet;
     if (typeof src.watermark === "boolean") out.watermark = src.watermark;
     out.chartFontSize = clampInt(src.chartFontSize, 10, 16, DEFAULT_CHART_SETTINGS.chartFontSize);
@@ -1439,6 +1532,10 @@
       vertGrid: p.vertGrid,
       horzGrid: p.horzGrid,
     });
+    if (p.chartType) state.chartSettings.chartType = p.chartType;
+    if (typeof p.borderVisible === "boolean") state.chartSettings.borderVisible = p.borderVisible;
+    if (typeof p.wickVisible === "boolean") state.chartSettings.wickVisible = p.wickVisible;
+    if (typeof p.watermark === "boolean") state.chartSettings.watermark = p.watermark;
     if (els.csThemePresets) {
       const cards = els.csThemePresets.querySelectorAll("[data-cs-preset]");
       for (let i = 0; i < cards.length; i += 1) {
@@ -1451,15 +1548,18 @@
   function syncChartSettingsModalUI() {
     const cs = state.chartSettings;
     if (!els.csChartType) return;
+    const toHex = function (v, fb) {
+      return window.ZGColorPicker ? window.ZGColorPicker.parseColor(v, fb).hex : (HEX_COLOR_RE.test(String(v || "")) ? v : fb);
+    };
     els.csChartType.value = cs.chartType;
-    els.csUpColor.value = cs.upColor;
-    els.csDownColor.value = cs.downColor;
+    els.csUpColor.value = toHex(cs.upColor, "#1fb89a");
+    els.csDownColor.value = toHex(cs.downColor, "#f05454");
     els.csBorderVis.checked = cs.borderVisible;
-    els.csBorderUp.value = cs.borderUpColor;
-    els.csBorderDown.value = cs.borderDownColor;
+    els.csBorderUp.value = toHex(cs.borderUpColor, "#1fb89a");
+    els.csBorderDown.value = toHex(cs.borderDownColor, "#f05454");
     els.csWickVis.checked = cs.wickVisible;
-    els.csWickUp.value = cs.wickUpColor;
-    els.csWickDown.value = cs.wickDownColor;
+    els.csWickUp.value = toHex(cs.wickUpColor, "#1fb89a");
+    els.csWickDown.value = toHex(cs.wickDownColor, "#f05454");
     els.csLastPrice.checked = cs.lastPriceLine;
     els.csPriceMode.value = cs.priceMode;
     els.csAutoScale.checked = cs.autoScale;
@@ -1473,11 +1573,18 @@
     els.csBarSpacing.value = String(cs.barSpacing);
     els.csBarSpacingVal.textContent = String(cs.barSpacing);
     els.csCustomBg.checked = cs.useCustomBg;
-    els.csBgColor.value = cs.bgColor;
+    els.csBgColor.value = toHex(cs.bgColor, "#0b1019");
     els.csVertGrid.checked = cs.vertGrid;
     els.csHorzGrid.checked = cs.horzGrid;
     els.csCustomGrid.checked = cs.useCustomGrid;
-    els.csGridColor.value = cs.gridColor;
+    els.csGridColor.value = toHex(cs.gridColor, "#161d2b");
+    if (els.csBackdrop && window.ZGColorPicker) {
+      const cpBtns = els.csBackdrop.querySelectorAll("button[data-cs-color]");
+      for (let i = 0; i < cpBtns.length; i += 1) {
+        const key = cpBtns[i].dataset.csColor;
+        if (key && cs[key] !== undefined) window.ZGColorPicker.updatePill(cpBtns[i], cs[key]);
+      }
+    }
     els.csCrosshairMagnet.checked = cs.crosshairMagnet;
     els.csWatermark.checked = cs.watermark;
     if (els.csFontSize) els.csFontSize.value = String(cs.chartFontSize || 12);
@@ -1661,6 +1768,7 @@
 
   function closeChartSettingsModal() {
     if (els.csBackdrop) els.csBackdrop.classList.add("hidden");
+    if (window.ZGColorPicker) window.ZGColorPicker.close();
   }
 
   function setChartSettingsTab(tab) {
@@ -2652,11 +2760,27 @@
       els.drawToolLabel.classList.toggle("dp-lbl-demand", activeType === "demand_zone");
       els.drawToolLabel.classList.toggle("dp-lbl-supply", activeType === "supply_zone");
 
-      const defaultColForTool = activeType === "demand_zone" ? "#089981" : (activeType === "supply_zone" ? "#f23645" : ds.color);
+      const defaultColForTool = activeType === "demand_zone" ? "#0f6b1e" : (activeType === "supply_zone" ? "#b91c1c" : ds.color);
       const curColor = (ds.selected && ds.selected.color) || defaultColForTool;
-      const curWidth = String((ds.selected && ds.selected.width) || ds.width);
-      const curStyle = (ds.selected && ds.selected.lineStyle) || ds.lineStyle;
+      const curOpacity = (ds.selected && typeof ds.selected.opacity === "number") ? ds.selected.opacity : (typeof ds.opacity === "number" ? ds.opacity : 1);
+      const curWidth = String((ds.selected && ds.selected.width) || ds.width || 1);
+      const curStyle = (ds.selected && ds.selected.lineStyle) || ds.lineStyle || "solid";
 
+      if (els.drawColorPill && window.ZGColorPicker) {
+        window.ZGColorPicker.updatePill(els.drawColorPill, curColor, curOpacity);
+      }
+      if (els.drawWidthPills) {
+        const wBtns = els.drawWidthPills.querySelectorAll("button[data-dp-width]");
+        for (let i = 0; i < wBtns.length; i += 1) {
+          wBtns[i].classList.toggle("active", wBtns[i].dataset.dpWidth === curWidth);
+        }
+      }
+      if (els.drawStylePills) {
+        const sBtns = els.drawStylePills.querySelectorAll("button[data-dp-style]");
+        for (let i = 0; i < sBtns.length; i += 1) {
+          sBtns[i].classList.toggle("active", sBtns[i].dataset.dpStyle === curStyle);
+        }
+      }
       const swatches = els.drawColors.querySelectorAll("button.swatch");
       for (let i = 0; i < swatches.length; i += 1) {
         swatches[i].classList.toggle("active", swatches[i].dataset.colorHex === curColor);
@@ -2671,7 +2795,7 @@
         els.drawOpacityWrap.classList.toggle("hidden", !showOpacity);
         if (showOpacity) {
           const defFo = (activeType === "demand_zone" || activeType === "supply_zone")
-            ? (typeof ds.fillOpacity === "number" ? ds.fillOpacity : 0.20)
+            ? (typeof ds.fillOpacity === "number" ? ds.fillOpacity : 0.24)
             : (activeType === "long_pos" || activeType === "short_pos" ? 0.22 : 0.14);
           const curFo = (ds.selected && typeof ds.selected.fillOpacity === "number") ? ds.selected.fillOpacity : defFo;
           const pct = Math.round(curFo * 100);
@@ -3432,14 +3556,52 @@
     return { time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close };
   }
 
+  function applyStrategyBarColors(bars, rawCandles) {
+    if (!state.indicators.sd_nawaf || !bars || !bars.length) return bars;
+    const TI = window.TechnicalIndicators;
+    if (!TI || typeof TI.calcSupplyDemandNawaf !== "function") return bars;
+    const sd = TI.calcSupplyDemandNawaf(rawCandles || bars, state.indCfg.sd_nawaf);
+    if (!sd || !sd.barColors || !sd.barColors.size) return bars;
+    const dark = state.theme === "dark";
+    const isHollow = state.chartSettings.chartType === "hollow";
+    const out = new Array(bars.length);
+    for (let i = 0; i < bars.length; i += 1) {
+      const b = bars[i];
+      const col = sd.barColors.get(b.time);
+      if (col) {
+        out[i] = {
+          time: b.time,
+          open: b.open,
+          high: b.high,
+          low: b.low,
+          close: b.close,
+          color: col,
+          borderColor: (!dark && isHollow) ? "#111111" : col,
+          wickColor: (!dark && isHollow) ? "#111111" : col,
+        };
+      } else {
+        out[i] = b;
+      }
+    }
+    return out;
+  }
+
+  function refreshMainSeriesForStrategy() {
+    if (state.candleSeries && state.currentCandles.length) {
+      state.candleSeries.setData(formatMainSeriesData(getDisplayedCandles()));
+    }
+    if (state.layoutCount > 1) refreshMultiCharts(false);
+  }
+
   function formatMainSeriesData(candles) {
     if (state.activeSeriesType === "line" || state.activeSeriesType === "area") {
       return candles.map(function (b) { return { time: b.time, value: b.close }; });
     }
+    let bars = candles;
     if (state.activeSeriesType === "heikin_ashi" && window.TechnicalIndicators && window.TechnicalIndicators.calcHeikinAshi) {
-      return window.TechnicalIndicators.calcHeikinAshi(candles);
+      bars = window.TechnicalIndicators.calcHeikinAshi(candles);
     }
-    return candles;
+    return applyStrategyBarColors(bars, candles);
   }
 
   function buildMainSeries() {
@@ -3474,6 +3636,9 @@
       return;
     }
     window.ZGChart.applyPrimarySeriesOptions(state.candleSeries, cs, 0.28);
+    if (state.indicators.sd_nawaf && state.currentCandles.length) {
+      state.candleSeries.setData(formatMainSeriesData(getDisplayedCandles()));
+    }
   }
 
   function applyChartSettings(skipCloud) {
@@ -4409,11 +4574,27 @@
     if (pane.seriesType === "line" || pane.seriesType === "area") {
       data = candles.map(function (b) { return { time: b.time, value: b.close }; });
     } else if (pane.seriesType === "heikin_ashi" && window.TechnicalIndicators && typeof window.TechnicalIndicators.calcHeikinAshi === "function") {
-      data = window.TechnicalIndicators.calcHeikinAshi(candles);
+      data = applyStrategyBarColors(window.TechnicalIndicators.calcHeikinAshi(candles), candles);
     } else {
-      data = candles;
+      data = applyStrategyBarColors(candles, candles);
     }
     pane.series.setData(data);
+    if (pane.drawingManager && typeof pane.drawingManager.setStrategyOverlay === "function") {
+      if (state.indicators.sd_nawaf && window.TechnicalIndicators && typeof window.TechnicalIndicators.calcSupplyDemandNawaf === "function") {
+        const sc = state.indCfg.sd_nawaf || {};
+        const sd = window.TechnicalIndicators.calcSupplyDemandNawaf(candles, sc);
+        pane.drawingManager.setStrategyOverlay({
+          ema: sd.ema,
+          basePoints: sd.basePoints,
+          maStyle: sc.maStyle || "line",
+          maColor: sc.maColor || "#089981",
+          baseStyle: sc.baseStyle || "circles",
+          baseColor: sc.baseColor || "#ff0000",
+        });
+      } else {
+        pane.drawingManager.setStrategyOverlay(null);
+      }
+    }
 
     if (candles.length >= 2) {
       const last = candles[candles.length - 1];
@@ -4945,6 +5126,7 @@
       if (state.drawingManager) {
         state.drawingManager.setIchimokuCloud([]);
         state.drawingManager.setVolumeProfileConfig(false, 28);
+        if (typeof state.drawingManager.setStrategyOverlay === "function") state.drawingManager.setStrategyOverlay(null);
       }
       els.chartIndLegend.textContent = "";
       return;
@@ -5035,6 +5217,23 @@
     if (state.drawingManager) {
       state.drawingManager.setVolumeProfileConfig(Boolean(ind.vpvr), cfg.vpvr.rows);
       if (ind.vpvr) legendParts.push("VPVR(" + cfg.vpvr.rows + ")");
+      if (typeof state.drawingManager.setStrategyOverlay === "function") {
+        if (ind.sd_nawaf && typeof TI.calcSupplyDemandNawaf === "function") {
+          const sc = cfg.sd_nawaf || {};
+          const sd = TI.calcSupplyDemandNawaf(candles, sc);
+          state.drawingManager.setStrategyOverlay({
+            ema: sd.ema,
+            basePoints: sd.basePoints,
+            maStyle: sc.maStyle || "line",
+            maColor: sc.maColor || "#089981",
+            baseStyle: sc.baseStyle || "circles",
+            baseColor: sc.baseColor || "#ff0000",
+          });
+          legendParts.push((state.lang !== "en" ? "العرض والطلب | Nawaf" : "S&D | Nawaf") + " (EMA" + (sc.maPeriod || 20) + ")");
+        } else {
+          state.drawingManager.setStrategyOverlay(null);
+        }
+      }
     }
 
     els.rsiPane.classList.toggle("hidden", !ind.rsi);
@@ -8046,6 +8245,7 @@
         for (let i = 0; i < keys.length; i += 1) state.indicators[keys[i]] = false;
         saveIndicators();
         syncIndicatorCheckboxes();
+        refreshMainSeriesForStrategy();
         renderIndicators(getDisplayedCandles());
       });
     }
@@ -8060,6 +8260,7 @@
         }
         saveIndicators();
         updateIndicatorLabels();
+        refreshMainSeriesForStrategy();
         renderIndicators(getDisplayedCandles());
       });
     }
@@ -8091,8 +8292,32 @@
     }
     if (els.quickSettingsBtn) {
       els.quickSettingsBtn.addEventListener("click", function () {
+        if (els.csBackdrop && !els.csBackdrop.classList.contains("hidden")) {
+          closeChartSettingsModal();
+          return;
+        }
         closeAllDropdowns(null);
         openChartSettingsModal();
+      });
+    }
+    if (els.csBackdrop) {
+      els.csBackdrop.addEventListener("click", function (ev) {
+        const cpBtn = ev.target.closest("button[data-cs-color]");
+        if (!cpBtn || !window.ZGColorPicker) return;
+        const key = cpBtn.dataset.csColor;
+        if (!key) return;
+        const showAlpha = cpBtn.dataset.csNoAlpha !== "1";
+        window.ZGColorPicker.open(cpBtn, {
+          color: state.chartSettings[key],
+          showAlpha: showAlpha,
+          onChange: function (res) {
+            state.chartSettings[key] = res.css;
+            if (key === "bgColor") state.chartSettings.useCustomBg = true;
+            if (key === "gridColor") state.chartSettings.useCustomGrid = true;
+            window.ZGColorPicker.updatePill(cpBtn, res.css);
+            applyChartSettings(false);
+          },
+        });
       });
     }
     if (els.csCloseBtn) els.csCloseBtn.addEventListener("click", closeChartSettingsModal);
@@ -8349,6 +8574,7 @@
       state.indicators[box.dataset.ind] = Boolean(box.checked);
       saveIndicators();
       syncIndicatorCheckboxes();
+      if (box.dataset.ind === "sd_nawaf") refreshMainSeriesForStrategy();
       renderIndicators(getDisplayedCandles());
     });
 
@@ -8531,6 +8757,41 @@
       });
     }
 
+    if (els.drawColorPill) {
+      els.drawColorPill.addEventListener("click", function () {
+        if (!state.drawingManager || !window.ZGColorPicker) return;
+        const active = getActiveDrawingManager();
+        const ds = active ? active.getStateSnapshot() : null;
+        const sel = ds && ds.selected;
+        const activeType = sel ? sel.type : (ds ? ds.tool : "trendline");
+        const fallbackCol = activeType === "demand_zone" ? "#0f6b1e" : (activeType === "supply_zone" ? "#b91c1c" : (ds ? ds.color : "#2962ff"));
+        const curColor = (sel && sel.color) || fallbackCol;
+        const curAlpha = (sel && typeof sel.opacity === "number") ? sel.opacity : (ds && typeof ds.opacity === "number" ? ds.opacity : 1);
+        window.ZGColorPicker.open(els.drawColorPill, {
+          color: curColor,
+          alpha: curAlpha,
+          showAlpha: true,
+          onChange: function (res) {
+            window.ZGColorPicker.updatePill(els.drawColorPill, res.hex, res.alpha);
+            broadcastDrawStyle({ color: res.hex, opacity: res.alpha });
+          },
+        });
+      });
+    }
+    if (els.drawWidthPills) {
+      els.drawWidthPills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-dp-width]");
+        if (!btn || !state.drawingManager) return;
+        broadcastDrawStyle({ width: Number(btn.dataset.dpWidth) || 1 });
+      });
+    }
+    if (els.drawStylePills) {
+      els.drawStylePills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-dp-style]");
+        if (!btn || !state.drawingManager) return;
+        broadcastDrawStyle({ lineStyle: btn.dataset.dpStyle });
+      });
+    }
     els.drawColors.addEventListener("click", function (ev) {
       const btn = ev.target.closest("button[data-color-hex]");
       if (!btn || !state.drawingManager) return;

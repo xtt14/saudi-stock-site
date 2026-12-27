@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=28" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=25">
+  <link rel="preload" href="static/dist/app.min.js?v=29" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=26">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -338,12 +338,16 @@
           <!-- Indicators Sub-Panel (anchored under الأدوات) -->
           <div id="indicators-menu" class="dd-menu ind-menu hidden" role="dialog" aria-label="Technical Indicators">
             <div class="dd-head-row">
-              <span class="dd-section-bare" data-i18n="indGroupOverlay">مؤشرات على الشارت</span>
+              <span class="dd-section-bare" data-i18n="indGroupStrategies">الاستراتيجيات</span>
               <div class="ind-head-actions">
                 <button id="btn-reset-ind-cfg" type="button" class="link-btn" data-i18n="indResetDefaults">إعدادات افتراضية</button>
                 <button id="btn-clear-inds" type="button" class="link-btn" data-i18n="indResetAll">إخفاء الكل</button>
               </div>
             </div>
+            <div class="ind-row ind-row-strategy"><label class="ind-item"><input type="checkbox" data-ind="sd_nawaf"><span data-ind-label="sd_nawaf" data-i18n="indSdNawaf">العرض والطلب | Nawaf</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="sd_nawaf" title="تخصيص">⚙</button></div>
+            <div class="ind-cfg-panel hidden" data-ind-panel="sd_nawaf"></div>
+            <div class="dd-divider"></div>
+            <div class="dd-section" data-i18n="indGroupOverlay">مؤشرات على الشارت</div>
             <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="volume" checked><span data-i18n="indVolume">حجم التداول (Volume)</span></label></div>
             <div class="ind-row"><label class="ind-item"><input type="checkbox" data-ind="ema20"><span data-ind-label="ema20" data-i18n="indEma20">متوسط EMA 20</span></label><button type="button" class="ind-cfg-btn" data-ind-cfg="ema20" title="تخصيص">⚙</button></div>
             <div class="ind-cfg-panel hidden" data-ind-panel="ema20"></div>
@@ -444,7 +448,7 @@
         </button>
 
         <!-- Direct 1-Click Chart & Workspace Settings Button -->
-        <button id="quick-settings-btn" type="button" class="icon-only-btn settings-quick-btn" title="إعدادات الشارت والواجهة (4K)" aria-label="Chart Settings">
+        <button id="quick-settings-btn" type="button" class="icon-only-btn settings-quick-btn" title="إعدادات الشارت والمظهر" aria-label="Chart Settings">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.7.7 1.7-1.1 2 2-1.1 1.7.7 1.7 2 .4v2.8l-2 .4-.7 1.7 1.1 1.7-2 2-1.7-1.1-1.7.7-.4 2H8.6l-.4-2-1.7-.7-1.7 1.1-2-2 1.1-1.7-.7-1.7-2-.4V8.6l2-.4.7-1.7-1.1-1.7 2-2 1.7 1.1 1.7-.7z"/></svg>
         </button>
 
@@ -671,34 +675,62 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5V8H3.5M12 8V3.5H16.5M16.5 12H12v4.5M3.5 12H8v4.5"/></svg>
           <span data-i18n="fullscreenExit">خروج من ملء الشاشة (Esc)</span>
         </button>
-        <!-- Floating Draggable Drawing Properties Toolbar (works across all split panes) -->
+        <!-- Modern Floating Draggable Drawing Properties Bar -->
         <div id="draw-props" class="draw-props hidden" role="toolbar" aria-label="Drawing Properties">
           <button id="draw-props-drag" type="button" class="dp-drag-handle" title="اسحب لتحريك الشريط (دبل كلك لإعادة الموقع)" aria-label="Move toolbar">
             <svg viewBox="0 0 12 16" aria-hidden="true"><circle cx="3.5" cy="3.5" r="1.15"/><circle cx="8.5" cy="3.5" r="1.15"/><circle cx="3.5" cy="8" r="1.15"/><circle cx="8.5" cy="8" r="1.15"/><circle cx="3.5" cy="12.5" r="1.15"/><circle cx="8.5" cy="12.5" r="1.15"/></svg>
           </button>
           <span id="draw-tool-label" class="draw-tool-label">—</span>
           <span class="dp-sep" aria-hidden="true"></span>
-          <div id="draw-colors" class="color-swatches" role="group" aria-label="Colors"></div>
-          <input id="draw-custom-color" type="color" class="dp-custom-color" value="#2962ff" title="لون مخصّص" aria-label="Custom color">
+
+          <!-- Single Sleek HEX + Opacity Color Studio Pill -->
+          <button id="draw-color-pill" type="button" class="cp-pill-btn cp-pill-compact" title="اللون والشفافية (HEX)" aria-label="Color and Opacity">
+            <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+            <span class="cp-pill-hex">#2962FF</span>
+          </button>
+          <div id="draw-colors" class="hidden" aria-hidden="true"></div>
+          <input id="draw-custom-color" type="color" class="hidden" value="#2962ff" aria-hidden="true">
+
           <span class="dp-sep" aria-hidden="true"></span>
-          <select id="draw-width" class="dp-select" aria-label="Width">
-            <option value="1">1px</option>
-            <option value="2" selected>2px</option>
+
+          <!-- Modern Segmented Width Pills (default 1px) -->
+          <div id="draw-width-pills" class="dp-seg-group" role="group" aria-label="Line Width">
+            <button type="button" class="dp-seg-btn active" data-dp-width="1" title="1px"><span class="dp-w-line dp-w-1"></span></button>
+            <button type="button" class="dp-seg-btn" data-dp-width="2" title="2px"><span class="dp-w-line dp-w-2"></span></button>
+            <button type="button" class="dp-seg-btn" data-dp-width="3" title="3px"><span class="dp-w-line dp-w-3"></span></button>
+            <button type="button" class="dp-seg-btn" data-dp-width="4" title="4px"><span class="dp-w-line dp-w-4"></span></button>
+          </div>
+          <select id="draw-width" class="hidden" aria-hidden="true">
+            <option value="1" selected>1px</option>
+            <option value="2">2px</option>
             <option value="3">3px</option>
             <option value="4">4px</option>
-            <option value="5">5px</option>
           </select>
-          <select id="draw-linestyle" class="dp-select dp-style-select" aria-label="Style">
-            <option value="solid" selected>───</option>
-            <option value="dashed">- - -</option>
-            <option value="dotted">····</option>
+
+          <!-- Modern Segmented Line Style Pills -->
+          <div id="draw-style-pills" class="dp-seg-group" role="group" aria-label="Line Style">
+            <button type="button" class="dp-seg-btn active" data-dp-style="solid" title="خط متصل">
+              <svg viewBox="0 0 18 10" aria-hidden="true"><path d="M1 5h16"/></svg>
+            </button>
+            <button type="button" class="dp-seg-btn" data-dp-style="dashed" title="خط متقطع">
+              <svg viewBox="0 0 18 10" aria-hidden="true"><path d="M1 5h4M7 5h4M13 5h4"/></svg>
+            </button>
+            <button type="button" class="dp-seg-btn" data-dp-style="dotted" title="خط منقط">
+              <svg viewBox="0 0 18 10" aria-hidden="true"><path d="M2 5h1.2M6.2 5h1.2M10.4 5h1.2M14.6 5h1.2"/></svg>
+            </button>
+          </div>
+          <select id="draw-linestyle" class="hidden" aria-hidden="true">
+            <option value="solid" selected>solid</option>
+            <option value="dashed">dashed</option>
+            <option value="dotted">dotted</option>
           </select>
+
           <select id="draw-tpl-select" class="dp-select draw-tpl-select" aria-label="Drawing Template"></select>
           <span id="draw-opacity-wrap" class="dp-opacity-wrap hidden">
             <span class="dp-sep" aria-hidden="true"></span>
             <span class="dp-mini-lbl" data-i18n="dpOpacityLbl">شفافية</span>
-            <input id="draw-fill-opacity" type="range" min="0" max="85" step="5" value="20" class="dp-range" aria-label="Fill Opacity">
-            <span id="draw-fill-opacity-val" class="dp-range-val num">20%</span>
+            <input id="draw-fill-opacity" type="range" min="0" max="85" step="5" value="24" class="dp-range" aria-label="Fill Opacity">
+            <span id="draw-fill-opacity-val" class="dp-range-val num">24%</span>
           </span>
           <span id="draw-label-pos-wrap" class="dp-pos-wrap hidden" role="group" aria-label="Price Label Position">
             <span class="dp-sep" aria-hidden="true"></span>
@@ -1093,307 +1125,335 @@
   <!-- Chart Right-Click Context Menu -->
   <div id="chart-ctx-menu" class="ctx-menu hidden" role="menu" aria-label="Chart Context Menu"></div>
 
-  <!-- Chart & Workspace Settings Modal (4K Pro Sidebar-Tab Layout) -->
-  <div id="chart-settings-backdrop" class="modal-backdrop settings-backdrop hidden" role="dialog" aria-modal="true" aria-label="Chart Settings">
-    <div class="patterns-modal settings-modal settings-modal-pro">
-      <div class="pm-head settings-head">
+  <!-- Modern Floating Chart & Workspace Settings Inspector (Non-Dimming, Live Preview) -->
+  <div id="chart-settings-backdrop" class="modal-backdrop settings-backdrop hidden" role="dialog" aria-modal="false" aria-label="Chart Settings">
+    <div class="settings-modal-pro">
+      <div class="settings-head">
         <div class="settings-head-title">
           <span class="settings-head-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.7.7 1.7-1.1 2 2-1.1 1.7.7 1.7 2 .4v2.8l-2 .4-.7 1.7 1.1 1.7-2 2-1.7-1.1-1.7.7-.4 2H8.6l-.4-2-1.7-.7-1.7 1.1-2-2 1.1-1.7-.7-1.7-2-.4V8.6l2-.4.7-1.7-1.1-1.7 2-2 1.7 1.1 1.7-.7z"/></svg>
           </span>
           <div>
-            <h2 class="pm-title" data-i18n="csTitle">إعدادات الشارت والواجهة</h2>
-            <p class="pm-sub" data-i18n="csSub">تحديث فوري ومباشر — كل التغييرات تُحفظ وتُزامن تلقائياً مع حسابك</p>
+            <h2 class="pm-title" data-i18n="csTitle">إعدادات الشارت</h2>
           </div>
         </div>
         <button id="cs-close-btn" type="button" class="icon-only-btn" aria-label="Close">×</button>
       </div>
 
-      <div class="settings-shell">
-        <nav class="settings-nav" role="tablist" aria-label="Settings Categories">
-          <button type="button" class="settings-nav-btn active" data-cs-tab="candles">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4v12M4.5 7h3v5h-3zM14 3v14M12.5 6h3v6h-3z"/></svg>
-            <span data-i18n="csTabCandles">الشموع والألوان</span>
-          </button>
-          <button type="button" class="settings-nav-btn" data-cs-tab="scales">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V4M4 16h12M7 12l3-4 3 2 3-5"/></svg>
-            <span data-i18n="csTabScales">المقياس والهوامش</span>
-          </button>
-          <button type="button" class="settings-nav-btn" data-cs-tab="appearance">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="10" rx="1.5"/><path d="M7 16.5h6M10 13.5v3"/></svg>
-            <span data-i18n="csTabAppearance">المظهر ودقة 4K</span>
-          </button>
-          <button type="button" class="settings-nav-btn" data-cs-tab="workspace">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="11" y="4" width="6" height="5" rx="1"/><rect x="3" y="11" width="14" height="5" rx="1"/></svg>
-            <span data-i18n="csTabWorkspace">المخاطرة والأدوات</span>
-          </button>
-        </nav>
+      <nav class="settings-tabs-bar" role="tablist" aria-label="Settings Categories">
+        <button type="button" class="settings-nav-btn active" data-cs-tab="candles" data-i18n="csTabCandles">الشموع والألوان</button>
+        <button type="button" class="settings-nav-btn" data-cs-tab="appearance" data-i18n="csTabAppearance">المظهر والعرض</button>
+        <button type="button" class="settings-nav-btn" data-cs-tab="scales" data-i18n="csTabScales">المقياس</button>
+        <button type="button" class="settings-nav-btn" data-cs-tab="workspace" data-i18n="csTabWorkspace">الأدوات</button>
+      </nav>
 
-        <div class="cs-body">
-          <!-- Tab 1: Candles, Theme Presets & Colors -->
-          <div id="cs-panel-candles" class="cs-panel">
-            <div class="cs-card-block">
-              <div class="cs-block-title" data-i18n="csPresetsLabel">ثيمات احترافية جاهزة بضغطة زر</div>
-              <div id="cs-theme-presets" class="cs-presets-grid">
-                <button type="button" class="cs-preset-card" data-cs-preset="pro">
-                  <span class="cs-preset-dots"><i class="dot-pro-bg"></i><i class="dot-pro-up"></i><i class="dot-pro-dn"></i></span>
-                  <span data-i18n="csPresetPro">بلا جشع Pro</span>
-                </button>
-                <button type="button" class="cs-preset-card" data-cs-preset="oled">
-                  <span class="cs-preset-dots"><i class="dot-oled-bg"></i><i class="dot-oled-up"></i><i class="dot-oled-dn"></i></span>
-                  <span data-i18n="csPresetOled">OLED أسود 4K</span>
-                </button>
-                <button type="button" class="cs-preset-card" data-cs-preset="classic">
-                  <span class="cs-preset-dots"><i class="dot-cls-bg"></i><i class="dot-cls-up"></i><i class="dot-cls-dn"></i></span>
-                  <span data-i18n="csPresetClassic">تريدنق كلاسيك</span>
-                </button>
-                <button type="button" class="cs-preset-card" data-cs-preset="emerald">
-                  <span class="cs-preset-dots"><i class="dot-em-bg"></i><i class="dot-em-up"></i><i class="dot-em-dn"></i></span>
-                  <span data-i18n="csPresetEmerald">زمردي هادئ</span>
-                </button>
-                <button type="button" class="cs-preset-card" data-cs-preset="light">
-                  <span class="cs-preset-dots"><i class="dot-lt-bg"></i><i class="dot-lt-up"></i><i class="dot-lt-dn"></i></span>
-                  <span data-i18n="csPresetLight">نهاري واضح</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="cs-card-block">
-              <div class="cs-row">
-                <label for="cs-chart-type" class="cs-label" data-i18n="csChartType">نوع الشارت</label>
-                <select id="cs-chart-type" class="field-input cs-select">
-                  <option value="candles" data-i18n="csTypeCandles">شموع يابانية (Candles)</option>
-                  <option value="hollow" data-i18n="csTypeHollow">شموع مجوّفة (Hollow)</option>
-                  <option value="heikin_ashi" data-i18n="csTypeHeikinAshi">هايكن آشي (Heikin Ashi)</option>
-                  <option value="bars" data-i18n="csTypeBars">أعمدة سعرية (OHLC Bars)</option>
-                  <option value="line" data-i18n="csTypeLine">خطي (Line)</option>
-                  <option value="area" data-i18n="csTypeArea">مساحي (Area)</option>
-                </select>
-              </div>
-
-              <div class="cs-row">
-                <span class="cs-label" data-i18n="csBodyColors">جسم الشمعة (صاعد / هابط)</span>
-                <div class="cs-colors-pair">
-                  <input id="cs-up-color" type="color" class="color-input" value="#1fb89a" aria-label="Up body color">
-                  <input id="cs-down-color" type="color" class="color-input" value="#f05454" aria-label="Down body color">
-                </div>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-border-vis" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csBorderColors">إطار الشمعة (صاعد / هابط)</span>
-                </label>
-                <div class="cs-colors-pair">
-                  <input id="cs-border-up" type="color" class="color-input" value="#1fb89a" aria-label="Border up color">
-                  <input id="cs-border-down" type="color" class="color-input" value="#f05454" aria-label="Border down color">
-                </div>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-wick-vis" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csWickColors">ذيل الشمعة (صاعد / هابط)</span>
-                </label>
-                <div class="cs-colors-pair">
-                  <input id="cs-wick-up" type="color" class="color-input" value="#1fb89a" aria-label="Wick up color">
-                  <input id="cs-wick-down" type="color" class="color-input" value="#f05454" aria-label="Wick down color">
-                </div>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-last-price" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csLastPriceLine">إظهار خط آخر سعر أفقي</span>
-                </label>
-              </div>
+      <div class="cs-body">
+        <!-- Tab 1: Theme Presets, Chart Style & HEX + Opacity Colors -->
+        <div id="cs-panel-candles" class="cs-panel">
+          <div class="cs-card-block">
+            <div class="cs-block-title" data-i18n="csPresetsLabel">الثيمات الجاهزة</div>
+            <div id="cs-theme-presets" class="cs-presets-grid">
+              <button type="button" class="cs-preset-card" data-cs-preset="white_ink">
+                <span class="cs-preset-dots"><i class="dot-wi-bg"></i><i class="dot-wi-up"></i><i class="dot-wi-dn"></i></span>
+                <span data-i18n="csPresetWhiteInk">أبيض كلاسيكي</span>
+              </button>
+              <button type="button" class="cs-preset-card" data-cs-preset="light">
+                <span class="cs-preset-dots"><i class="dot-lt-bg"></i><i class="dot-lt-up"></i><i class="dot-lt-dn"></i></span>
+                <span data-i18n="csPresetLight">نهاري ملوّن</span>
+              </button>
+              <button type="button" class="cs-preset-card" data-cs-preset="pro">
+                <span class="cs-preset-dots"><i class="dot-pro-bg"></i><i class="dot-pro-up"></i><i class="dot-pro-dn"></i></span>
+                <span data-i18n="csPresetPro">داكن Pro</span>
+              </button>
+              <button type="button" class="cs-preset-card" data-cs-preset="oled">
+                <span class="cs-preset-dots"><i class="dot-oled-bg"></i><i class="dot-oled-up"></i><i class="dot-oled-dn"></i></span>
+                <span data-i18n="csPresetOled">أسود OLED</span>
+              </button>
+              <button type="button" class="cs-preset-card" data-cs-preset="classic">
+                <span class="cs-preset-dots"><i class="dot-cls-bg"></i><i class="dot-cls-up"></i><i class="dot-cls-dn"></i></span>
+                <span data-i18n="csPresetClassic">كلاسيك</span>
+              </button>
+              <button type="button" class="cs-preset-card" data-cs-preset="emerald">
+                <span class="cs-preset-dots"><i class="dot-em-bg"></i><i class="dot-em-up"></i><i class="dot-em-dn"></i></span>
+                <span data-i18n="csPresetEmerald">زمردي</span>
+              </button>
             </div>
           </div>
 
-          <!-- Tab 2: Scales, Heights & Right Offset Empty Bars -->
-          <div id="cs-panel-scales" class="cs-panel hidden">
-            <div class="cs-card-block">
-              <div class="cs-row">
-                <label for="cs-price-mode" class="cs-label" data-i18n="csPriceMode">وضع مقياس السعر</label>
-                <select id="cs-price-mode" class="field-input cs-select">
-                  <option value="normal" data-i18n="csModeNormal">عادي (Regular)</option>
-                  <option value="log" data-i18n="csModeLog">لوغاريتمي (Logarithmic)</option>
-                  <option value="percent" data-i18n="csModePercent">نسبة مئوية (%)</option>
-                </select>
-              </div>
+          <div class="cs-card-block">
+            <div class="cs-row">
+              <label for="cs-chart-type" class="cs-label" data-i18n="csChartType">نوع الشارت</label>
+              <select id="cs-chart-type" class="field-input cs-select">
+                <option value="candles" data-i18n="csTypeCandles">شموع يابانية (Candles)</option>
+                <option value="hollow" data-i18n="csTypeHollow">شموع مجوّفة (Hollow)</option>
+                <option value="heikin_ashi" data-i18n="csTypeHeikinAshi">هايكن آشي (Heikin Ashi)</option>
+                <option value="bars" data-i18n="csTypeBars">أعمدة سعرية (OHLC Bars)</option>
+                <option value="line" data-i18n="csTypeLine">خطي (Line)</option>
+                <option value="area" data-i18n="csTypeArea">مساحي (Area)</option>
+              </select>
+            </div>
 
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-auto-scale" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csAutoScale">التحجيم التلقائي للسعر (Auto Scale)</span>
-                </label>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-invert-scale" type="checkbox" class="cs-switch-input">
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csInvertScale">عكس المقياس العمودي (Invert Scale)</span>
-                </label>
+            <div class="cs-color-group">
+              <span class="cs-label" data-i18n="csBodyColors">جسم الشمعة (صاعد / هابط)</span>
+              <div class="cs-cp-pair">
+                <button type="button" class="cp-pill-btn" data-cs-color="upColor" aria-label="Up body color">
+                  <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                  <span class="cp-pill-hex">#1FB89A</span>
+                  <span class="cp-pill-alpha num">100%</span>
+                </button>
+                <button type="button" class="cp-pill-btn" data-cs-color="downColor" aria-label="Down body color">
+                  <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                  <span class="cp-pill-hex">#F05454</span>
+                  <span class="cp-pill-alpha num">100%</span>
+                </button>
+                <input id="cs-up-color" type="color" class="hidden" value="#1fb89a" aria-hidden="true">
+                <input id="cs-down-color" type="color" class="hidden" value="#f05454" aria-hidden="true">
               </div>
             </div>
 
-            <div class="cs-card-block">
-              <div class="cs-slider-row">
-                <div class="cs-slider-head">
-                  <label for="cs-right-offset" class="cs-label" data-i18n="csRightOffset">عدد الشموع الفارغة في اليمين (Right Offset)</label>
-                  <strong id="cs-right-offset-val" class="cs-val-pill num">8</strong>
-                </div>
-                <input id="cs-right-offset" type="range" min="0" max="60" step="1" value="8" class="cs-range">
+            <div class="cs-color-group">
+              <label class="cs-switch-label">
+                <input id="cs-border-vis" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csBorderColors">إطار الشمعة (صاعد / هابط)</span>
+              </label>
+              <div class="cs-cp-pair">
+                <button type="button" class="cp-pill-btn" data-cs-color="borderUpColor" aria-label="Border up color">
+                  <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                  <span class="cp-pill-hex">#1FB89A</span>
+                  <span class="cp-pill-alpha num">100%</span>
+                </button>
+                <button type="button" class="cp-pill-btn" data-cs-color="borderDownColor" aria-label="Border down color">
+                  <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                  <span class="cp-pill-hex">#F05454</span>
+                  <span class="cp-pill-alpha num">100%</span>
+                </button>
+                <input id="cs-border-up" type="color" class="hidden" value="#1fb89a" aria-hidden="true">
+                <input id="cs-border-down" type="color" class="hidden" value="#f05454" aria-hidden="true">
               </div>
+            </div>
 
-              <div class="cs-slider-row">
-                <div class="cs-slider-head">
-                  <label for="cs-margin-top" class="cs-label" data-i18n="csMarginTop">الهامش العلوي للشارت (ارتفاع %)</label>
-                  <strong id="cs-margin-top-val" class="cs-val-pill num">8%</strong>
-                </div>
-                <input id="cs-margin-top" type="range" min="0" max="40" step="1" value="8" class="cs-range">
+            <div class="cs-color-group">
+              <label class="cs-switch-label">
+                <input id="cs-wick-vis" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csWickColors">ذيل الشمعة (صاعد / هابط)</span>
+              </label>
+              <div class="cs-cp-pair">
+                <button type="button" class="cp-pill-btn" data-cs-color="wickUpColor" aria-label="Wick up color">
+                  <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                  <span class="cp-pill-hex">#1FB89A</span>
+                  <span class="cp-pill-alpha num">100%</span>
+                </button>
+                <button type="button" class="cp-pill-btn" data-cs-color="wickDownColor" aria-label="Wick down color">
+                  <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                  <span class="cp-pill-hex">#F05454</span>
+                  <span class="cp-pill-alpha num">100%</span>
+                </button>
+                <input id="cs-wick-up" type="color" class="hidden" value="#1fb89a" aria-hidden="true">
+                <input id="cs-wick-down" type="color" class="hidden" value="#f05454" aria-hidden="true">
               </div>
+            </div>
 
-              <div class="cs-slider-row">
-                <div class="cs-slider-head">
-                  <label for="cs-margin-bottom" class="cs-label" data-i18n="csMarginBottom">الهامش السفلي للشارت (انخفاض %)</label>
-                  <strong id="cs-margin-bottom-val" class="cs-val-pill num">8%</strong>
-                </div>
-                <input id="cs-margin-bottom" type="range" min="0" max="40" step="1" value="8" class="cs-range">
-              </div>
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-last-price" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csLastPriceLine">إظهار خط آخر سعر أفقي</span>
+              </label>
+            </div>
+          </div>
+        </div>
 
-              <div class="cs-slider-row">
-                <div class="cs-slider-head">
-                  <label for="cs-bar-spacing" class="cs-label" data-i18n="csBarSpacing">عرض الشموع والتباعد (Bar Spacing)</label>
-                  <strong id="cs-bar-spacing-val" class="cs-val-pill num">8</strong>
-                </div>
-                <input id="cs-bar-spacing" type="range" min="3" max="24" step="1" value="8" class="cs-range">
-              </div>
+        <!-- Tab 2: Scales, Heights & Right Offset -->
+        <div id="cs-panel-scales" class="cs-panel hidden">
+          <div class="cs-card-block">
+            <div class="cs-row">
+              <label for="cs-price-mode" class="cs-label" data-i18n="csPriceMode">وضع مقياس السعر</label>
+              <select id="cs-price-mode" class="field-input cs-select">
+                <option value="normal" data-i18n="csModeNormal">عادي (Regular)</option>
+                <option value="log" data-i18n="csModeLog">لوغاريتمي (Logarithmic)</option>
+                <option value="percent" data-i18n="csModePercent">نسبة مئوية (%)</option>
+              </select>
+            </div>
+
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-auto-scale" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csAutoScale">التحجيم التلقائي للسعر (Auto Scale)</span>
+              </label>
+            </div>
+
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-invert-scale" type="checkbox" class="cs-switch-input">
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csInvertScale">عكس المقياس العمودي (Invert Scale)</span>
+              </label>
             </div>
           </div>
 
-          <!-- Tab 3: Grid, Canvas & 4K Clarity Display -->
-          <div id="cs-panel-appearance" class="cs-panel hidden">
-            <div class="cs-card-block">
-              <div class="cs-slider-row no-top">
-                <div class="cs-slider-head">
-                  <label for="cs-ui-scale" class="cs-label" data-i18n="csUiScale">دقة ووضوح الواجهة (UI Scale / 4K)</label>
-                  <strong id="cs-ui-scale-val" class="cs-val-pill num">100%</strong>
-                </div>
-                <div id="cs-ui-scale" class="cs-scale-pills" role="group" aria-label="UI Clarity Scale">
-                  <button type="button" class="cs-scale-pill" data-ui-scale="0.95" data-i18n="csScaleCompact">مضغوط (95%)</button>
-                  <button type="button" class="cs-scale-pill active" data-ui-scale="1" data-i18n="csScaleStandard">قياسي (100%)</button>
-                  <button type="button" class="cs-scale-pill" data-ui-scale="1.08" data-i18n="csScaleClear">واضح (108%)</button>
-                  <button type="button" class="cs-scale-pill" data-ui-scale="1.16" data-i18n="csScale4k">كبير 4K (116%)</button>
-                </div>
+          <div class="cs-card-block">
+            <div class="cs-slider-row no-top">
+              <div class="cs-slider-head">
+                <label for="cs-right-offset" class="cs-label" data-i18n="csRightOffset">عدد الشموع الفارغة في اليمين (Right Offset)</label>
+                <strong id="cs-right-offset-val" class="cs-val-pill num">8</strong>
               </div>
+              <input id="cs-right-offset" type="range" min="0" max="60" step="1" value="8" class="cs-range">
+            </div>
 
-              <div class="cs-slider-row">
-                <div class="cs-slider-head">
-                  <label for="cs-font-size" class="cs-label" data-i18n="csFontSize">حجم خط المحاور والأسعار (Chart Font)</label>
-                  <strong id="cs-font-size-val" class="cs-val-pill num">12px</strong>
-                </div>
-                <input id="cs-font-size" type="range" min="10" max="16" step="1" value="12" class="cs-range">
+            <div class="cs-slider-row">
+              <div class="cs-slider-head">
+                <label for="cs-margin-top" class="cs-label" data-i18n="csMarginTop">الهامش العلوي للشارت (%)</label>
+                <strong id="cs-margin-top-val" class="cs-val-pill num">8%</strong>
+              </div>
+              <input id="cs-margin-top" type="range" min="0" max="40" step="1" value="8" class="cs-range">
+            </div>
+
+            <div class="cs-slider-row">
+              <div class="cs-slider-head">
+                <label for="cs-margin-bottom" class="cs-label" data-i18n="csMarginBottom">الهامش السفلي للشارت (%)</label>
+                <strong id="cs-margin-bottom-val" class="cs-val-pill num">8%</strong>
+              </div>
+              <input id="cs-margin-bottom" type="range" min="0" max="40" step="1" value="8" class="cs-range">
+            </div>
+
+            <div class="cs-slider-row">
+              <div class="cs-slider-head">
+                <label for="cs-bar-spacing" class="cs-label" data-i18n="csBarSpacing">عرض الشموع والتباعد (Bar Spacing)</label>
+                <strong id="cs-bar-spacing-val" class="cs-val-pill num">8</strong>
+              </div>
+              <input id="cs-bar-spacing" type="range" min="3" max="24" step="1" value="8" class="cs-range">
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Appearance, Grid, Canvas & Display -->
+        <div id="cs-panel-appearance" class="cs-panel hidden">
+          <div class="cs-card-block">
+            <div class="cs-slider-row no-top">
+              <div class="cs-slider-head">
+                <label for="cs-ui-scale" class="cs-label" data-i18n="csUiScale">مقياس وضوح الواجهة</label>
+                <strong id="cs-ui-scale-val" class="cs-val-pill num">100%</strong>
+              </div>
+              <div id="cs-ui-scale" class="cs-scale-pills" role="group" aria-label="UI Clarity Scale">
+                <button type="button" class="cs-scale-pill" data-ui-scale="0.95" data-i18n="csScaleCompact">مضغوط (95%)</button>
+                <button type="button" class="cs-scale-pill active" data-ui-scale="1" data-i18n="csScaleStandard">قياسي (100%)</button>
+                <button type="button" class="cs-scale-pill" data-ui-scale="1.08" data-i18n="csScaleClear">واضح (108%)</button>
+                <button type="button" class="cs-scale-pill" data-ui-scale="1.16" data-i18n="csScale4k">كبير (116%)</button>
               </div>
             </div>
 
-            <div class="cs-card-block">
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-custom-bg" type="checkbox" class="cs-switch-input">
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csCustomBg">تخصيص لون خلفية الشارت</span>
-                </label>
-                <input id="cs-bg-color" type="color" class="color-input" value="#0a0e16" aria-label="Background color">
+            <div class="cs-slider-row">
+              <div class="cs-slider-head">
+                <label for="cs-font-size" class="cs-label" data-i18n="csFontSize">حجم خط المحاور والأسعار</label>
+                <strong id="cs-font-size-val" class="cs-val-pill num">12px</strong>
               </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-vert-grid" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csVertGrid">خطوط الشبكة العمودية</span>
-                </label>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-horz-grid" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csHorzGrid">خطوط الشبكة الأفقية</span>
-                </label>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-custom-grid" type="checkbox" class="cs-switch-input">
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csCustomGrid">تخصيص لون الشبكة</span>
-                </label>
-                <input id="cs-grid-color" type="color" class="color-input" value="#161d2b" aria-label="Grid color">
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-crosshair-magnet" type="checkbox" class="cs-switch-input">
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csCrosshairMagnet">مغناطيس المؤشر على الشموع (Crosshair Magnet)</span>
-                </label>
-              </div>
-
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-watermark" type="checkbox" class="cs-switch-input">
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csWatermark">إظهار رمز السهم كعلامة مائية في الخلفية</span>
-                </label>
-              </div>
+              <input id="cs-font-size" type="range" min="10" max="16" step="1" value="12" class="cs-range">
             </div>
           </div>
 
-          <!-- Tab 4: Risk Calculator Defaults & Workspace Preferences -->
-          <div id="cs-panel-workspace" class="cs-panel hidden">
-            <div class="cs-card-block">
-              <div class="cs-block-title" data-i18n="csRiskSectionTitle">الإعدادات الافتراضية لحاسبة المخاطرة (R:R)</div>
-              <div class="cs-row">
-                <label for="cs-risk-capital" class="cs-label" data-i18n="riskCapLbl">رأس المال</label>
-                <input id="cs-risk-capital" type="number" min="100" max="100000000" step="1000" value="100000" class="field-input cs-num-input" dir="ltr">
-              </div>
-              <div class="cs-row">
-                <label for="cs-risk-pct" class="cs-label" data-i18n="riskPctLbl">المخاطرة %</label>
-                <input id="cs-risk-pct" type="number" min="0.1" max="50" step="0.25" value="1" class="field-input cs-num-input" dir="ltr">
-              </div>
+          <div class="cs-card-block">
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-custom-bg" type="checkbox" class="cs-switch-input">
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csCustomBg">تخصيص لون خلفية الشارت</span>
+              </label>
+              <button type="button" class="cp-pill-btn cp-pill-compact" data-cs-color="bgColor" data-cs-no-alpha="1" aria-label="Background color">
+                <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                <span class="cp-pill-hex">#0A0E16</span>
+              </button>
+              <input id="cs-bg-color" type="color" class="hidden" value="#0a0e16" aria-hidden="true">
             </div>
 
-            <div class="cs-card-block">
-              <div class="cs-block-title" data-i18n="csWorkspaceSectionTitle">تخصيص مساحة العمل</div>
-              <div class="cs-row">
-                <label class="cs-switch-label">
-                  <input id="cs-show-fav-bar" type="checkbox" class="cs-switch-input" checked>
-                  <span class="cs-switch-track" aria-hidden="true"></span>
-                  <span data-i18n="csShowFavBarLabel">إظهار شريط أدوات الرسم المفضّلة العائم</span>
-                </label>
-              </div>
-              <div class="cs-row">
-                <span class="cs-label" data-i18n="resetLayoutSizes">إعادة ضبط أحجام التبويبات</span>
-                <button id="cs-reset-layout-btn" type="button" class="ctrl-btn" data-i18n="csResetLayoutBtn">إعادة ضبط أحجام اللوحات</button>
-              </div>
-              <div class="cs-row">
-                <span class="cs-label" data-i18n="csSmartCacheLabel">الكاش الذكي (تخزين سريع للشارتات)</span>
-                <button id="cs-clear-cache-btn" type="button" class="ctrl-btn" data-i18n="csClearCacheBtn">مسح الكاش وتحديث البيانات</button>
-              </div>
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-vert-grid" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csVertGrid">خطوط الشبكة العمودية</span>
+              </label>
+            </div>
+
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-horz-grid" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csHorzGrid">خطوط الشبكة الأفقية</span>
+              </label>
+            </div>
+
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-custom-grid" type="checkbox" class="cs-switch-input">
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csCustomGrid">تخصيص لون الشبكة</span>
+              </label>
+              <button type="button" class="cp-pill-btn cp-pill-compact" data-cs-color="gridColor" aria-label="Grid color">
+                <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                <span class="cp-pill-hex">#161D2B</span>
+                <span class="cp-pill-alpha num">100%</span>
+              </button>
+              <input id="cs-grid-color" type="color" class="hidden" value="#161d2b" aria-hidden="true">
+            </div>
+
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-crosshair-magnet" type="checkbox" class="cs-switch-input">
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csCrosshairMagnet">مغناطيس المؤشر على الشموع</span>
+              </label>
+            </div>
+
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-watermark" type="checkbox" class="cs-switch-input">
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csWatermark">إظهار رمز السهم كعلامة مائية في الخلفية</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Risk Calculator Defaults & Workspace Preferences -->
+        <div id="cs-panel-workspace" class="cs-panel hidden">
+          <div class="cs-card-block">
+            <div class="cs-block-title" data-i18n="csRiskSectionTitle">حاسبة المخاطرة (R:R)</div>
+            <div class="cs-row">
+              <label for="cs-risk-capital" class="cs-label" data-i18n="riskCapLbl">رأس المال</label>
+              <input id="cs-risk-capital" type="number" min="100" max="100000000" step="1000" value="100000" class="field-input cs-num-input" dir="ltr">
+            </div>
+            <div class="cs-row">
+              <label for="cs-risk-pct" class="cs-label" data-i18n="riskPctLbl">المخاطرة %</label>
+              <input id="cs-risk-pct" type="number" min="0.1" max="50" step="0.25" value="1" class="field-input cs-num-input" dir="ltr">
+            </div>
+          </div>
+
+          <div class="cs-card-block">
+            <div class="cs-block-title" data-i18n="csWorkspaceSectionTitle">مساحة العمل</div>
+            <div class="cs-row">
+              <label class="cs-switch-label">
+                <input id="cs-show-fav-bar" type="checkbox" class="cs-switch-input" checked>
+                <span class="cs-switch-track" aria-hidden="true"></span>
+                <span data-i18n="csShowFavBarLabel">شريط الأدوات المفضلة العائم</span>
+              </label>
+            </div>
+            <div class="cs-row">
+              <span class="cs-label" data-i18n="resetLayoutSizes">إعادة ضبط أحجام التبويبات</span>
+              <button id="cs-reset-layout-btn" type="button" class="ctrl-btn" data-i18n="csResetLayoutBtn">إعادة ضبط أحجام اللوحات</button>
+            </div>
+            <div class="cs-row">
+              <span class="cs-label" data-i18n="csSmartCacheLabel">الكاش الذكي (تخزين سريع للشارتات)</span>
+              <button id="cs-clear-cache-btn" type="button" class="ctrl-btn" data-i18n="csClearCacheBtn">مسح الكاش وتحديث البيانات</button>
             </div>
           </div>
         </div>
       </div>
 
       <div class="cs-foot">
-        <button id="cs-reset-btn" type="button" class="ctrl-btn" data-i18n="csResetDefaults">استعادة الإعدادات الافتراضية</button>
-        <button id="cs-done-btn" type="button" class="primary-btn compact-btn" data-i18n="csDone">تم — إغلاق</button>
+        <button id="cs-reset-btn" type="button" class="ctrl-btn" data-i18n="csResetDefaults">استعادة الافتراضي</button>
+        <button id="cs-done-btn" type="button" class="primary-btn compact-btn" data-i18n="csDone">تم</button>
       </div>
     </div>
   </div>
@@ -1743,6 +1803,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=2"></script>
-  <script defer src="static/dist/app.min.js?v=28"></script>
+  <script defer src="static/dist/app.min.js?v=29"></script>
 </body>
 </html>

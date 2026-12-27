@@ -194,6 +194,7 @@
       this.autoZones = [];
       this.priceAlerts = [];
       this.ichimokuCloud = [];
+      this.strategyOverlay = null;
       this.vpvrEnabled = false;
       this.vpvrRows = 28;
       this.riskConfig = { capital: 100000, riskPct: 1 };
@@ -203,11 +204,11 @@
       this.magnet = true;
       this.activeTool = "cursor";
       this.defaultColor = "#2962ff";
-      this.defaultWidth = 2;
+      this.defaultWidth = 1;
       this.defaultLineStyle = "solid"; // solid | dashed | dotted
       this.defaultSyncScope = "all"; // all | tf
       this.defaultLabelPos = "right"; // left | center | right
-      this.defaultZoneFillOpacity = 0.20;
+      this.defaultZoneFillOpacity = 0.24;
       this.activeTemplate = null;
       this.activeTemplateTool = "";
 
@@ -404,6 +405,11 @@
       this.requestRender();
     }
 
+    setStrategyOverlay(data) {
+      this.strategyOverlay = data && typeof data === "object" ? data : null;
+      this.requestRender();
+    }
+
     hitTestAlertAtClient(clientX, clientY) {
       const rect = this.container.getBoundingClientRect();
       return this._hitTestAlert(clientX - rect.left, clientY - rect.top);
@@ -468,8 +474,12 @@
     setDefaultStyle(patch) {
       if (!patch || typeof patch !== "object") return;
       if (patch.color) this.defaultColor = patch.color;
-      if (patch.width) this.defaultWidth = Number(patch.width) || 2;
+      if (patch.width) this.defaultWidth = Number(patch.width) || 1;
       if (patch.lineStyle) this.defaultLineStyle = patch.lineStyle;
+      if (patch.opacity !== undefined) {
+        const op = Number(patch.opacity);
+        if (Number.isFinite(op)) this.defaultOpacity = Math.max(0.05, Math.min(1, Number(op.toFixed(2))));
+      }
       if (patch.labelPos === "left" || patch.labelPos === "center" || patch.labelPos === "right") {
         this.defaultLabelPos = patch.labelPos;
       }
@@ -526,8 +536,12 @@
 
     setStyle(patch) {
       if (patch.color) this.defaultColor = patch.color;
-      if (patch.width) this.defaultWidth = Number(patch.width) || 2;
+      if (patch.width) this.defaultWidth = Number(patch.width) || 1;
       if (patch.lineStyle) this.defaultLineStyle = patch.lineStyle;
+      if (patch.opacity !== undefined) {
+        const op = Number(patch.opacity);
+        if (Number.isFinite(op)) this.defaultOpacity = Math.max(0.05, Math.min(1, Number(op.toFixed(2))));
+      }
       if (patch.labelPos === "left" || patch.labelPos === "center" || patch.labelPos === "right") {
         this.defaultLabelPos = patch.labelPos;
       }
@@ -555,7 +569,7 @@
       if (!skipUndo) this._pushUndo();
 
       if (typeof patch.color === "string" && /^#[0-9a-fA-F]{6}$/.test(patch.color)) item.color = patch.color;
-      if (patch.width !== undefined) item.width = Math.max(1, Math.min(6, Number(patch.width) || 2));
+      if (patch.width !== undefined) item.width = Math.max(1, Math.min(6, Number(patch.width) || 1));
       if (patch.lineStyle === "solid" || patch.lineStyle === "dashed" || patch.lineStyle === "dotted") item.lineStyle = patch.lineStyle;
       if (patch.opacity !== undefined) {
         const op = Number(patch.opacity);
@@ -631,7 +645,7 @@
       const sel = this.getSelected();
       this.activeTemplateTool = sel ? sel.type : (this.activeTool !== "cursor" ? this.activeTool : "");
       if (typeof tpl.color === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.color)) this.defaultColor = tpl.color;
-      if (tpl.width !== undefined) this.defaultWidth = Math.max(1, Math.min(6, Number(tpl.width) || 2));
+      if (tpl.width !== undefined) this.defaultWidth = Math.max(1, Math.min(6, Number(tpl.width) || 1));
       if (tpl.lineStyle === "solid" || tpl.lineStyle === "dashed" || tpl.lineStyle === "dotted") this.defaultLineStyle = tpl.lineStyle;
       if (!silent && this.selectedId) {
         this.applyTemplateToDrawing(this.selectedId, tpl);
@@ -668,9 +682,9 @@
       const isSupply = type === "supply_zone";
       const zoneDefaults = isDemand
         ? {
-            color: "#089981",
+            color: "#0f6b1e",
             fillEnabled: true,
-            fillColor: "#089981",
+            fillColor: "#15803d",
             fillOpacity: this.defaultZoneFillOpacity,
             extendRight: true,
             extendLeft: false,
@@ -679,9 +693,9 @@
           }
         : isSupply
           ? {
-              color: "#f23645",
+              color: "#b91c1c",
               fillEnabled: true,
-              fillColor: "#f23645",
+              fillColor: "#dc2626",
               fillOpacity: this.defaultZoneFillOpacity,
               extendRight: true,
               extendLeft: false,
@@ -697,6 +711,7 @@
         type: type,
         color: this.defaultColor,
         width: this.defaultWidth,
+        opacity: typeof this.defaultOpacity === "number" ? this.defaultOpacity : 1,
         lineStyle: this.defaultLineStyle,
         syncScope: this.defaultSyncScope,
         originTf: this.timeframe,
@@ -705,7 +720,7 @@
       const tpl = this.activeTemplate;
       if (tpl && typeof tpl === "object" && !isDemand && !isSupply) {
         if (typeof tpl.color === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.color)) d.color = tpl.color;
-        if (tpl.width !== undefined) d.width = Math.max(1, Math.min(6, Number(tpl.width) || 2));
+        if (tpl.width !== undefined) d.width = Math.max(1, Math.min(6, Number(tpl.width) || 1));
         if (tpl.lineStyle === "solid" || tpl.lineStyle === "dashed" || tpl.lineStyle === "dotted") d.lineStyle = tpl.lineStyle;
         if (typeof tpl.opacity === "number") d.opacity = tpl.opacity;
         if (typeof tpl.fillEnabled === "boolean") d.fillEnabled = tpl.fillEnabled;
@@ -1697,6 +1712,10 @@
         this._drawIchimokuCloud(ctx, bounds);
       }
 
+      if (this.strategyOverlay) {
+        this._drawStrategyOverlay(ctx, bounds);
+      }
+
       if (this.vpvrEnabled) {
         this._drawVolumeProfile(ctx, bounds);
       }
@@ -2022,13 +2041,96 @@
       return w;
     }
 
+    _drawStrategyOverlay(ctx, bounds) {
+      const ov = this.strategyOverlay;
+      if (!ov || !this.chart || !this.series) return;
+      const ts = this.chart.timeScale();
+      const maColor = ov.maColor || "#089981";
+      const maStyle = ov.maStyle || "circles"; // "line" | "circles" | "area"
+      const baseColor = ov.baseColor || "#ff0000";
+      const baseStyle = ov.baseStyle || "circles"; // "circles" | "line"
+
+      // 1) EMA 20 plot (matches TradingView Pine Script plot styles: line / circles / area)
+      if (Array.isArray(ov.ema) && ov.ema.length) {
+        const screenPts = [];
+        for (let i = 0; i < ov.ema.length; i += 1) {
+          const p = ov.ema[i];
+          const x = ts.timeToCoordinate(p.time);
+          const y = this.series.priceToCoordinate(p.value);
+          if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (x < -30 || x > bounds.plotW + 30) continue;
+          screenPts.push({ x: x, y: y });
+        }
+        if (screenPts.length) {
+          ctx.save();
+          if (maStyle === "circles") {
+            ctx.fillStyle = maColor;
+            for (let i = 0; i < screenPts.length; i += 1) {
+              ctx.beginPath();
+              ctx.arc(screenPts[i].x, screenPts[i].y, 1.55, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            if (maStyle === "area" && screenPts.length >= 2) {
+              const grad = ctx.createLinearGradient(0, 0, 0, bounds.plotH);
+              grad.addColorStop(0, hexToRgba(maColor, 0.24));
+              grad.addColorStop(1, hexToRgba(maColor, 0.01));
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(screenPts[0].x, bounds.plotH);
+              for (let i = 0; i < screenPts.length; i += 1) ctx.lineTo(screenPts[i].x, screenPts[i].y);
+              ctx.lineTo(screenPts[screenPts.length - 1].x, bounds.plotH);
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.strokeStyle = maColor;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(screenPts[0].x, screenPts[0].y);
+            for (let i = 1; i < screenPts.length; i += 1) ctx.lineTo(screenPts[i].x, screenPts[i].y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 2) Base Candle midpoint markers (body <= 50% of candle range)
+      if (Array.isArray(ov.basePoints) && ov.basePoints.length) {
+        const barSpacing = (ts.options && ts.options().barSpacing) || 8;
+        const halfDash = Math.max(2, Math.min(5, barSpacing * 0.34));
+        const dotR = Math.max(1.7, Math.min(2.6, barSpacing * 0.22));
+        ctx.save();
+        ctx.fillStyle = baseColor;
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < ov.basePoints.length; i += 1) {
+          const bp = ov.basePoints[i];
+          const x = ts.timeToCoordinate(bp.time);
+          const y = this.series.priceToCoordinate(bp.value);
+          if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (x < -12 || x > bounds.plotW + 12 || y < -12 || y > bounds.plotH + 12) continue;
+          if (baseStyle === "line") {
+            ctx.beginPath();
+            ctx.moveTo(x - halfDash, y);
+            ctx.lineTo(x + halfDash, y);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, dotR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
     _drawItem(ctx, d, isSelected, bounds, isDraft) {
       if (d.hidden && !isDraft) return;
       const pts = this._handlePointsForDrawing(d);
       if (!pts || !pts.length) return;
       const dark = this.getTheme() === "dark";
       const col = d.color || "#2962ff";
-      const lw = d.width || 2;
+      const lw = d.width || 1;
       const strokeAlpha = typeof d.opacity === "number" && Number.isFinite(d.opacity) ? Math.max(0.05, Math.min(1, d.opacity)) : 1;
       const strokeCol = hexToRgba(col, strokeAlpha);
       const fillEnabled = d.fillEnabled !== false;
@@ -2202,7 +2304,7 @@
 
         // Crisp top & bottom horizontal price boundary lines
         ctx.strokeStyle = rStroke;
-        ctx.lineWidth = Math.max(1.4, lw * 0.85);
+        ctx.lineWidth = Math.max(1, lw);
         this._applyLineDash(ctx, d.lineStyle);
         const y0 = Math.round(pts[0].y) + 0.5;
         const y1 = Math.round(pts[1].y) + 0.5;
@@ -2230,7 +2332,7 @@
 
         // Crisp vertical center arrow with directional arrowhead
         ctx.setLineDash([]);
-        ctx.lineWidth = Math.max(1.5, lw * 0.85);
+        ctx.lineWidth = Math.max(1, lw);
         ctx.beginPath();
         ctx.moveTo(midX, y0);
         ctx.lineTo(midX, y1);
@@ -2280,7 +2382,7 @@
           ctx.fillRect(x, y, w, h);
         }
         ctx.strokeStyle = strokeCol;
-        ctx.lineWidth = Math.max(1.4, lw * 0.85);
+        ctx.lineWidth = Math.max(1, lw);
         this._applyLineDash(ctx, d.lineStyle);
         const x0 = Math.round(pts[0].x) + 0.5;
         const x1 = Math.round(pts[1].x) + 0.5;
@@ -2346,7 +2448,7 @@
           ctx.fillRect(x, y, w, h);
         }
         ctx.strokeStyle = rStroke;
-        ctx.lineWidth = Math.max(1.3, lw * 0.8);
+        ctx.lineWidth = Math.max(1, lw);
         this._applyLineDash(ctx, d.lineStyle);
         ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
 
@@ -2499,7 +2601,7 @@
 
             // Main Anchored VWAP line
             ctx.strokeStyle = strokeCol;
-            ctx.lineWidth = Math.max(1.8, lw);
+            ctx.lineWidth = Math.max(1, lw);
             this._applyLineDash(ctx, d.lineStyle);
             ctx.beginPath();
             let started = false;
@@ -2642,9 +2744,9 @@
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if ((d.type === "demand_zone" || d.type === "supply_zone") && pts.length >= 2) {
         const isDemand = d.type === "demand_zone";
-        const zoneCol = d.color || (isDemand ? "#089981" : "#f23645");
-        const zoneFillCol = d.fillColor || zoneCol;
-        const zoneFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.20;
+        const zoneCol = d.color || (isDemand ? "#0f6b1e" : "#b91c1c");
+        const zoneFillCol = d.fillColor || (isDemand ? "#15803d" : "#dc2626");
+        const zoneFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.24;
         const extRight = d.extendRight !== false;
         const x1 = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x);
         const x2 = extRight ? bounds.plotW : Math.max(pts[0].x, pts[1].x);
@@ -2661,11 +2763,11 @@
           ctx.fillRect(x1, yTop, w, h);
         }
 
-        // Crisp Fib-style horizontal upper & lower boundary lines (extended right by default)
+        // Crisp 1px Fib-style horizontal upper & lower boundary lines (extended right by default)
         const yTopPx = Math.round(yTop) + 0.5;
         const yBotPx = Math.round(yBot) + 0.5;
         ctx.strokeStyle = hexToRgba(zoneCol, strokeAlpha);
-        ctx.lineWidth = Math.max(1.5, lw);
+        ctx.lineWidth = lw;
         this._applyLineDash(ctx, d.lineStyle);
         ctx.beginPath();
         ctx.moveTo(x1, yTopPx);
@@ -2673,25 +2775,6 @@
         ctx.moveTo(x1, yBotPx);
         ctx.lineTo(x2, yBotPx);
         ctx.stroke();
-
-        // Subtle origin edge (and right edge when not extended)
-        ctx.save();
-        ctx.setLineDash([]);
-        ctx.strokeStyle = hexToRgba(zoneCol, strokeAlpha * 0.45);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        if (!d.extendLeft) {
-          const x1Px = Math.round(x1) + 0.5;
-          ctx.moveTo(x1Px, yTop);
-          ctx.lineTo(x1Px, yBot);
-        }
-        if (!extRight) {
-          const x2Px = Math.round(x2) + 0.5;
-          ctx.moveTo(x2Px, yTop);
-          ctx.lineTo(x2Px, yBot);
-        }
-        ctx.stroke();
-        ctx.restore();
 
         // Optional 50% equilibrium midline
         if (d.showMidline) {
@@ -2707,11 +2790,21 @@
           ctx.restore();
         }
 
-        // Plain price labels on upper & lower lines (no background box) with selectable alignment
+        // Reference-style parenthesized price labels: (8,299.08) above top line & inside above bottom line (no box)
         if (showLabel) {
           const align = (d.labelPos === "left" || d.labelPos === "center" || d.labelPos === "right") ? d.labelPos : "right";
-          const priceFont = "700 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
-          const priceTextCol = dark ? "#f1f5f9" : "#000000";
+          const labelFontSize = Math.max(11, fs);
+          const priceFont = "600 " + labelFontSize + "px " + CANVAS_FONT_STACK;
+          const isDefaultDemandCol = isDemand && (zoneCol.toLowerCase() === "#0f6b1e" || zoneCol.toLowerCase() === "#089981");
+          const isDefaultSupplyCol = !isDemand && (zoneCol.toLowerCase() === "#b91c1c" || zoneCol.toLowerCase() === "#f23645");
+          const priceTextCol = dark
+            ? (isDefaultDemandCol ? "#4ade80" : isDefaultSupplyCol ? "#f87171" : zoneCol)
+            : zoneCol;
+          const fmtZonePrice = function (p) {
+            if (!Number.isFinite(p)) return "—";
+            const dec = Math.abs(p) >= 10 ? 2 : 3;
+            return "(" + p.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ")";
+          };
           const drawZonePriceText = function (txt, lineY, placeAbove) {
             ctx.save();
             ctx.font = priceFont;
@@ -2719,22 +2812,22 @@
             ctx.fillStyle = priceTextCol;
             ctx.textAlign = align;
             let tx;
-            if (align === "left") tx = Math.max(6, Math.min(bounds.plotW - 6, x1 + 6));
-            else if (align === "center") tx = Math.max(6, Math.min(bounds.plotW - 6, x1 + w * 0.5));
-            else tx = Math.max(6, Math.min(bounds.plotW - 6, x2 - 6));
-            const offset = 4;
+            if (align === "left") tx = Math.max(8, Math.min(bounds.plotW - 8, x1 + 8));
+            else if (align === "center") tx = Math.max(8, Math.min(bounds.plotW - 8, x1 + w * 0.5));
+            else tx = Math.max(8, Math.min(bounds.plotW - 10, x2 - 10));
+            const offset = 6;
             let ty;
             if (placeAbove) {
               ctx.textBaseline = "bottom";
               ty = lineY - offset;
-              if (ty < fs + 2) {
+              if (ty < labelFontSize + 2) {
                 ctx.textBaseline = "top";
                 ty = lineY + offset;
               }
             } else {
               ctx.textBaseline = "top";
               ty = lineY + offset;
-              if (ty > bounds.plotH - fs - 2) {
+              if (ty > bounds.plotH - labelFontSize - 2) {
                 ctx.textBaseline = "bottom";
                 ty = lineY - offset;
               }
@@ -2743,13 +2836,14 @@
             ctx.restore();
           };
 
-          drawZonePriceText(fmtPrice(pTop), yTop, true);
-          drawZonePriceText(fmtPrice(pBot), yBot, false);
+          // Upper price cleanly above top border; lower price inside zone cleanly above bottom border
+          drawZonePriceText(fmtZonePrice(pTop), yTop, true);
+          drawZonePriceText(fmtZonePrice(pBot), yBot, h >= labelFontSize + 10);
 
           // Show custom user note only if explicitly entered in settings
           if (customNote && h >= 18) {
             ctx.save();
-            ctx.font = "700 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
+            ctx.font = "600 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
             const midY = yTop + h * 0.5;
             let tx;
             if (align === "left") {
@@ -2826,7 +2920,7 @@
           }
 
           ctx.strokeStyle = hexToRgba(lc, strokeAlpha);
-          ctx.lineWidth = lvl === 0 || lvl === 0.5 || lvl === 0.618 || lvl === 1 ? Math.max(1.5, lw * 0.85) : 1;
+          ctx.lineWidth = Math.max(1, lw);
           this._applyLineDash(ctx, d.lineStyle);
           ctx.beginPath();
           ctx.moveTo(x1, y);
@@ -2876,7 +2970,7 @@
             const y = this.series.priceToCoordinate(val);
             if (y === null) continue;
             ctx.strokeStyle = strokeCol;
-            ctx.lineWidth = lvl === 1 || lvl === 1.618 ? Math.max(1.6, lw * 0.9) : 1;
+            ctx.lineWidth = Math.max(1, lw);
             this._applyLineDash(ctx, d.lineStyle);
             ctx.beginPath();
             ctx.moveTo(xStart, y);
