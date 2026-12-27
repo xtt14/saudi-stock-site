@@ -229,6 +229,7 @@
     metaInfo: { scanned: 0, at: "" },
     patternItems: [],
     allSymbolItems: [],
+    symbolByCode: new Map(),
     byId: new Map(),
     filtered: [],
     selectedId: null,
@@ -585,6 +586,12 @@
     dtPrice: document.getElementById("dt-price"),
     dtChange: document.getElementById("dt-change"),
     dtMeta: document.getElementById("dt-meta"),
+    dtFinBox: document.getElementById("dt-fin-box"),
+    dtFinEps: document.getElementById("dt-fin-eps"),
+    dtFinFloat: document.getElementById("dt-fin-float"),
+    dtFinRev: document.getElementById("dt-fin-rev"),
+    dtFinMcap: document.getElementById("dt-fin-mcap"),
+    dtFinExtra: document.getElementById("dt-fin-extra"),
     dtLevelsGrid: document.getElementById("dt-levels-grid"),
     dtBreakout: document.getElementById("dt-breakout"),
     dtTarget: document.getElementById("dt-target"),
@@ -1750,8 +1757,11 @@
       renderPatternsQuickMenu();
       updateActivePatternBar();
       applyFilters();
+      if (state.selectedItem) {
+        updateDetails(Object.assign({}, state.selectedItem, { tf: state.chartTf || state.selectedItem.tf }));
+        updateShareUrl(state.selectedItem);
+      }
       refreshMultiCharts();
-      if (state.selectedItem) updateShareUrl(state.selectedItem);
       if (state.drawingManager) state.drawingManager.requestRender();
     }
   }
@@ -5345,10 +5355,134 @@
     }
   }
 
+  function fmtCompactMetric(val, t) {
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) return "—";
+    const n = Number(val);
+    const abs = Math.abs(n);
+    const sign = n < 0 ? "-" : "";
+    if (abs >= 1e12) return sign + (abs / 1e12).toFixed(2) + " " + (t.finUnitT || "T");
+    if (abs >= 1e9) return sign + (abs / 1e9).toFixed(2) + " " + (t.finUnitB || "B");
+    if (abs >= 1e6) return sign + (abs / 1e6).toFixed(2) + " " + (t.finUnitM || "M");
+    if (abs >= 1e3) return sign + (abs / 1e3).toFixed(1) + " " + (t.finUnitK || "K");
+    return sign + abs.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  }
+
+  function fmtFinMoney(val, cur, t, isCompact) {
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) return "—";
+    const n = Number(val);
+    const numStr = isCompact ? fmtCompactMetric(n, t) : n.toFixed(2);
+    const c = String(cur || "").toUpperCase();
+    if (c === "SAR") return numStr + " " + (t.finCurSar || "SAR");
+    if (c === "USD") return (n < 0 ? "-$" : "$") + (isCompact ? fmtCompactMetric(Math.abs(n), t) : Math.abs(n).toFixed(2));
+    return c ? (numStr + " " + c) : numStr;
+  }
+
+  function renderDetailFinancials(item) {
+    if (!els.dtFinBox) return;
+    const t = tr();
+    const symRec = state.symbolByCode.get(item.s);
+    const fin = item.f || (symRec && symRec.f) || null;
+    const hasCore = fin && (
+      fin.eps !== undefined || fin.fs !== undefined || fin.rev !== undefined || fin.mc !== undefined
+    );
+    if (!hasCore) {
+      els.dtFinBox.classList.add("hidden");
+      return;
+    }
+
+    const cur = fin.cur || (item.m === "saudi" ? "SAR" : (item.m === "us" ? "USD" : ""));
+    els.dtFinBox.classList.remove("hidden");
+
+    // 1. EPS (TTM)
+    if (els.dtFinEps) {
+      if (fin.eps !== undefined && Number.isFinite(Number(fin.eps))) {
+        const epsVal = Number(fin.eps);
+        els.dtFinEps.textContent = fmtFinMoney(epsVal, cur, t, false);
+        els.dtFinEps.className = "num " + (epsVal > 0 ? "c-up" : epsVal < 0 ? "c-down" : "");
+        els.dtFinEps.title = String(epsVal);
+      } else {
+        els.dtFinEps.textContent = "—";
+        els.dtFinEps.className = "num";
+        els.dtFinEps.title = "";
+      }
+    }
+
+    // 2. Float Shares (الأسهم المعوّمة)
+    if (els.dtFinFloat) {
+      if (fin.fs !== undefined && Number(fin.fs) > 0) {
+        const fsVal = Number(fin.fs);
+        els.dtFinFloat.textContent = fmtCompactMetric(fsVal, t);
+        let tip = fsVal.toLocaleString("en-US");
+        if (fin.ts && Number(fin.ts) > 0) {
+          tip += " (" + ((fsVal / Number(fin.ts)) * 100).toFixed(1) + "%)";
+        }
+        els.dtFinFloat.title = tip;
+      } else {
+        els.dtFinFloat.textContent = "—";
+        els.dtFinFloat.title = "";
+      }
+    }
+
+    // 3. Revenue (TTM)
+    if (els.dtFinRev) {
+      if (fin.rev !== undefined && Number.isFinite(Number(fin.rev))) {
+        const revVal = Number(fin.rev);
+        els.dtFinRev.textContent = fmtFinMoney(revVal, cur, t, true);
+        els.dtFinRev.title = revVal.toLocaleString("en-US") + (cur ? " " + cur : "");
+      } else {
+        els.dtFinRev.textContent = "—";
+        els.dtFinRev.title = "";
+      }
+    }
+
+    // 4. Market Cap (رأس مال الشركة)
+    if (els.dtFinMcap) {
+      if (fin.mc !== undefined && Number(fin.mc) > 0) {
+        const mcVal = Number(fin.mc);
+        els.dtFinMcap.textContent = fmtFinMoney(mcVal, cur, t, true);
+        els.dtFinMcap.title = mcVal.toLocaleString("en-US") + (cur ? " " + cur : "");
+      } else {
+        els.dtFinMcap.textContent = "—";
+        els.dtFinMcap.title = "";
+      }
+    }
+
+    // Compact extra stats strip (P/E, Dividend Yield, Total Shares)
+    if (els.dtFinExtra) {
+      clearNode(els.dtFinExtra);
+      const extras = [];
+      if (fin.pe !== undefined && Number(fin.pe) > 0) {
+        extras.push([t.finPe || "P/E", Number(fin.pe).toFixed(2)]);
+      }
+      if (fin.dy !== undefined && Number(fin.dy) > 0) {
+        extras.push([t.finDiv || "Div", Number(fin.dy).toFixed(2) + "%"]);
+      }
+      if (fin.ts !== undefined && Number(fin.ts) > 0) {
+        extras.push([t.finTotalShares || "Shares", fmtCompactMetric(Number(fin.ts), t)]);
+      }
+      if (extras.length) {
+        for (let i = 0; i < extras.length; i += 1) {
+          const sp = document.createElement("span");
+          sp.appendChild(document.createTextNode(extras[i][0] + ": "));
+          const st = document.createElement("strong");
+          st.textContent = extras[i][1];
+          sp.appendChild(st);
+          els.dtFinExtra.appendChild(sp);
+        }
+        els.dtFinExtra.classList.remove("hidden");
+      } else {
+        els.dtFinExtra.classList.add("hidden");
+      }
+    }
+  }
+
   function updateDetails(item) {
     const t = tr();
     const isFree = Boolean(item.isFreeAsset);
-    const displayName = state.lang === "en" && item.ne ? item.ne : item.n;
+    const symRec = state.symbolByCode.get(item.s);
+    const arName = (symRec && symRec.n) || item.n;
+    const enName = (symRec && symRec.ne) || item.ne || item.n;
+    const displayName = state.lang === "en" && enName ? enName : arName;
     const tfName = tfLabel(item.tf);
     const mkt = mktLabel(item.m, item.ml);
 
@@ -5361,6 +5495,7 @@
     els.dtPrice.textContent = fmtNum(item.lp);
     els.dtChange.textContent = fmtPct(item.cp);
     els.dtChange.className = "dt-change num " + (item.cp > 0 ? "c-up" : item.cp < 0 ? "c-down" : "c-neutral");
+    renderDetailFinancials(item);
 
     if (isFree) {
       els.dtStatus.textContent = t.noPattern;
@@ -8782,16 +8917,24 @@
       const pItems = Array.isArray(pData && pData.items) ? pData.items : [];
       const sItems = Array.isArray(sData && sData.items) ? sData.items : [];
 
-      for (let i = 0; i < pItems.length; i += 1) {
-        const it = pItems[i];
-        const arP = (window.APP_I18N && window.APP_I18N.ar.patterns[it.p]) || "";
-        const enP = (window.APP_I18N && window.APP_I18N.en.patterns[it.p]) || "";
-        it._q = (it.s + " " + it.n + " " + arP + " " + enP).toLowerCase();
-        state.byId.set(it.id, it);
-      }
+      state.symbolByCode.clear();
       for (let i = 0; i < sItems.length; i += 1) {
         const it = sItems[i];
         it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + it.ml).toLowerCase();
+        state.symbolByCode.set(it.s, it);
+      }
+      for (let i = 0; i < pItems.length; i += 1) {
+        const it = pItems[i];
+        const symRef = state.symbolByCode.get(it.s);
+        if (symRef) {
+          if (symRef.n) it.n = symRef.n;
+          if (symRef.ne) it.ne = symRef.ne;
+          if (symRef.f) it.f = symRef.f;
+        }
+        const arP = (window.APP_I18N && window.APP_I18N.ar.patterns[it.p]) || "";
+        const enP = (window.APP_I18N && window.APP_I18N.en.patterns[it.p]) || "";
+        it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + arP + " " + enP).toLowerCase();
+        state.byId.set(it.id, it);
       }
 
       state.patternItems = pItems;
