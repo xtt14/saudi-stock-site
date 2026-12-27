@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=29" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=26">
+  <link rel="preload" href="static/dist/app.min.js?v=31" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=27">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -687,6 +687,7 @@
           <button id="draw-color-pill" type="button" class="cp-pill-btn cp-pill-compact" title="اللون والشفافية (HEX)" aria-label="Color and Opacity">
             <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
             <span class="cp-pill-hex">#2962FF</span>
+            <span class="cp-pill-alpha num">100%</span>
           </button>
           <div id="draw-colors" class="hidden" aria-hidden="true"></div>
           <input id="draw-custom-color" type="color" class="hidden" value="#2962ff" aria-hidden="true">
@@ -1584,7 +1585,12 @@
           <div class="cs-row">
             <span class="cs-label" data-i18n="dsStrokeColor">لون الخط</span>
             <div class="ds-inline-ctrls">
-              <input id="ds-color" type="color" class="color-input" value="#2962ff" aria-label="Stroke color">
+              <button id="ds-color-pill" type="button" class="cp-pill-btn cp-pill-compact" aria-label="Stroke color">
+                <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                <span class="cp-pill-hex">#2962FF</span>
+                <span class="cp-pill-alpha num">100%</span>
+              </button>
+              <input id="ds-color" type="color" class="hidden" value="#2962ff" aria-hidden="true">
               <select id="ds-width" class="field-input ds-mini-sel" aria-label="Stroke width">
                 <option value="1">1px</option>
                 <option value="2">2px</option>
@@ -1614,7 +1620,12 @@
                 <input id="ds-fill-enabled" type="checkbox" checked>
                 <span data-i18n="dsFillToggle">تعبئة داخلية (لون وشفافية الخلفية)</span>
               </label>
-              <input id="ds-fill-color" type="color" class="color-input" value="#2962ff" aria-label="Fill color">
+              <button id="ds-fill-color-pill" type="button" class="cp-pill-btn cp-pill-compact" aria-label="Fill color">
+                <span class="cp-pill-checker"><span class="cp-pill-fill"></span></span>
+                <span class="cp-pill-hex">#2962FF</span>
+                <span class="cp-pill-alpha num">14%</span>
+              </button>
+              <input id="ds-fill-color" type="color" class="hidden" value="#2962ff" aria-hidden="true">
             </div>
             <div class="cs-slider-row">
               <div class="cs-slider-head">
@@ -1803,6 +1814,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=2"></script>
-  <script defer src="static/dist/app.min.js?v=29"></script>
+  <script defer src="static/dist/app.min.js?v=31"></script>
 </body>
 </html>

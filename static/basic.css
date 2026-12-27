@@ -5355,6 +5355,122 @@ html[dir="ltr"] .cs-switch-input:checked + .cs-switch-track::after {
   font-weight: 600;
 }
 
+.sd-cfg-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sd-cfg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.sd-cfg-card.is-off {
+  opacity: 0.56;
+}
+
+.sd-cfg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sd-cfg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sd-cfg-toggle input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.sd-cfg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.sd-size-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+  flex: 1 1 120px;
+}
+
+.sd-size-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 56px;
+  min-width: 52px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+.sd-size-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1.5px solid #ffffff;
+  cursor: pointer;
+}
+
+.sd-size-val {
+  min-width: 28px;
+  text-align: end;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.cp-pill-ind {
+  height: 24px;
+  padding: 0 6px 0 4px;
+  gap: 5px;
+  border-radius: 6px;
+}
+
+.cp-pill-ind .cp-pill-checker {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+}
+
+.cp-pill-ind .cp-pill-hex {
+  font-size: 10.5px;
+}
+
+.cp-pill-ind .cp-pill-alpha {
+  font-size: 9.5px;
+  padding: 0 4px;
+}
+
 /* UI Clarity Scale Pills */
 .cs-scale-pills {
   display: grid;

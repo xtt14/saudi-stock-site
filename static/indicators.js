@@ -616,45 +616,46 @@
    * - Bearish Engulfing: prev.close > prev.open && close < open && close <= prev.open && open >= prev.close -> #ff0000
    * - Inside Bar: high < prev.high && low > prev.low -> #8B4513
    * - Base Candle: |close - open| <= (high - low) * 0.5 -> midpoint (open + close) / 2 in #ff0000
+   * - Bullish & Bearish Engulfing bar coloring (independently toggleable)
    */
   function calcSupplyDemandNawaf(candles, opts) {
     const cfg = opts || {};
     const maPeriod = Math.max(2, Math.round(Number(cfg.maPeriod) || 20));
+    const showMa = cfg.showMa !== false;
+    const showBase = cfg.showBase !== false;
+    const showBull = cfg.showBull !== false;
+    const showBear = cfg.showBear !== false;
     const bullCol = cfg.bullColor || "#11b916";
     const bearCol = cfg.bearColor || "#ff0000";
-    const insideCol = cfg.insideColor || "#8B4513";
-    const ema = calcEMA(candles, maPeriod);
+    const ema = showMa ? calcEMA(candles, maPeriod) : [];
     const barColors = new Map();
     const basePoints = [];
     let bullCount = 0;
     let bearCount = 0;
-    let insideCount = 0;
 
     if (!Array.isArray(candles) || !candles.length) {
-      return { ema: ema, barColors: barColors, basePoints: basePoints, counts: { bull: 0, bear: 0, inside: 0, base: 0 } };
+      return { ema: ema, barColors: barColors, basePoints: basePoints, counts: { bull: 0, bear: 0, base: 0 } };
     }
 
     for (let i = 0; i < candles.length; i += 1) {
       const c = candles[i];
-      const body = Math.abs(c.close - c.open);
-      const range = c.high - c.low;
-      if (range > 0 && body <= range * 0.5) {
-        basePoints.push({ idx: i, time: c.time, value: (c.open + c.close) * 0.5 });
+      if (showBase) {
+        const body = Math.abs(c.close - c.open);
+        const range = c.high - c.low;
+        if (range > 0 && body <= range * 0.5) {
+          basePoints.push({ idx: i, time: c.time, value: (c.open + c.close) * 0.5 });
+        }
       }
-      if (i > 0) {
+      if (i > 0 && (showBull || showBear)) {
         const p = candles[i - 1];
         let col = null;
-        if (p.close < p.open && c.close > c.open && c.close >= p.open && c.open <= p.close) {
+        if (showBull && p.close < p.open && c.close > c.open && c.close >= p.open && c.open <= p.close) {
           col = bullCol;
           bullCount += 1;
         }
-        if (p.close > p.open && c.close < c.open && c.close <= p.open && c.open >= p.close) {
+        if (showBear && p.close > p.open && c.close < c.open && c.close <= p.open && c.open >= p.close) {
           col = bearCol;
           bearCount += 1;
-        }
-        if (c.high < p.high && c.low > p.low) {
-          col = insideCol;
-          insideCount += 1;
         }
         if (col) barColors.set(c.time, col);
       }
@@ -664,7 +665,7 @@
       ema: ema,
       barColors: barColors,
       basePoints: basePoints,
-      counts: { bull: bullCount, bear: bearCount, inside: insideCount, base: basePoints.length },
+      counts: { bull: bullCount, bear: bearCount, base: basePoints.length },
     };
   }
 

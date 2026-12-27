@@ -111,7 +111,16 @@
   }
 
   function hexToRgba(hex, alpha) {
-    const clean = String(hex || "#2962ff").replace("#", "");
+    const raw = String(hex || "#2962ff").trim();
+    const rgbm = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(raw);
+    if (rgbm) {
+      const r = Math.max(0, Math.min(255, Math.round(Number(rgbm[1]))));
+      const g = Math.max(0, Math.min(255, Math.round(Number(rgbm[2]))));
+      const b = Math.max(0, Math.min(255, Math.round(Number(rgbm[3]))));
+      const baseA = rgbm[4] !== undefined ? Math.max(0, Math.min(1, Number(rgbm[4]))) : 1;
+      return "rgba(" + r + "," + g + "," + b + "," + Number((baseA * alpha).toFixed(3)) + ")";
+    }
+    const clean = raw.replace("#", "");
     if (clean.length !== 6) return "rgba(41, 98, 255, " + alpha + ")";
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
@@ -2045,13 +2054,17 @@
       const ov = this.strategyOverlay;
       if (!ov || !this.chart || !this.series) return;
       const ts = this.chart.timeScale();
+      const showMa = ov.showMa !== false;
+      const showBase = ov.showBase !== false;
       const maColor = ov.maColor || "#089981";
-      const maStyle = ov.maStyle || "circles"; // "line" | "circles" | "area"
+      const maStyle = ov.maStyle || "line"; // "line" | "circles" | "area"
+      const maWidth = Math.max(0.75, Math.min(6, Number(ov.maWidth) || 1));
       const baseColor = ov.baseColor || "#ff0000";
       const baseStyle = ov.baseStyle || "circles"; // "circles" | "line"
+      const baseSize = Math.max(1, Math.min(8, Number(ov.baseSize) || 2.5));
 
-      // 1) EMA 20 plot (matches TradingView Pine Script plot styles: line / circles / area)
-      if (Array.isArray(ov.ema) && ov.ema.length) {
+      // 1) EMA plot (line / circles / area with customizable width & opacity-aware color)
+      if (showMa && Array.isArray(ov.ema) && ov.ema.length) {
         const screenPts = [];
         for (let i = 0; i < ov.ema.length; i += 1) {
           const p = ov.ema[i];
@@ -2065,9 +2078,10 @@
           ctx.save();
           if (maStyle === "circles") {
             ctx.fillStyle = maColor;
+            const maDotR = Math.max(1.2, maWidth * 1.15);
             for (let i = 0; i < screenPts.length; i += 1) {
               ctx.beginPath();
-              ctx.arc(screenPts[i].x, screenPts[i].y, 1.55, 0, Math.PI * 2);
+              ctx.arc(screenPts[i].x, screenPts[i].y, maDotR, 0, Math.PI * 2);
               ctx.fill();
             }
           } else {
@@ -2084,7 +2098,7 @@
               ctx.fill();
             }
             ctx.strokeStyle = maColor;
-            ctx.lineWidth = 1;
+            ctx.lineWidth = maWidth;
             ctx.beginPath();
             ctx.moveTo(screenPts[0].x, screenPts[0].y);
             for (let i = 1; i < screenPts.length; i += 1) ctx.lineTo(screenPts[i].x, screenPts[i].y);
@@ -2094,21 +2108,21 @@
         }
       }
 
-      // 2) Base Candle midpoint markers (body <= 50% of candle range)
-      if (Array.isArray(ov.basePoints) && ov.basePoints.length) {
+      // 2) Base Candle midpoint markers (body <= 50% of candle range) with user-controlled dot/line size
+      if (showBase && Array.isArray(ov.basePoints) && ov.basePoints.length) {
         const barSpacing = (ts.options && ts.options().barSpacing) || 8;
-        const halfDash = Math.max(2, Math.min(5, barSpacing * 0.34));
-        const dotR = Math.max(1.7, Math.min(2.6, barSpacing * 0.22));
+        const halfDash = Math.max(2, Math.min(8, barSpacing * 0.34 + (baseSize - 2) * 0.4));
+        const dotR = baseSize;
         ctx.save();
         ctx.fillStyle = baseColor;
         ctx.strokeStyle = baseColor;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = Math.max(1, baseSize * 0.85);
         for (let i = 0; i < ov.basePoints.length; i += 1) {
           const bp = ov.basePoints[i];
           const x = ts.timeToCoordinate(bp.time);
           const y = this.series.priceToCoordinate(bp.value);
           if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
-          if (x < -12 || x > bounds.plotW + 12 || y < -12 || y > bounds.plotH + 12) continue;
+          if (x < -16 || x > bounds.plotW + 16 || y < -16 || y > bounds.plotH + 16) continue;
           if (baseStyle === "line") {
             ctx.beginPath();
             ctx.moveTo(x - halfDash, y);

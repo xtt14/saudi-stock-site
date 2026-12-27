@@ -127,14 +127,19 @@
 
   const DEFAULT_IND_CFG = {
     sd_nawaf: {
+      showMa: true,
       maPeriod: 20,
       maStyle: "line",
+      maWidth: 1,
       maColor: "#089981",
+      showBase: true,
       baseStyle: "circles",
+      baseSize: 2.5,
       baseColor: "#ff0000",
+      showBull: true,
       bullColor: "#11b916",
+      showBear: true,
       bearColor: "#ff0000",
-      insideColor: "#8B4513",
     },
     ema20: { period: 20, color: "#f59e0b" },
     ema50: { period: 50, color: "#2962ff" },
@@ -498,6 +503,8 @@
     dsTplSaveBtn: document.getElementById("ds-tpl-save-btn"),
     dsTplDelBtn: document.getElementById("ds-tpl-del-btn"),
     dsSyncScope: document.getElementById("ds-sync-scope"),
+    dsColorPill: document.getElementById("ds-color-pill"),
+    dsFillColorPill: document.getElementById("ds-fill-color-pill"),
     dsColor: document.getElementById("ds-color"),
     dsWidth: document.getElementById("ds-width"),
     dsLineStyle: document.getElementById("ds-linestyle"),
@@ -838,21 +845,26 @@
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Number(n.toFixed(2)))) : fb;
     };
-    const pickCol = function (v, fb) { return HEX_COLOR_RE.test(String(v || "")) ? String(v) : fb; };
+    const pickCol = function (v, fb) { return CSS_COLOR_RE.test(String(v || "")) ? String(v) : fb; };
 
     if (src.sd_nawaf && typeof src.sd_nawaf === "object") {
+      if (typeof src.sd_nawaf.showMa === "boolean") out.sd_nawaf.showMa = src.sd_nawaf.showMa;
       out.sd_nawaf.maPeriod = clampP(src.sd_nawaf.maPeriod, 2, 200, out.sd_nawaf.maPeriod);
       if (src.sd_nawaf.maStyle === "line" || src.sd_nawaf.maStyle === "circles" || src.sd_nawaf.maStyle === "area") {
         out.sd_nawaf.maStyle = src.sd_nawaf.maStyle;
       }
+      out.sd_nawaf.maWidth = clampF(src.sd_nawaf.maWidth, 1, 6, out.sd_nawaf.maWidth);
+      out.sd_nawaf.maColor = pickCol(src.sd_nawaf.maColor, out.sd_nawaf.maColor);
+      if (typeof src.sd_nawaf.showBase === "boolean") out.sd_nawaf.showBase = src.sd_nawaf.showBase;
       if (src.sd_nawaf.baseStyle === "circles" || src.sd_nawaf.baseStyle === "line") {
         out.sd_nawaf.baseStyle = src.sd_nawaf.baseStyle;
       }
-      out.sd_nawaf.maColor = pickCol(src.sd_nawaf.maColor, out.sd_nawaf.maColor);
+      out.sd_nawaf.baseSize = clampF(src.sd_nawaf.baseSize, 1, 8, out.sd_nawaf.baseSize);
       out.sd_nawaf.baseColor = pickCol(src.sd_nawaf.baseColor, out.sd_nawaf.baseColor);
+      if (typeof src.sd_nawaf.showBull === "boolean") out.sd_nawaf.showBull = src.sd_nawaf.showBull;
       out.sd_nawaf.bullColor = pickCol(src.sd_nawaf.bullColor, out.sd_nawaf.bullColor);
+      if (typeof src.sd_nawaf.showBear === "boolean") out.sd_nawaf.showBear = src.sd_nawaf.showBear;
       out.sd_nawaf.bearColor = pickCol(src.sd_nawaf.bearColor, out.sd_nawaf.bearColor);
-      out.sd_nawaf.insideColor = pickCol(src.sd_nawaf.insideColor, out.sd_nawaf.insideColor);
     }
 
     ["ema20", "ema50", "ema200", "sma20", "vwap", "rsi", "atr"].forEach(function (k) {
@@ -1046,7 +1058,56 @@
     const cfg = state.indCfg[key];
     clearNode(panelEl);
 
-    const addNum = function (field, labelText, min, max, step) {
+    const commitCfg = function (refreshBars) {
+      state.indCfg[key] = cfg;
+      state.indCfg = sanitizeIndCfg(state.indCfg);
+      Object.assign(cfg, state.indCfg[key]);
+      state.indCfg[key] = cfg;
+      state.indicators[key] = true;
+      saveIndicators();
+      syncIndicatorCheckboxes();
+      updateIndicatorLabels();
+      if (refreshBars) refreshMainSeriesForStrategy();
+      renderIndicators(getDisplayedCandles());
+    };
+
+    const makeColorPill = function (field) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cp-pill-btn cp-pill-ind";
+      btn.dataset.indColorField = field;
+      const checker = document.createElement("span");
+      checker.className = "cp-pill-checker";
+      const fill = document.createElement("span");
+      fill.className = "cp-pill-fill";
+      checker.appendChild(fill);
+      const hexSp = document.createElement("span");
+      hexSp.className = "cp-pill-hex";
+      const alphaSp = document.createElement("span");
+      alphaSp.className = "cp-pill-alpha num";
+      btn.appendChild(checker);
+      btn.appendChild(hexSp);
+      btn.appendChild(alphaSp);
+      if (window.ZGColorPicker) {
+        window.ZGColorPicker.updatePill(btn, cfg[field] || "#2962ff");
+      }
+      btn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (!window.ZGColorPicker) return;
+        window.ZGColorPicker.open(btn, {
+          color: cfg[field] || "#2962ff",
+          showAlpha: true,
+          onChange: function (res) {
+            cfg[field] = res.css;
+            window.ZGColorPicker.updatePill(btn, res.css);
+            commitCfg(key === "sd_nawaf");
+          },
+        });
+      });
+      return btn;
+    };
+
+    const addNum = function (field, labelText, min, max, step, parentEl) {
       const wrap = document.createElement("label");
       wrap.className = "ind-cfg-field";
       const sp = document.createElement("span");
@@ -1062,43 +1123,25 @@
         const val = Number(inp.value);
         if (!Number.isFinite(val)) return;
         cfg[field] = step && step < 1 ? Math.max(min, Math.min(max, Number(val.toFixed(2)))) : Math.max(min, Math.min(max, Math.round(val)));
-        state.indCfg = sanitizeIndCfg(state.indCfg);
+        commitCfg(key === "sd_nawaf");
         inp.value = String(state.indCfg[key][field]);
-        state.indicators[key] = true;
-        saveIndicators();
-        syncIndicatorCheckboxes();
-        updateIndicatorLabels();
-        renderIndicators(state.currentCandles);
       });
       wrap.appendChild(sp);
       wrap.appendChild(inp);
-      panelEl.appendChild(wrap);
+      (parentEl || panelEl).appendChild(wrap);
     };
 
-    const addColor = function (field, labelText) {
-      const wrap = document.createElement("label");
+    const addColor = function (field, labelText, parentEl) {
+      const wrap = document.createElement("div");
       wrap.className = "ind-cfg-field";
       const sp = document.createElement("span");
       sp.textContent = labelText || t.indColorLbl || "Color";
-      const inp = document.createElement("input");
-      inp.type = "color";
-      inp.className = "ind-cfg-col";
-      inp.value = cfg[field] || "#2962ff";
-      inp.addEventListener("input", function () {
-        if (!HEX_COLOR_RE.test(inp.value)) return;
-        cfg[field] = inp.value;
-        state.indicators[key] = true;
-        saveIndicators();
-        syncIndicatorCheckboxes();
-        if (key === "sd_nawaf") refreshMainSeriesForStrategy();
-        renderIndicators(getDisplayedCandles());
-      });
       wrap.appendChild(sp);
-      wrap.appendChild(inp);
-      panelEl.appendChild(wrap);
+      wrap.appendChild(makeColorPill(field));
+      (parentEl || panelEl).appendChild(wrap);
     };
 
-    const addSelect = function (field, labelText, options) {
+    const addSelect = function (field, labelText, options, parentEl) {
       const wrap = document.createElement("label");
       wrap.className = "ind-cfg-field";
       const sp = document.createElement("span");
@@ -1114,34 +1157,106 @@
       }
       sel.addEventListener("change", function () {
         cfg[field] = sel.value;
-        state.indCfg = sanitizeIndCfg(state.indCfg);
-        state.indicators[key] = true;
-        saveIndicators();
-        syncIndicatorCheckboxes();
-        if (key === "sd_nawaf") refreshMainSeriesForStrategy();
-        renderIndicators(getDisplayedCandles());
+        commitCfg(key === "sd_nawaf");
       });
       wrap.appendChild(sp);
       wrap.appendChild(sel);
-      panelEl.appendChild(wrap);
+      (parentEl || panelEl).appendChild(wrap);
+    };
+
+    const addRange = function (field, labelText, min, max, step, unit, parentEl) {
+      const wrap = document.createElement("label");
+      wrap.className = "sd-size-wrap";
+      const sp = document.createElement("span");
+      sp.textContent = labelText;
+      const inp = document.createElement("input");
+      inp.type = "range";
+      inp.className = "sd-size-range";
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.step = String(step);
+      inp.value = String(cfg[field]);
+      const valEl = document.createElement("span");
+      valEl.className = "sd-size-val num";
+      valEl.textContent = String(cfg[field]) + (unit || "");
+      inp.addEventListener("input", function () {
+        const v = Number(inp.value);
+        if (!Number.isFinite(v)) return;
+        cfg[field] = Number(v.toFixed(1));
+        valEl.textContent = String(cfg[field]) + (unit || "");
+        commitCfg(key === "sd_nawaf");
+      });
+      wrap.appendChild(sp);
+      wrap.appendChild(inp);
+      wrap.appendChild(valEl);
+      (parentEl || panelEl).appendChild(wrap);
     };
 
     if (key === "sd_nawaf") {
-      addSelect("maStyle", t.sdMaStyleLbl || "شكل المتوسط", [
-        { v: "line", l: t.sdOptLine || "خط" },
-        { v: "circles", l: t.sdOptCircles || "دوائر" },
-        { v: "area", l: t.sdOptArea || "مساحة" },
-      ]);
-      addSelect("baseStyle", t.sdBaseStyleLbl || "شمعة البيس", [
-        { v: "circles", l: t.sdOptCircles || "دوائر" },
-        { v: "line", l: t.sdOptBaseLine || "خطي" },
-      ]);
-      addNum("maPeriod", t.indPeriodLbl || "الفترة", 2, 200, 1);
-      addColor("maColor", t.sdMaColorLbl || "المتوسط 20");
-      addColor("baseColor", t.sdBaseColorLbl || "البيس");
-      addColor("bullColor", t.sdBullColorLbl || "ابتلاع صاعد");
-      addColor("bearColor", t.sdBearColorLbl || "ابتلاع هابط");
-      addColor("insideColor", t.sdInsideColorLbl || "ابن بار");
+      const stack = document.createElement("div");
+      stack.className = "sd-cfg-stack";
+
+      const makeItemCard = function (toggleField, titleText, colorField, buildControls) {
+        const card = document.createElement("div");
+        card.className = "sd-cfg-card" + (cfg[toggleField] === false ? " is-off" : "");
+        const head = document.createElement("div");
+        head.className = "sd-cfg-head";
+
+        const lbl = document.createElement("label");
+        lbl.className = "sd-cfg-toggle";
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = cfg[toggleField] !== false;
+        chk.dataset.sdToggle = toggleField;
+        chk.addEventListener("change", function () {
+          cfg[toggleField] = Boolean(chk.checked);
+          card.classList.toggle("is-off", !cfg[toggleField]);
+          commitCfg(true);
+        });
+        const ttl = document.createElement("span");
+        ttl.textContent = titleText;
+        lbl.appendChild(chk);
+        lbl.appendChild(ttl);
+        head.appendChild(lbl);
+        head.appendChild(makeColorPill(colorField));
+        card.appendChild(head);
+
+        if (typeof buildControls === "function") {
+          const ctrls = document.createElement("div");
+          ctrls.className = "sd-cfg-controls";
+          buildControls(ctrls);
+          card.appendChild(ctrls);
+        }
+        stack.appendChild(card);
+      };
+
+      // 1) Moving Average (EMA) — independent toggle + period + style + thickness + HEX/opacity
+      makeItemCard("showMa", t.sdMaColorLbl || "المتوسط المتحرك", "maColor", function (ctrls) {
+        addNum("maPeriod", t.indPeriodLbl || "الفترة", 2, 200, 1, ctrls);
+        addSelect("maStyle", t.sdMaStyleLbl || "الشكل", [
+          { v: "line", l: t.sdOptLine || "خط" },
+          { v: "circles", l: t.sdOptCircles || "دوائر" },
+          { v: "area", l: t.sdOptArea || "مساحة" },
+        ], ctrls);
+        addRange("maWidth", t.sdMaWidthLbl || "السمك", 1, 5, 0.5, "px", ctrls);
+      });
+
+      // 2) Base Candle — independent toggle + style + dot size slider + HEX/opacity
+      makeItemCard("showBase", t.sdBaseColorLbl || "شمعة البيس", "baseColor", function (ctrls) {
+        addSelect("baseStyle", t.sdMaStyleLbl || "الشكل", [
+          { v: "circles", l: t.sdOptCircles || "دوائر" },
+          { v: "line", l: t.sdOptBaseLine || "خطي" },
+        ], ctrls);
+        addRange("baseSize", t.sdBaseSizeLbl || "حجم النقطة", 1, 8, 0.5, "px", ctrls);
+      });
+
+      // 3) Bullish Engulfing — independent toggle + HEX/opacity
+      makeItemCard("showBull", t.sdBullColorLbl || "ابتلاع صاعد", "bullColor");
+
+      // 4) Bearish Engulfing — independent toggle + HEX/opacity
+      makeItemCard("showBear", t.sdBearColorLbl || "ابتلاع هابط", "bearColor");
+
+      panelEl.appendChild(stack);
     } else if (key === "ema20" || key === "ema50" || key === "ema200" || key === "sma20" || key === "vwap" || key === "rsi" || key === "atr") {
       addNum("period", t.indPeriodLbl || "Period", 2, 400, 1);
       addColor("color");
@@ -3150,11 +3265,13 @@
     if (els.dsTplName) els.dsTplName.value = "";
 
     const col = drawing.color || "#2962ff";
+    const strokeAlpha = typeof drawing.opacity === "number" ? drawing.opacity : 1;
     if (els.dsColor) els.dsColor.value = /^#[0-9a-fA-F]{6}$/.test(col) ? col : "#2962ff";
-    if (els.dsWidth) els.dsWidth.value = String(drawing.width || 2);
+    if (els.dsColorPill && window.ZGColorPicker) window.ZGColorPicker.updatePill(els.dsColorPill, col, strokeAlpha);
+    if (els.dsWidth) els.dsWidth.value = String(drawing.width || 1);
     if (els.dsLineStyle) els.dsLineStyle.value = drawing.lineStyle || "solid";
 
-    const opPct = Math.round((typeof drawing.opacity === "number" ? drawing.opacity : 1) * 100);
+    const opPct = Math.round(strokeAlpha * 100);
     if (els.dsOpacity) els.dsOpacity.value = String(opPct);
     if (els.dsOpacityVal) els.dsOpacityVal.textContent = opPct + "%";
 
@@ -3164,10 +3281,12 @@
       if (els.dsFillEnabled) els.dsFillEnabled.checked = drawing.fillEnabled !== false;
       const fc = drawing.fillColor || col;
       if (els.dsFillColor) els.dsFillColor.value = /^#[0-9a-fA-F]{6}$/.test(fc) ? fc : "#2962ff";
-      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : ((drawing.type === "demand_zone" || drawing.type === "supply_zone") ? 0.20 : 0.14);
-      const foPct = Math.round((typeof drawing.fillOpacity === "number" ? drawing.fillOpacity : defFill) * 100);
+      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : ((drawing.type === "demand_zone" || drawing.type === "supply_zone") ? 0.24 : 0.14);
+      const fillAlpha = typeof drawing.fillOpacity === "number" ? drawing.fillOpacity : defFill;
+      const foPct = Math.round(fillAlpha * 100);
       if (els.dsFillOpacity) els.dsFillOpacity.value = String(foPct);
       if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = foPct + "%";
+      if (els.dsFillColorPill && window.ZGColorPicker) window.ZGColorPicker.updatePill(els.dsFillColorPill, fc, fillAlpha);
     }
 
     const canExt = EXTENDABLE_DRAW_TYPES.has(drawing.type);
@@ -4584,11 +4703,15 @@
         const sc = state.indCfg.sd_nawaf || {};
         const sd = window.TechnicalIndicators.calcSupplyDemandNawaf(candles, sc);
         pane.drawingManager.setStrategyOverlay({
+          showMa: sc.showMa !== false,
           ema: sd.ema,
-          basePoints: sd.basePoints,
           maStyle: sc.maStyle || "line",
+          maWidth: sc.maWidth || 1,
           maColor: sc.maColor || "#089981",
+          showBase: sc.showBase !== false,
+          basePoints: sd.basePoints,
           baseStyle: sc.baseStyle || "circles",
+          baseSize: sc.baseSize || 2.5,
           baseColor: sc.baseColor || "#ff0000",
         });
       } else {
@@ -5222,14 +5345,18 @@
           const sc = cfg.sd_nawaf || {};
           const sd = TI.calcSupplyDemandNawaf(candles, sc);
           state.drawingManager.setStrategyOverlay({
+            showMa: sc.showMa !== false,
             ema: sd.ema,
-            basePoints: sd.basePoints,
             maStyle: sc.maStyle || "line",
+            maWidth: sc.maWidth || 1,
             maColor: sc.maColor || "#089981",
+            showBase: sc.showBase !== false,
+            basePoints: sd.basePoints,
             baseStyle: sc.baseStyle || "circles",
+            baseSize: sc.baseSize || 2.5,
             baseColor: sc.baseColor || "#ff0000",
           });
-          legendParts.push((state.lang !== "en" ? "العرض والطلب | Nawaf" : "S&D | Nawaf") + " (EMA" + (sc.maPeriod || 20) + ")");
+          legendParts.push((state.lang !== "en" ? "العرض والطلب | Nawaf" : "S&D | Nawaf") + (sc.showMa !== false ? " (EMA" + (sc.maPeriod || 20) + ")" : ""));
         } else {
           state.drawingManager.setStrategyOverlay(null);
         }
@@ -7842,6 +7969,50 @@
       });
     }
     bindDs(els.dsColor, "input", function () { return { color: els.dsColor.value }; });
+    if (els.dsColorPill) {
+      els.dsColorPill.addEventListener("click", function () {
+        const dm = getEditingDrawingManager();
+        if (!dm || !state.editingDrawingId || !window.ZGColorPicker) return;
+        const d = dm.getDrawingById(state.editingDrawingId);
+        if (!d) return;
+        const curA = typeof d.opacity === "number" ? d.opacity : 1;
+        window.ZGColorPicker.open(els.dsColorPill, {
+          color: d.color || "#2962ff",
+          alpha: curA,
+          showAlpha: true,
+          onChange: function (res) {
+            window.ZGColorPicker.updatePill(els.dsColorPill, res.hex, res.alpha);
+            const pct = Math.round(res.alpha * 100);
+            if (els.dsOpacity) els.dsOpacity.value = String(Math.max(10, pct));
+            if (els.dsOpacityVal) els.dsOpacityVal.textContent = pct + "%";
+            dm.updateDrawingById(state.editingDrawingId, { color: res.hex, opacity: Math.max(0.05, res.alpha) }, true);
+          },
+        });
+      });
+    }
+    if (els.dsFillColorPill) {
+      els.dsFillColorPill.addEventListener("click", function () {
+        const dm = getEditingDrawingManager();
+        if (!dm || !state.editingDrawingId || !window.ZGColorPicker) return;
+        const d = dm.getDrawingById(state.editingDrawingId);
+        if (!d) return;
+        const curA = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.24;
+        window.ZGColorPicker.open(els.dsFillColorPill, {
+          color: d.fillColor || d.color || "#2962ff",
+          alpha: curA,
+          showAlpha: true,
+          onChange: function (res) {
+            const clampedA = Math.max(0, Math.min(0.85, res.alpha));
+            window.ZGColorPicker.updatePill(els.dsFillColorPill, res.hex, clampedA);
+            const pct = Math.round(clampedA * 100);
+            if (els.dsFillOpacity) els.dsFillOpacity.value = String(pct);
+            if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = pct + "%";
+            if (els.dsFillEnabled) els.dsFillEnabled.checked = true;
+            dm.updateDrawingById(state.editingDrawingId, { fillEnabled: true, fillColor: res.hex, fillOpacity: clampedA }, true);
+          },
+        });
+      });
+    }
     bindDs(els.dsWidth, "change", function () { return { width: Number(els.dsWidth.value) }; });
     bindDs(els.dsLineStyle, "change", function () { return { lineStyle: els.dsLineStyle.value }; });
     bindDs(els.dsOpacity, "input", function () {
@@ -8560,7 +8731,7 @@
     });
 
     document.addEventListener("click", function (ev) {
-      if (!ev.target.closest(".popover-anchor") && !ev.target.closest("#draw-flyout") && !ev.target.closest("#obj-tree-popover") && !ev.target.closest("#draw-toolbar")) {
+      if (!ev.target.closest(".popover-anchor") && !ev.target.closest("#draw-flyout") && !ev.target.closest("#obj-tree-popover") && !ev.target.closest("#draw-toolbar") && !ev.target.closest("#zg-color-popover")) {
         closeAllDropdowns(null);
       }
       if (els.chartCtxMenu && !els.chartCtxMenu.classList.contains("hidden") && !ev.target.closest("#chart-ctx-menu")) {
