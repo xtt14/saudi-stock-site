@@ -173,6 +173,7 @@
       this.onRequestEdit = options.onRequestEdit || null;
       this.onDrawingsChange = options.onDrawingsChange || null;
       this.onAlertDragEnd = options.onAlertDragEnd || null;
+      this.onFocus = typeof options.onFocus === "function" ? options.onFocus : null;
 
       this.candles = [];
       this.timeToIdx = new Map();
@@ -335,6 +336,9 @@
     reloadFromStorage() {
       if (!this.chartKey) return;
       this._loadCombinedDrawings();
+      if (this.selectedId && !this.drawings.some(function (d) { return d.id === this.selectedId; }, this)) {
+        this.selectedId = null;
+      }
       this.requestRender();
     }
 
@@ -362,17 +366,19 @@
       return this.autoZones.length > 0 || this.vpvrEnabled || this.ichimokuCloud.length > 0 || this.priceAlerts.length > 0;
     }
 
-    setRiskConfig(cfg) {
+    setRiskConfig(cfg, silent) {
       if (!cfg || typeof cfg !== "object") return;
       const cap = Number(cfg.capital);
       const pct = Number(cfg.riskPct);
       if (Number.isFinite(cap) && cap > 0) this.riskConfig.capital = cap;
       if (Number.isFinite(pct) && pct > 0 && pct <= 100) this.riskConfig.riskPct = pct;
-      const sel = this.getSelected();
-      if (sel && (sel.type === "long_pos" || sel.type === "short_pos")) {
-        sel.capital = this.riskConfig.capital;
-        sel.riskPct = this.riskConfig.riskPct;
-        this._saveToStorage();
+      if (!silent) {
+        const sel = this.getSelected();
+        if (sel && (sel.type === "long_pos" || sel.type === "short_pos")) {
+          sel.capital = this.riskConfig.capital;
+          sel.riskPct = this.riskConfig.riskPct;
+          this._saveToStorage();
+        }
       }
       this.requestRender();
     }
@@ -415,9 +421,9 @@
       return null;
     }
 
-    setTool(tool) {
+    setTool(tool, silent) {
       if (!TOOL_META[tool]) return;
-      this.finishDraft(true);
+      if (this.draft) this.finishDraft(true, silent);
       if (tool !== "cursor" && this.activeTemplate && this.activeTemplateTool && tool !== this.activeTemplateTool) {
         this.activeTemplate = null;
         this.activeTemplateTool = "";
@@ -425,31 +431,48 @@
       this.activeTool = tool;
       if (tool !== "cursor") {
         this.selectedId = null;
+      } else {
+        this.hoverPt = null;
       }
       this._updateInteractivity();
-      this._emitState();
+      if (!silent) this._emitState();
       this.requestRender();
     }
 
-    setMagnet(enabled) {
+    setMagnet(enabled, silent) {
       this.magnet = Boolean(enabled);
-      this._emitState();
+      if (!silent) this._emitState();
     }
 
-    setHidden(hidden) {
+    setHidden(hidden, silent) {
       this.hidden = Boolean(hidden);
       if (this.hidden) this.selectedId = null;
-      this._emitState();
+      if (!silent) this._emitState();
       this.requestRender();
     }
 
-    setLocked(locked) {
+    setLocked(locked, silent) {
       this.locked = Boolean(locked);
       if (this.locked) {
         this.selectedId = null;
         this.dragState = null;
       }
-      this._emitState();
+      if (!silent) this._emitState();
+      this.requestRender();
+    }
+
+    setDefaultStyle(patch) {
+      if (!patch || typeof patch !== "object") return;
+      if (patch.color) this.defaultColor = patch.color;
+      if (patch.width) this.defaultWidth = Number(patch.width) || 2;
+      if (patch.lineStyle) this.defaultLineStyle = patch.lineStyle;
+    }
+
+    clearSelection(silent) {
+      if (!this.selectedId && !this.dragState) return;
+      this.selectedId = null;
+      this.dragState = null;
+      if (!silent) this._emitState();
       this.requestRender();
     }
 
@@ -565,11 +588,11 @@
       return true;
     }
 
-    setActiveTemplate(tpl) {
+    setActiveTemplate(tpl, silent) {
       if (!tpl || typeof tpl !== "object") {
         this.activeTemplate = null;
         this.activeTemplateTool = "";
-        this._emitState();
+        if (!silent) this._emitState();
         return;
       }
       this.activeTemplate = JSON.parse(JSON.stringify(tpl));
@@ -578,11 +601,11 @@
       if (typeof tpl.color === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.color)) this.defaultColor = tpl.color;
       if (tpl.width !== undefined) this.defaultWidth = Math.max(1, Math.min(6, Number(tpl.width) || 2));
       if (tpl.lineStyle === "solid" || tpl.lineStyle === "dashed" || tpl.lineStyle === "dotted") this.defaultLineStyle = tpl.lineStyle;
-      if (this.selectedId) {
+      if (!silent && this.selectedId) {
         this.applyTemplateToDrawing(this.selectedId, tpl);
         return;
       }
-      this._emitState();
+      if (!silent) this._emitState();
       this.requestRender();
     }
 
@@ -766,9 +789,8 @@
       }
     }
 
-    _emitState() {
-      if (this.readOnly) return;
-      this.onStateChange({
+    getStateSnapshot() {
+      return {
         tool: this.activeTool,
         magnet: this.magnet,
         hidden: this.hidden,
@@ -780,7 +802,12 @@
         width: this.defaultWidth,
         lineStyle: this.defaultLineStyle,
         activeTemplateId: this.activeTemplate ? (this.activeTemplate.id || "") : "",
-      });
+      };
+    }
+
+    _emitState() {
+      if (this.readOnly) return;
+      this.onStateChange(this.getStateSnapshot());
     }
 
     _loadFromStorage(key) {
@@ -1218,6 +1245,7 @@
       // Capture pointerdown on container so we can select/drag drawings even in cursor mode without breaking chart pan
       this.container.addEventListener("pointerdown", function (ev) {
         if (ev.button !== 0) return;
+        if (self.onFocus) self.onFocus();
 
         if (self.activeTool === "cursor") {
           const rect = self.container.getBoundingClientRect();
@@ -1332,6 +1360,7 @@
 
         if (self.activeTool !== "cursor") {
           const pt = self._screenToPoint(ev.clientX, ev.clientY, self.activeTool !== "brush" && self.activeTool !== "text");
+          if (!pt && !self.hoverPt && !self.draft) return;
           self.hoverPt = pt;
           if (self.draft && self.draft.type === "brush" && pt) {
             const last = self.draft.points[self.draft.points.length - 1];
@@ -1347,6 +1376,13 @@
           const my = ev.clientY - rect.top;
           const overAlert = self._hitTestAlert(mx, my);
           self.container.style.cursor = overAlert ? "ns-resize" : "";
+        }
+      });
+
+      this.container.addEventListener("pointerleave", function () {
+        if (self.hoverPt && !self.dragState) {
+          self.hoverPt = null;
+          self.requestRender();
         }
       });
 
@@ -1541,7 +1577,7 @@
       }
     }
 
-    finishDraft(cancel) {
+    finishDraft(cancel, silent) {
       if (!this.draft) return;
       const d = this.draft;
       this.draft = null;
@@ -1553,7 +1589,7 @@
         this.activeTool = "cursor";
         this._updateInteractivity();
       }
-      this._emitState();
+      if (!silent) this._emitState();
       this.requestRender();
     }
 

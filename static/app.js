@@ -146,6 +146,7 @@
     { hex: "#26a69a", cls: "swatch-teal", label: "Teal" },
     { hex: "#ef5350", cls: "swatch-red", label: "Red" },
     { hex: "#ab47bc", cls: "swatch-purple", label: "Purple" },
+    { hex: "#e2e8f0", cls: "swatch-white", label: "White" },
     { hex: "#9aa0ae", cls: "swatch-gray", label: "Gray" },
   ];
 
@@ -340,6 +341,10 @@
     ],
     syncingRange: false,
     drawingManager: null,
+    activeDrawPaneIdx: 0,
+    editingDrawingPaneIdx: 0,
+    syncingDrawState: false,
+    drawPropsPos: null,
     authUI: null,
     activeChartKey: "",
     renderSeq: 0,
@@ -512,6 +517,8 @@
     layoutDdMenu: document.getElementById("layout-dd-menu"),
     layoutSyncSym: document.getElementById("layout-sync-sym"),
     layoutSyncCrosshair: document.getElementById("layout-sync-crosshair"),
+    chartStage: document.querySelector(".chart-stage"),
+    mainChartPane: document.getElementById("main-chart-pane"),
     multiChartGrid: document.getElementById("multi-chart-grid"),
     mcPane1: document.getElementById("mc-pane-1"),
     mcPane2: document.getElementById("mc-pane-2"),
@@ -593,6 +600,7 @@
     atrBox: document.getElementById("atr-box"),
     drawToolbar: document.getElementById("draw-toolbar"),
     drawProps: document.getElementById("draw-props"),
+    drawPropsDrag: document.getElementById("draw-props-drag"),
     drawToolLabel: document.getElementById("draw-tool-label"),
     drawColors: document.getElementById("draw-colors"),
     drawWidth: document.getElementById("draw-width"),
@@ -2076,6 +2084,326 @@
     els.activePatText.textContent = parts.join(" · ");
   }
 
+  // =========================================================================
+  // Multi-Pane Drawing Coordinator & Draggable Style Bar Positioning
+  // =========================================================================
+  const DRAW_PROPS_POS_KEY = "zg_draw_props_pos_v1";
+
+  function loadDrawPropsPos() {
+    try {
+      const raw = window.localStorage.getItem(DRAW_PROPS_POS_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj && Number.isFinite(Number(obj.x)) && Number.isFinite(Number(obj.y))) {
+        return { x: Number(obj.x), y: Number(obj.y) };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveDrawPropsPos(pos) {
+    state.drawPropsPos = pos;
+    try {
+      if (!pos) window.localStorage.removeItem(DRAW_PROPS_POS_KEY);
+      else window.localStorage.setItem(DRAW_PROPS_POS_KEY, JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y) }));
+    } catch (_) {}
+  }
+
+  function applyDrawPropsPosition() {
+    if (!els.drawProps || els.drawProps.classList.contains("hidden")) return;
+    const stage = els.chartStage || els.drawProps.parentElement;
+    if (!stage) return;
+    if (!state.drawPropsPos) {
+      els.drawProps.classList.remove("is-moved");
+      els.drawProps.style.left = "";
+      els.drawProps.style.top = "";
+      els.drawProps.style.right = "";
+      els.drawProps.style.bottom = "";
+      return;
+    }
+    els.drawProps.classList.add("is-moved");
+    const sw = stage.clientWidth || window.innerWidth;
+    const sh = stage.clientHeight || window.innerHeight;
+    const bw = els.drawProps.offsetWidth || 320;
+    const bh = els.drawProps.offsetHeight || 40;
+    const maxX = Math.max(8, sw - bw - 8);
+    const maxY = Math.max(8, sh - bh - 44);
+    const clampedX = Math.max(8, Math.min(maxX, state.drawPropsPos.x));
+    const clampedY = Math.max(8, Math.min(maxY, state.drawPropsPos.y));
+    els.drawProps.style.left = Math.round(clampedX) + "px";
+    els.drawProps.style.top = Math.round(clampedY) + "px";
+    els.drawProps.style.right = "auto";
+    els.drawProps.style.bottom = "auto";
+  }
+
+  function bindDrawPropsDrag() {
+    if (!els.drawProps) return;
+    state.drawPropsPos = loadDrawPropsPos();
+    let drag = null;
+    let lastHandleDownMs = 0;
+
+    const resetPos = function () {
+      drag = null;
+      els.drawProps.classList.remove("dragging");
+      saveDrawPropsPos(null);
+      applyDrawPropsPosition();
+    };
+
+    els.drawProps.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0) return;
+      const onGrip = Boolean(ev.target.closest("#draw-props-drag"));
+      const isHandle = onGrip || Boolean(ev.target.closest("#draw-tool-label"));
+      const isInteractive = Boolean(ev.target.closest("button, input, select, option, label, a"));
+      if (!isHandle && isInteractive) return;
+      const stage = els.chartStage || els.drawProps.parentElement;
+      if (!stage) return;
+
+      if (onGrip) {
+        const now = Date.now();
+        if (now - lastHandleDownMs <= 380) {
+          lastHandleDownMs = 0;
+          ev.preventDefault();
+          ev.stopPropagation();
+          resetPos();
+          return;
+        }
+        lastHandleDownMs = now;
+      }
+
+      ev.stopPropagation();
+      const stageRect = stage.getBoundingClientRect();
+      const barRect = els.drawProps.getBoundingClientRect();
+      drag = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        origLeft: barRect.left - stageRect.left,
+        origTop: barRect.top - stageRect.top,
+        moved: false,
+      };
+    });
+
+    els.drawProps.addEventListener("pointermove", function (ev) {
+      if (!drag) return;
+      const dx = ev.clientX - drag.startX;
+      const dy = ev.clientY - drag.startY;
+      if (!drag.moved) {
+        if (Math.hypot(dx, dy) < 3) return;
+        drag.moved = true;
+        lastHandleDownMs = 0;
+        els.drawProps.classList.add("dragging");
+        try { els.drawProps.setPointerCapture(drag.pointerId); } catch (_) {}
+      }
+      const stage = els.chartStage || els.drawProps.parentElement;
+      if (!stage) return;
+      const sw = stage.clientWidth || window.innerWidth;
+      const sh = stage.clientHeight || window.innerHeight;
+      const bw = els.drawProps.offsetWidth || 320;
+      const bh = els.drawProps.offsetHeight || 40;
+      const nx = Math.max(8, Math.min(Math.max(8, sw - bw - 8), drag.origLeft + dx));
+      const ny = Math.max(8, Math.min(Math.max(8, sh - bh - 44), drag.origTop + dy));
+      state.drawPropsPos = { x: nx, y: ny };
+      els.drawProps.classList.add("is-moved");
+      els.drawProps.style.left = Math.round(nx) + "px";
+      els.drawProps.style.top = Math.round(ny) + "px";
+      els.drawProps.style.right = "auto";
+      els.drawProps.style.bottom = "auto";
+    });
+
+    const endDrag = function (ev) {
+      if (!drag) return;
+      const didMove = drag.moved;
+      const pid = drag.pointerId;
+      drag = null;
+      els.drawProps.classList.remove("dragging");
+      if (didMove) {
+        try { els.drawProps.releasePointerCapture(pid); } catch (_) {}
+        if (state.drawPropsPos) saveDrawPropsPos(state.drawPropsPos);
+      }
+    };
+    els.drawProps.addEventListener("pointerup", endDrag);
+    els.drawProps.addEventListener("pointercancel", endDrag);
+
+    if (els.drawPropsDrag) {
+      els.drawPropsDrag.addEventListener("dblclick", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        resetPos();
+      });
+    }
+    window.addEventListener("resize", applyDrawPropsPosition);
+  }
+
+  function getAllDrawingManagers() {
+    const out = [];
+    if (state.drawingManager) out.push({ idx: 0, dm: state.drawingManager, pane: null });
+    for (let i = 1; i <= 3; i += 1) {
+      const p = state.mcPanes[i];
+      if (p && p.drawingManager) out.push({ idx: i, dm: p.drawingManager, pane: p });
+    }
+    return out;
+  }
+
+  function getDrawingManagerByIdx(idx) {
+    if (idx >= 1 && idx <= 3) {
+      const p = state.mcPanes[idx];
+      if (p && p.drawingManager) return p.drawingManager;
+    }
+    return state.drawingManager;
+  }
+
+  function getActiveDrawingManager() {
+    if (state.activeDrawPaneIdx > 0 && state.activeDrawPaneIdx < state.layoutCount) {
+      const p = state.mcPanes[state.activeDrawPaneIdx];
+      if (p && p.drawingManager && p.el && !p.el.classList.contains("hidden")) {
+        return p.drawingManager;
+      }
+    }
+    state.activeDrawPaneIdx = 0;
+    return state.drawingManager;
+  }
+
+  function getActivePaneSymbol() {
+    if (state.activeDrawPaneIdx > 0 && state.activeDrawPaneIdx < state.layoutCount) {
+      const p = state.mcPanes[state.activeDrawPaneIdx];
+      if (p && p.symbol) return p.symbol;
+    }
+    return state.selectedItem ? state.selectedItem.s : "";
+  }
+
+  function getActivePaneTf() {
+    if (state.activeDrawPaneIdx > 0 && state.activeDrawPaneIdx < state.layoutCount) {
+      const p = state.mcPanes[state.activeDrawPaneIdx];
+      if (p && p.tf) return p.tf;
+    }
+    return state.chartTf || "1d";
+  }
+
+  function setActiveDrawingPane(idx) {
+    const valid = (idx >= 1 && idx < state.layoutCount && state.mcPanes[idx] && state.mcPanes[idx].el && !state.mcPanes[idx].el.classList.contains("hidden")) ? idx : 0;
+    const changed = state.activeDrawPaneIdx !== valid;
+    state.activeDrawPaneIdx = valid;
+    const split = state.layoutCount > 1;
+    if (els.mainChartPane) els.mainChartPane.classList.toggle("mc-active", split && valid === 0);
+    for (let i = 1; i <= 3; i += 1) {
+      const p = state.mcPanes[i];
+      if (p && p.el) p.el.classList.toggle("mc-active", split && valid === i);
+    }
+    if (changed && !state.syncingDrawState) {
+      const dm = getActiveDrawingManager();
+      if (dm && typeof dm.getStateSnapshot === "function") {
+        syncDrawingUI(dm.getStateSnapshot());
+      }
+    }
+  }
+
+  function syncNewPaneDrawingSettings(dm) {
+    if (!dm || !state.drawingManager) return;
+    const src = state.drawingManager;
+    dm.setMagnet(src.magnet, true);
+    dm.setLocked(src.locked, true);
+    dm.setHidden(src.hidden, true);
+    dm.setDefaultStyle({ color: src.defaultColor, width: src.defaultWidth, lineStyle: src.defaultLineStyle });
+    dm.setRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct }, true);
+    if (src.activeTemplate) dm.setActiveTemplate(src.activeTemplate, true);
+    dm.setTool(src.activeTool, true);
+  }
+
+  function handleDrawingStateChange(paneIdx, ds) {
+    if (state.syncingDrawState) return;
+    state.syncingDrawState = true;
+    try {
+      const all = getAllDrawingManagers();
+      if (ds.selected) {
+        state.activeDrawPaneIdx = paneIdx;
+        const split = state.layoutCount > 1;
+        if (els.mainChartPane) els.mainChartPane.classList.toggle("mc-active", split && paneIdx === 0);
+        for (let i = 1; i <= 3; i += 1) {
+          const p = state.mcPanes[i];
+          if (p && p.el) p.el.classList.toggle("mc-active", split && paneIdx === i);
+        }
+        for (let i = 0; i < all.length; i += 1) {
+          if (all[i].idx !== paneIdx) all[i].dm.clearSelection(true);
+        }
+      }
+      // Keep active drawing tool synchronized across all panes (e.g. after completing a drawing in pane 2)
+      for (let i = 0; i < all.length; i += 1) {
+        if (all[i].idx !== paneIdx && all[i].dm.activeTool !== ds.tool) {
+          all[i].dm.setTool(ds.tool, true);
+        }
+      }
+      if (paneIdx === state.activeDrawPaneIdx || ds.selected || ds.tool !== "cursor") {
+        syncDrawingUI(ds);
+      }
+    } finally {
+      state.syncingDrawState = false;
+    }
+  }
+
+  function broadcastDrawTool(tool) {
+    const all = getAllDrawingManagers();
+    if (!all.length) return;
+    state.syncingDrawState = true;
+    try {
+      for (let i = 0; i < all.length; i += 1) {
+        all[i].dm.setTool(tool, true);
+      }
+    } finally {
+      state.syncingDrawState = false;
+    }
+    const active = getActiveDrawingManager();
+    if (active) syncDrawingUI(active.getStateSnapshot());
+  }
+
+  function broadcastDrawMagnet(enabled) {
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) all[i].dm.setMagnet(enabled, true);
+    const active = getActiveDrawingManager();
+    if (active) syncDrawingUI(active.getStateSnapshot());
+  }
+
+  function broadcastDrawLocked(locked) {
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) all[i].dm.setLocked(locked, true);
+    const active = getActiveDrawingManager();
+    if (active) syncDrawingUI(active.getStateSnapshot());
+  }
+
+  function broadcastDrawHidden(hidden) {
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) all[i].dm.setHidden(hidden, true);
+    const active = getActiveDrawingManager();
+    if (active) syncDrawingUI(active.getStateSnapshot());
+  }
+
+  function broadcastDrawStyle(patch) {
+    const active = getActiveDrawingManager();
+    if (!active) return;
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) {
+      if (all[i].dm !== active) all[i].dm.setDefaultStyle(patch);
+    }
+    active.setStyle(patch);
+  }
+
+  function broadcastDrawRiskConfig(cfg) {
+    const active = getActiveDrawingManager();
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) {
+      all[i].dm.setRiskConfig(cfg, all[i].dm !== active);
+    }
+  }
+
+  function broadcastDrawTemplate(tpl) {
+    const active = getActiveDrawingManager();
+    if (!active) return;
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) {
+      if (all[i].dm !== active) all[i].dm.setActiveTemplate(tpl, true);
+    }
+    active.setActiveTemplate(tpl, false);
+  }
+
   function syncDrawingUI(ds) {
     const t = tr();
     // Keep group slot icons synced if active tool belongs to a group
@@ -2118,12 +2446,13 @@
     if (clearBtn) clearBtn.disabled = ds.count === 0;
 
     const showProps = ds.tool !== "cursor" || Boolean(ds.selected);
+    const wasHidden = els.drawProps.classList.contains("hidden");
     els.drawProps.classList.toggle("hidden", !showProps);
 
     if (showProps) {
-      const t = tr();
       const activeType = ds.selected ? ds.selected.type : ds.tool;
-      els.drawToolLabel.textContent = (t.tools && t.tools[activeType]) || activeType;
+      const rawToolLabel = (t.tools && t.tools[activeType]) || activeType;
+      els.drawToolLabel.textContent = rawToolLabel.split(" (")[0].split(" — ")[0].trim();
 
       const curColor = (ds.selected && ds.selected.color) || ds.color;
       const curWidth = String((ds.selected && ds.selected.width) || ds.width);
@@ -2143,8 +2472,8 @@
       if (els.drawSelActions) {
         els.drawSelActions.classList.toggle("hidden", !sel);
         if (sel) {
-          const canExtR = ["trendline", "ray", "extended", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos"].indexOf(sel.type) !== -1;
-          const canExtL = ["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext"].indexOf(sel.type) !== -1;
+          const canExtR = ["trendline", "ray", "extended", "channel", "rect", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"].indexOf(sel.type) !== -1;
+          const canExtL = ["trendline", "ray", "extended", "hray", "channel", "rect", "fib", "fib_ext", "price_range"].indexOf(sel.type) !== -1;
           if (els.drawExtRight) {
             els.drawExtRight.classList.toggle("hidden", !canExtR);
             els.drawExtRight.classList.toggle("active", Boolean(sel.extendRight || sel.type === "ray" || sel.type === "extended"));
@@ -2155,7 +2484,12 @@
           }
           if (els.drawLockOne) {
             els.drawLockOne.classList.toggle("active", Boolean(sel.locked));
-            els.drawLockOne.textContent = sel.locked ? "🔒" : "🔓";
+            const iconLocked = els.drawLockOne.querySelector(".dp-lock-closed");
+            const iconOpen = els.drawLockOne.querySelector(".dp-lock-open");
+            if (iconLocked && iconOpen) {
+              iconLocked.classList.toggle("hidden", !sel.locked);
+              iconOpen.classList.toggle("hidden", Boolean(sel.locked));
+            }
           }
           if (els.drawSyncTf) {
             const isAll = sel.syncScope !== "tf";
@@ -2180,11 +2514,14 @@
           if (els.drawRiskPct && document.activeElement !== els.drawRiskPct) els.drawRiskPct.value = String(rp);
         }
       }
+
+      if (wasHidden || state.drawPropsPos) {
+        window.requestAnimationFrame(applyDrawPropsPosition);
+      }
     }
     if (els.objTreePopover && !els.objTreePopover.classList.contains("hidden")) {
       renderObjectTree();
     }
-    syncMultiChartDrawings();
   }
 
   // =========================================================================
@@ -2348,9 +2685,10 @@
   }
 
   function applyDrawingTemplateById(tplId, targetDrawingId) {
-    if (!state.drawingManager) return;
+    const activeDm = getActiveDrawingManager();
+    if (!activeDm) return;
     if (tplId === "__reset__") {
-      state.drawingManager.setActiveTemplate(null);
+      broadcastDrawTemplate(null);
       if (els.drawTplSelect) els.drawTplSelect.value = "";
       if (els.dsTplSelect) els.dsTplSelect.value = "";
       syncDsTplDeleteBtn();
@@ -2359,13 +2697,14 @@
     const tpl = findDrawTemplateById(tplId);
     if (!tpl) return;
     if (targetDrawingId) {
-      state.drawingManager.applyTemplateToDrawing(targetDrawingId, tpl);
+      const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+      if (editDm) editDm.applyTemplateToDrawing(targetDrawingId, tpl);
       const updated = getEditingDrawing();
-      if (updated) openDrawingSettingsModal(updated);
+      if (updated) openDrawingSettingsModal(updated, state.editingDrawingPaneIdx);
       if (els.dsTplSelect) els.dsTplSelect.value = tpl.id;
       syncDsTplDeleteBtn();
     } else {
-      state.drawingManager.setActiveTemplate(tpl);
+      broadcastDrawTemplate(tpl);
     }
   }
 
@@ -2430,15 +2769,17 @@
   }
 
   function getEditingDrawing() {
-    if (!state.drawingManager || !state.editingDrawingId) return null;
-    return state.drawingManager.getAllDrawings().find(function (d) { return d.id === state.editingDrawingId; }) || null;
+    const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+    if (!dm || !state.editingDrawingId) return null;
+    return dm.getAllDrawings().find(function (d) { return d.id === state.editingDrawingId; }) || null;
   }
 
-  function openDrawingSettingsModal(drawing) {
+  function openDrawingSettingsModal(drawing, paneIdx) {
     if (!drawing || !els.dsBackdrop) return;
     closeAllDropdowns(null);
     closeChartContextMenu();
     state.editingDrawingId = drawing.id;
+    state.editingDrawingPaneIdx = typeof paneIdx === "number" ? paneIdx : state.activeDrawPaneIdx;
     const t = tr();
     setDrawingSettingsTab("style");
 
@@ -2576,10 +2917,11 @@
   }
 
   function renderObjectTree() {
-    if (!els.objTreeList || !state.drawingManager) return;
+    const dm = getActiveDrawingManager();
+    if (!els.objTreeList || !dm) return;
     const t = tr();
-    const list = state.drawingManager.getAllDrawings();
-    const selId = state.drawingManager.selectedId;
+    const list = dm.getAllDrawings();
+    const selId = dm.selectedId;
     clearNode(els.objTreeList);
     if (!list.length) {
       const empty = document.createElement("div");
@@ -2609,10 +2951,10 @@
       const scopeTag = document.createElement("span");
       const isAllScope = d.syncScope !== "tf";
       scopeTag.className = "obj-scope-tag" + (isAllScope ? " mtf" : "");
-      scopeTag.textContent = isAllScope ? (t.dsSyncShortAll || "All TFs") : tfLabel(d.originTf || state.chartTf);
+      scopeTag.textContent = isAllScope ? (t.dsSyncShortAll || "All TFs") : tfLabel(d.originTf || getActivePaneTf());
       mainBtn.appendChild(scopeTag);
       mainBtn.addEventListener("click", function () {
-        state.drawingManager.selectById(d.id);
+        dm.selectById(d.id);
       });
       row.appendChild(mainBtn);
 
@@ -2625,7 +2967,7 @@
       eyeBtn.textContent = d.hidden ? "🚫" : "👁";
       eyeBtn.title = t.dsHideOne || "Hide";
       eyeBtn.addEventListener("click", function () {
-        state.drawingManager.updateDrawingById(d.id, { hidden: !d.hidden }, false);
+        dm.updateDrawingById(d.id, { hidden: !d.hidden }, false);
       });
       btns.appendChild(eyeBtn);
 
@@ -2635,7 +2977,7 @@
       lockBtn.textContent = d.locked ? "🔒" : "🔓";
       lockBtn.title = t.dsLockOne || "Lock";
       lockBtn.addEventListener("click", function () {
-        state.drawingManager.updateDrawingById(d.id, { locked: !d.locked }, false);
+        dm.updateDrawingById(d.id, { locked: !d.locked }, false);
       });
       btns.appendChild(lockBtn);
 
@@ -2645,7 +2987,7 @@
       cfgBtn.textContent = "⚙";
       cfgBtn.title = t.dsTitle || "Settings";
       cfgBtn.addEventListener("click", function () {
-        openDrawingSettingsModal(d);
+        openDrawingSettingsModal(d, state.activeDrawPaneIdx);
       });
       btns.appendChild(cfgBtn);
 
@@ -2655,7 +2997,7 @@
       delBtn.textContent = "×";
       delBtn.title = t.deleteBtn || "Delete";
       delBtn.addEventListener("click", function () {
-        state.drawingManager.deleteById(d.id);
+        dm.deleteById(d.id);
       });
       btns.appendChild(delBtn);
 
@@ -3016,7 +3358,7 @@
       });
     }
     if (state.drawingManager) {
-      state.drawingManager.setRiskConfig({ capital: cs.riskCapital, riskPct: cs.riskPct });
+      broadcastDrawRiskConfig({ capital: cs.riskCapital, riskPct: cs.riskPct });
       state.drawingManager.requestRender();
     }
     refreshMultiCharts(true);
@@ -3070,18 +3412,28 @@
     if (state.drawingManager) state.drawingManager.requestRender();
   }
 
-  function openChartContextMenu(ev) {
-    if (!els.chartCtxMenu || !state.chart || !state.candleSeries) return;
+  function openChartContextMenu(ev, paneIdx) {
+    const idx = typeof paneIdx === "number" ? paneIdx : 0;
+    const pane = idx >= 1 && idx <= 3 ? state.mcPanes[idx] : null;
+    const boxEl = pane ? pane.bodyEl : els.chartBox;
+    const chartObj = pane ? pane.chart : state.chart;
+    const seriesObj = pane ? pane.series : state.candleSeries;
+    const dm = pane ? pane.drawingManager : state.drawingManager;
+    const targetItem = pane
+      ? (state.allSymbolItems.find(function (x) { return x.s === pane.symbol; }) || state.selectedItem)
+      : state.selectedItem;
+    if (!els.chartCtxMenu || !chartObj || !seriesObj || !boxEl) return;
     ev.preventDefault();
     ev.stopPropagation();
+    setActiveDrawingPane(idx);
 
     const t = tr();
     const cs = state.chartSettings;
-    const rect = els.chartBox.getBoundingClientRect();
+    const rect = boxEl.getBoundingClientRect();
     const relY = ev.clientY - rect.top;
-    const clickedPrice = state.candleSeries.coordinateToPrice(relY);
-    const hitAlert = state.drawingManager ? state.drawingManager.hitTestAlertAtClient(ev.clientX, ev.clientY) : null;
-    const hitDrawing = state.drawingManager ? state.drawingManager.hitTestAtClient(ev.clientX, ev.clientY) : null;
+    const clickedPrice = seriesObj.coordinateToPrice(relY);
+    const hitAlert = dm ? dm.hitTestAlertAtClient(ev.clientX, ev.clientY) : null;
+    const hitDrawing = dm ? dm.hitTestAtClient(ev.clientX, ev.clientY) : null;
 
     clearNode(els.chartCtxMenu);
     const addItem = function (label, checked, onClick, isDanger) {
@@ -3116,26 +3468,26 @@
       addSep();
     }
 
-    if (hitDrawing && state.drawingManager) {
-      const hitItem = state.drawingManager.getAllDrawings().find(function (d) { return d.id === hitDrawing.id; });
+    if (hitDrawing && dm) {
+      const hitItem = dm.getAllDrawings().find(function (d) { return d.id === hitDrawing.id; });
       if (hitItem) {
         addItem(t.ctxEditDrawing || "Drawing Settings...", null, function () {
-          openDrawingSettingsModal(hitItem);
+          openDrawingSettingsModal(hitItem, idx);
         }, false);
         if (EXTENDABLE_DRAW_TYPES.has(hitItem.type)) {
           addItem(t.ctxExtRight || "Extend Right", Boolean(hitItem.extendRight), function () {
-            state.drawingManager.updateDrawingById(hitItem.id, { extendRight: !hitItem.extendRight }, false);
+            dm.updateDrawingById(hitItem.id, { extendRight: !hitItem.extendRight }, false);
           }, false);
         }
         addItem(t.ctxLockOne || "Lock Drawing", Boolean(hitItem.locked), function () {
-          state.drawingManager.updateDrawingById(hitItem.id, { locked: !hitItem.locked }, false);
+          dm.updateDrawingById(hitItem.id, { locked: !hitItem.locked }, false);
         }, false);
       }
       addItem(t.ctxDuplicateDrawing, null, function () {
-        state.drawingManager.duplicateById(hitDrawing.id);
+        dm.duplicateById(hitDrawing.id);
       }, false);
       addItem(t.ctxDeleteDrawing, null, function () {
-        state.drawingManager.deleteById(hitDrawing.id);
+        dm.deleteById(hitDrawing.id);
       }, true);
       addSep();
     }
@@ -3154,10 +3506,10 @@
       applyChartSettings(false);
     }, false);
 
-    if (state.selectedItem && typeof clickedPrice === "number" && Number.isFinite(clickedPrice) && clickedPrice > 0 && state.authUI) {
+    if (targetItem && typeof clickedPrice === "number" && Number.isFinite(clickedPrice) && clickedPrice > 0 && state.authUI) {
       addSep();
       addItem(t.ctxAddAlertAt + " " + fmtNum(clickedPrice), null, function () {
-        state.authUI.openAlertsForPrice(state.selectedItem, clickedPrice);
+        state.authUI.openAlertsForPrice(targetItem, clickedPrice);
       }, false);
     }
 
@@ -3168,16 +3520,16 @@
       if (state.selectedItem) renderChart(state.selectedItem);
     }, false);
 
-    if (state.drawingManager) {
-      addItem(t.ctxShowDrawings, !state.drawingManager.hidden, function () {
-        state.drawingManager.setHidden(!state.drawingManager.hidden);
+    if (dm) {
+      addItem(t.ctxShowDrawings, !dm.hidden, function () {
+        broadcastDrawHidden(!dm.hidden);
       }, false);
-      addItem(t.ctxLockDrawings, state.drawingManager.locked, function () {
-        state.drawingManager.setLocked(!state.drawingManager.locked);
+      addItem(t.ctxLockDrawings, dm.locked, function () {
+        broadcastDrawLocked(!dm.locked);
       }, false);
-      if (state.drawingManager.drawings.length > 0) {
+      if (dm.drawings.length > 0) {
         addItem(t.ctxClearDrawings, null, function () {
-          state.drawingManager.clearAll();
+          dm.clearAll();
         }, true);
       }
     }
@@ -3273,7 +3625,14 @@
       }
     });
 
-    els.chartBox.addEventListener("contextmenu", openChartContextMenu);
+    els.chartBox.addEventListener("contextmenu", function (ev) {
+      openChartContextMenu(ev, 0);
+    });
+    if (els.mainChartPane) {
+      els.mainChartPane.addEventListener("pointerdown", function () {
+        setActiveDrawingPane(0);
+      });
+    }
 
     if (typeof window.ChartDrawingManager === "function") {
       state.drawingManager = new window.ChartDrawingManager({
@@ -3282,12 +3641,13 @@
         series: state.candleSeries,
         getTheme: function () { return state.theme; },
         getLang: function () { return state.lang; },
-        onStateChange: syncDrawingUI,
-        onRequestText: openTextModal,
-        onRequestEdit: openDrawingSettingsModal,
+        onFocus: function () { setActiveDrawingPane(0); },
+        onStateChange: function (ds) { handleDrawingStateChange(0, ds); },
+        onRequestText: function (cb, initialVal) { setActiveDrawingPane(0); openTextModal(cb, initialVal); },
+        onRequestEdit: function (item) { setActiveDrawingPane(0); openDrawingSettingsModal(item, 0); },
         onDrawingsChange: function (chartKey, items) {
           if (state.authUI) state.authUI.onDrawingsChanged(chartKey, items);
-          syncMultiChartDrawings();
+          syncMultiChartDrawings(0);
         },
         onAlertDragEnd: function (alertId, nextPrice, nextCond) {
           if (state.authUI && typeof state.authUI.updateAlertPrice === "function") {
@@ -3499,9 +3859,13 @@
     }
   }
 
-  function syncMultiChartDrawings() {
+  function syncMultiChartDrawings(sourceIdx) {
+    if (sourceIdx !== 0 && state.drawingManager) {
+      state.drawingManager.reloadFromStorage();
+    }
     if (state.layoutCount <= 1) return;
     for (let i = 1; i < state.layoutCount; i += 1) {
+      if (i === sourceIdx) continue;
       const pane = state.mcPanes[i];
       if (pane && pane.drawingManager && pane.el && !pane.el.classList.contains("hidden")) {
         pane.drawingManager.reloadFromStorage();
@@ -3700,15 +4064,30 @@
       pane.chart.subscribeCrosshairMove(function (param) {
         syncCrosshairFrom(pane.idx, param);
       });
+      pane.el.addEventListener("pointerdown", function () {
+        setActiveDrawingPane(pane.idx);
+      });
+      pane.bodyEl.addEventListener("contextmenu", function (ev) {
+        openChartContextMenu(ev, pane.idx);
+      });
       if (typeof window.ChartDrawingManager === "function") {
         pane.drawingManager = new window.ChartDrawingManager({
           container: pane.bodyEl,
           chart: pane.chart,
           series: pane.series,
-          readOnly: true,
+          readOnly: false,
           getTheme: function () { return state.theme; },
           getLang: function () { return state.lang; },
+          onFocus: function () { setActiveDrawingPane(pane.idx); },
+          onStateChange: function (ds) { handleDrawingStateChange(pane.idx, ds); },
+          onRequestText: function (cb, initialVal) { setActiveDrawingPane(pane.idx); openTextModal(cb, initialVal); },
+          onRequestEdit: function (item) { setActiveDrawingPane(pane.idx); openDrawingSettingsModal(item, pane.idx); },
+          onDrawingsChange: function (chartKey, items) {
+            if (state.authUI) state.authUI.onDrawingsChanged(chartKey, items);
+            syncMultiChartDrawings(pane.idx);
+          },
         });
+        syncNewPaneDrawingSettings(pane.drawingManager);
       }
     }
   }
@@ -3894,9 +4273,14 @@
     // Always force autoScale ON before loading new symbol data so old symbol's Y-axis never hides candles
     try { pane.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (_) {}
 
-    const data = (pane.seriesType === "line" || pane.seriesType === "area")
-      ? candles.map(function (b) { return { time: b.time, value: b.close }; })
-      : candles;
+    let data;
+    if (pane.seriesType === "line" || pane.seriesType === "area") {
+      data = candles.map(function (b) { return { time: b.time, value: b.close }; });
+    } else if (pane.seriesType === "heikin_ashi" && window.TechnicalIndicators && typeof window.TechnicalIndicators.calcHeikinAshi === "function") {
+      data = window.TechnicalIndicators.calcHeikinAshi(candles);
+    } else {
+      data = candles;
+    }
     pane.series.setData(data);
 
     if (candles.length >= 2) {
@@ -3995,6 +4379,7 @@
     }
 
     syncLayoutUI();
+    setActiveDrawingPane(state.activeDrawPaneIdx < n ? state.activeDrawPaneIdx : 0);
     applyMultiChartGridTracks();
     window.requestAnimationFrame(function () {
       if (state.chart) {
@@ -5862,7 +6247,8 @@
   }
 
   function prefillJournalFromPosition() {
-    const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+    const activeDm = getActiveDrawingManager();
+    const sel = activeDm ? activeDm.getSelected() : null;
     if (!sel || (sel.type !== "long_pos" && sel.type !== "short_pos") || !Array.isArray(sel.points) || sel.points.length < 3) {
       openJournalModal(null);
       return;
@@ -5876,7 +6262,7 @@
     const rawQty = risk > 1e-6 ? ((cap * (rp / 100)) / risk) : 0;
     const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
     openJournalModal({
-      symbol: state.selectedItem ? state.selectedItem.s : "",
+      symbol: getActivePaneSymbol(),
       dir: sel.type === "short_pos" ? "short" : "long",
       status: "open",
       entry: Number(entry.toFixed(3)),
@@ -6738,8 +7124,9 @@
     }
     if (els.dsDeleteBtn) {
       els.dsDeleteBtn.addEventListener("click", function () {
-        if (state.drawingManager && state.editingDrawingId) {
-          state.drawingManager.deleteById(state.editingDrawingId);
+        const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (editDm && state.editingDrawingId) {
+          editDm.deleteById(state.editingDrawingId);
         }
         closeDrawingSettingsModal();
       });
@@ -6753,9 +7140,10 @@
     const bindDs = function (node, evName, buildPatch) {
       if (!node) return;
       node.addEventListener(evName, function () {
-        if (!state.drawingManager || !state.editingDrawingId) return;
+        const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (!editDm || !state.editingDrawingId) return;
         const patch = buildPatch();
-        if (patch) state.drawingManager.updateDrawingById(state.editingDrawingId, patch, true);
+        if (patch) editDm.updateDrawingById(state.editingDrawingId, patch, true);
       });
     };
     bindDs(els.dsSyncScope, "change", function () { return { syncScope: els.dsSyncScope.value }; });
@@ -6933,7 +7321,7 @@
       els.favDrawBar.addEventListener("click", function (ev) {
         const btn = ev.target.closest("button[data-fav-draw-tool]");
         if (!btn || !state.drawingManager) return;
-        state.drawingManager.setTool(btn.dataset.favDrawTool);
+        broadcastDrawTool(btn.dataset.favDrawTool);
       });
     }
 
@@ -7539,6 +7927,7 @@
       const reader = new FileReader();
       reader.onload = function () {
         state.drawingManager.importAllJSON(String(reader.result || ""));
+        syncMultiChartDrawings(0);
         els.importDrawingsFile.value = "";
       };
       reader.readAsText(file);
@@ -7581,27 +7970,28 @@
         return;
       }
       const btn = ev.target.closest("button");
-      if (!btn || !state.drawingManager) return;
+      const activeDm = getActiveDrawingManager();
+      if (!btn || !activeDm) return;
       if (btn.dataset.drawGroup && btn.dataset.drawTool) {
         const gid = btn.dataset.drawGroup;
         const tid = btn.dataset.drawTool;
         const grp = DRAW_GROUPS.find(function (g) { return g.id === gid; });
-        if (grp && grp.tools.length > 1 && state.drawingManager.activeTool === tid) {
+        if (grp && grp.tools.length > 1 && activeDm.activeTool === tid) {
           ev.stopPropagation();
           openDrawFlyout(gid, btn.parentElement || btn);
           return;
         }
         closeAllDropdowns(null);
-        state.drawingManager.setTool(tid);
+        broadcastDrawTool(tid);
         return;
       }
       const action = btn.dataset.drawAction;
-      if (action === "magnet") state.drawingManager.setMagnet(!state.drawingManager.magnet);
-      else if (action === "lock") state.drawingManager.setLocked(!state.drawingManager.locked);
-      else if (action === "hide") state.drawingManager.setHidden(!state.drawingManager.hidden);
+      if (action === "magnet") broadcastDrawMagnet(!activeDm.magnet);
+      else if (action === "lock") broadcastDrawLocked(!activeDm.locked);
+      else if (action === "hide") broadcastDrawHidden(!activeDm.hidden);
       else if (action === "objects") { ev.stopPropagation(); openObjectTree(btn); }
-      else if (action === "undo") state.drawingManager.undo();
-      else if (action === "clear") state.drawingManager.clearAll();
+      else if (action === "undo") activeDm.undo();
+      else if (action === "clear") activeDm.clearAll();
     });
 
     els.drawToolbar.addEventListener("contextmenu", function (ev) {
@@ -7632,7 +8022,7 @@
         const tid = item.dataset.flyoutTool;
         const gid = item.dataset.flyoutGroupId;
         if (gid) state.groupActiveTool[gid] = tid;
-        state.drawingManager.setTool(tid);
+        broadcastDrawTool(tid);
         closeAllDropdowns(null);
       });
     }
@@ -7640,18 +8030,18 @@
     els.drawColors.addEventListener("click", function (ev) {
       const btn = ev.target.closest("button[data-color-hex]");
       if (!btn || !state.drawingManager) return;
-      state.drawingManager.setStyle({ color: btn.dataset.colorHex });
+      broadcastDrawStyle({ color: btn.dataset.colorHex });
     });
     if (els.drawCustomColor) {
       els.drawCustomColor.addEventListener("input", function () {
-        if (state.drawingManager) state.drawingManager.setStyle({ color: els.drawCustomColor.value });
+        if (state.drawingManager) broadcastDrawStyle({ color: els.drawCustomColor.value });
       });
     }
     els.drawWidth.addEventListener("change", function () {
-      if (state.drawingManager) state.drawingManager.setStyle({ width: Number(els.drawWidth.value) });
+      if (state.drawingManager) broadcastDrawStyle({ width: Number(els.drawWidth.value) });
     });
     els.drawLineStyle.addEventListener("change", function () {
-      if (state.drawingManager) state.drawingManager.setStyle({ lineStyle: els.drawLineStyle.value });
+      if (state.drawingManager) broadcastDrawStyle({ lineStyle: els.drawLineStyle.value });
     });
     if (els.drawTplSelect) {
       els.drawTplSelect.addEventListener("change", function () {
@@ -7661,48 +8051,56 @@
     }
     if (els.drawSyncTf) {
       els.drawSyncTf.addEventListener("click", function () {
-        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
+        const dm = getActiveDrawingManager();
+        const sel = dm ? dm.getSelected() : null;
         if (sel) {
           const nextScope = sel.syncScope === "tf" ? "all" : "tf";
-          state.drawingManager.updateDrawingById(sel.id, { syncScope: nextScope }, false);
+          dm.updateDrawingById(sel.id, { syncScope: nextScope }, false);
         }
       });
     }
     if (els.drawExtRight) {
       els.drawExtRight.addEventListener("click", function () {
-        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
-        if (sel) state.drawingManager.updateDrawingById(sel.id, { extendRight: !sel.extendRight }, false);
+        const dm = getActiveDrawingManager();
+        const sel = dm ? dm.getSelected() : null;
+        if (sel) dm.updateDrawingById(sel.id, { extendRight: !sel.extendRight }, false);
       });
     }
     if (els.drawExtLeft) {
       els.drawExtLeft.addEventListener("click", function () {
-        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
-        if (sel) state.drawingManager.updateDrawingById(sel.id, { extendLeft: !sel.extendLeft }, false);
+        const dm = getActiveDrawingManager();
+        const sel = dm ? dm.getSelected() : null;
+        if (sel) dm.updateDrawingById(sel.id, { extendLeft: !sel.extendLeft }, false);
       });
     }
     if (els.drawLockOne) {
       els.drawLockOne.addEventListener("click", function () {
-        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
-        if (sel) state.drawingManager.updateDrawingById(sel.id, { locked: !sel.locked }, false);
+        const dm = getActiveDrawingManager();
+        const sel = dm ? dm.getSelected() : null;
+        if (sel) dm.updateDrawingById(sel.id, { locked: !sel.locked }, false);
       });
     }
     if (els.drawCloneSel) {
       els.drawCloneSel.addEventListener("click", function () {
-        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
-        if (sel) state.drawingManager.duplicateById(sel.id);
+        const dm = getActiveDrawingManager();
+        const sel = dm ? dm.getSelected() : null;
+        if (sel) dm.duplicateById(sel.id);
       });
     }
     if (els.drawSettingsOpen) {
       els.drawSettingsOpen.addEventListener("click", function () {
-        const sel = state.drawingManager ? state.drawingManager.getSelected() : null;
-        if (sel) openDrawingSettingsModal(sel);
+        const dm = getActiveDrawingManager();
+        const sel = dm ? dm.getSelected() : null;
+        if (sel) openDrawingSettingsModal(sel, state.activeDrawPaneIdx);
       });
     }
     els.drawDeleteSel.addEventListener("click", function () {
-      if (state.drawingManager) state.drawingManager.deleteSelected();
+      const dm = getActiveDrawingManager();
+      if (dm) dm.deleteSelected();
     });
     els.drawDone.addEventListener("click", function () {
-      if (state.drawingManager) state.drawingManager.finishDraft(false);
+      const dm = getActiveDrawingManager();
+      if (dm) dm.finishDraft(false);
     });
     if (els.drawRiskCapital) {
       els.drawRiskCapital.addEventListener("input", function () {
@@ -7710,9 +8108,7 @@
         if (!Number.isFinite(cap) || cap < 100 || cap > 100000000) return;
         state.chartSettings.riskCapital = Math.round(cap);
         saveChartSettings(false);
-        if (state.drawingManager) {
-          state.drawingManager.setRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct });
-        }
+        broadcastDrawRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct });
       });
     }
     if (els.drawRiskPct) {
@@ -7721,9 +8117,7 @@
         if (!Number.isFinite(rp) || rp < 0.1 || rp > 50) return;
         state.chartSettings.riskPct = Number(rp.toFixed(2));
         saveChartSettings(false);
-        if (state.drawingManager) {
-          state.drawingManager.setRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct });
-        }
+        broadcastDrawRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct });
       });
     }
 
@@ -7807,7 +8201,7 @@
         closeChartContextMenu();
         closeAllDropdowns(null);
         if (state.replay.active) exitReplayMode(false);
-        if (state.drawingManager) state.drawingManager.setTool("cursor");
+        if (state.drawingManager) broadcastDrawTool("cursor");
         return;
       }
       if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === "KeyF" || ev.key.toLowerCase() === "f")) {
@@ -7842,7 +8236,8 @@
       if (anyModalOpen) return;
 
       // Drawing & Tool Keyboard Shortcuts (Alt + Key — uses ev.code so Arabic & English keyboards BOTH work!)
-      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && state.drawingManager) {
+      const activeDm = getActiveDrawingManager();
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && activeDm) {
         const altTools = {
           KeyT: "trendline",
           KeyH: "hline",
@@ -7865,12 +8260,12 @@
         if (altTools[ev.code]) {
           ev.preventDefault();
           closeAllDropdowns(null);
-          state.drawingManager.setTool(altTools[ev.code]);
+          broadcastDrawTool(altTools[ev.code]);
           return;
         }
         if (ev.code === "KeyG") {
           ev.preventDefault();
-          state.drawingManager.setMagnet(!state.drawingManager.magnet);
+          broadcastDrawMagnet(!activeDm.magnet);
           return;
         }
         if (ev.code === "KeyO") {
@@ -7879,9 +8274,9 @@
           openObjectTree(objBtn);
           return;
         }
-        if (ev.code === "KeyD" && state.drawingManager.selectedId) {
+        if (ev.code === "KeyD" && activeDm.selectedId) {
           ev.preventDefault();
-          state.drawingManager.duplicateById(state.drawingManager.selectedId);
+          activeDm.duplicateById(activeDm.selectedId);
           return;
         }
       }
@@ -7903,20 +8298,20 @@
         return;
       }
 
-      if (state.drawingManager) {
+      if (activeDm) {
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
           ev.preventDefault();
-          state.drawingManager.undo();
+          activeDm.undo();
           return;
         }
-        if (ev.key === "Enter" && state.drawingManager.draft && state.drawingManager.draft.type === "polyline") {
+        if (ev.key === "Enter" && activeDm.draft && activeDm.draft.type === "polyline") {
           ev.preventDefault();
-          state.drawingManager.finishDraft(false);
+          activeDm.finishDraft(false);
           return;
         }
-        if ((ev.key === "Delete" || ev.key === "Backspace") && state.drawingManager.selectedId) {
+        if ((ev.key === "Delete" || ev.key === "Backspace") && activeDm.selectedId) {
           ev.preventDefault();
-          state.drawingManager.deleteSelected();
+          activeDm.deleteSelected();
           return;
         }
       }
@@ -7949,6 +8344,7 @@
     applyLang(readInitialLang(), false);
     bindEvents();
     bindPanelResizers();
+    bindDrawPropsDrag();
 
     if (typeof window.initZeroGreedAuthUI === "function") {
       state.authUI = window.initZeroGreedAuthUI({
@@ -7966,7 +8362,7 @@
         },
         applyCloudDrawings: function (chartKey, items) {
           if (state.drawingManager) state.drawingManager.applyCloudDrawings(chartKey, items);
-          syncMultiChartDrawings();
+          syncMultiChartDrawings(0);
         },
         applyCloudChartSettings: function (cloudSettings) {
           if (!cloudSettings || typeof cloudSettings !== "object") return;

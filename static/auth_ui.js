@@ -28,7 +28,7 @@
     if (!cloud) return null;
 
     const uiState = {
-      landingMode: "signup",
+      landingMode: "signin",
       modalMode: "signin",
       alertType: "price",
       activeAlertTab: "list",
