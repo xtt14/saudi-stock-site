@@ -4729,10 +4729,20 @@
       pane.priceEl.className = "mc-price num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
     }
 
-    // Draw pattern / S&D lines on secondary pane if a detected pattern matches (symbol, tf)
-    if (state.showAutoLines && candles.length) {
-      const pat = state.patternItems.find(function (p) { return p.s === activeSym && p.tf === pane.tf; });
-      if (pat && Array.isArray(pat.ln)) {
+    // Draw pattern / S&D lines on secondary pane ONLY when viewing Patterns (الأنماط)
+    let paneAutoZones = [];
+    if (state.showAutoLines && state.wlTab === "patterns" && candles.length) {
+      const wantPat = (state.filters.pattern && state.filters.pattern !== "all")
+        ? state.filters.pattern
+        : (state.selectedItem && !state.selectedItem.isFreeAsset ? state.selectedItem.p : null);
+      const pat = state.patternItems.find(function (p) {
+        return p.s === activeSym && p.tf === pane.tf && (!wantPat || p.p === wantPat);
+      }) || (state.filters.pattern === "all"
+        ? state.patternItems.find(function (p) { return p.s === activeSym && p.tf === pane.tf; })
+        : null);
+      if (pat && Array.isArray(pat.zn) && pat.zn.length) {
+        paneAutoZones = pat.zn;
+      } else if (pat && Array.isArray(pat.ln)) {
         const validDates = new Set();
         for (let i = 0; i < candles.length; i += 1) validDates.add(candles[i].time);
         const firstD = candles[0].time;
@@ -4769,6 +4779,10 @@
           }
         }
       }
+    }
+
+    if (pane.drawingManager && typeof pane.drawingManager.setAutoZones === "function") {
+      pane.drawingManager.setAutoZones(paneAutoZones);
     }
 
     const total = candles.length;
@@ -7033,11 +7047,12 @@
 
     state.candleSeries.setData(formatMainSeriesData(candles));
 
-    const autoZones = (state.showAutoLines && !item.isFreeAsset && !isIntraday && Array.isArray(item.zn) && item.zn.length)
+    const allowPatternDraw = state.showAutoLines && state.wlTab === "patterns" && !item.isFreeAsset && !isIntraday;
+    const autoZones = (allowPatternDraw && Array.isArray(item.zn) && item.zn.length)
       ? item.zn
       : [];
 
-    if (state.showAutoLines && !item.isFreeAsset && !isIntraday) {
+    if (allowPatternDraw) {
       const lines = (!autoZones.length && Array.isArray(item.ln)) ? item.ln : [];
       for (let i = 0; i < lines.length; i += 1) {
         const pair = lines[i];
