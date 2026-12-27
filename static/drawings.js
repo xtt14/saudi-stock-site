@@ -211,13 +211,40 @@
       this.hidden = false;
       this.locked = false;
       this.magnet = true;
+      this.magnetMode = "weak"; // off | weak | strong
+      this.magnetRadius = 24;
+      this.stayInDrawingMode = false;
+      this.handleSize = 5;
+      this.highLowLines = false;
       this.activeTool = "cursor";
       this.defaultColor = "#2962ff";
-      this.defaultWidth = 1;
+      this.defaultOpacity = 1;
+      this.defaultWidth = 2;
       this.defaultLineStyle = "solid"; // solid | dashed | dotted
+      this.defaultFillEnabled = true;
+      this.defaultFillColor = "#2962ff";
+      this.defaultFillOpacity = 0.14;
+      this.defaultDemandColor = "#089981";
+      this.defaultDemandFillColor = "#089981";
+      this.defaultSupplyColor = "#f23645";
+      this.defaultSupplyFillColor = "#f23645";
       this.defaultSyncScope = "all"; // all | tf
+      this.defaultExtendRight = false;
+      this.defaultShowMidline = false;
+      this.defaultShowLabels = true;
+      this.defaultLabelStyle = "pill"; // pill | clean | outlined
       this.defaultLabelPos = "right"; // left | center | right
-      this.defaultZoneFillOpacity = 0.24;
+      this.defaultFontSize = 12;
+      this.defaultFibSingleColor = false;
+      this.defaultZoneFillOpacity = 0.18;
+      this.toolDefaults = {};
+      try {
+        const savedTD = window.localStorage.getItem("zg_draw_tool_defaults_v1");
+        if (savedTD) {
+          const parsed = JSON.parse(savedTD);
+          if (parsed && typeof parsed === "object") this.toolDefaults = parsed;
+        }
+      } catch (_) {}
       this.activeTemplate = null;
       this.activeTemplateTool = "";
 
@@ -249,7 +276,7 @@
       this.chart.subscribeCrosshairMove(schedule);
       this.container.addEventListener("wheel", schedule, { passive: true });
       this.container.addEventListener("pointermove", function () {
-        if (self.drawings.length || self.draft || self.autoZones.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length) {
+        if (self.drawings.length || self.draft || self.autoZones.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length || self.highLowLines) {
           self.requestRender();
         }
       }, { passive: true });
@@ -330,7 +357,7 @@
       for (let i = 0; i < shared.length; i += 1) {
         const d = shared[i];
         if (seen.has(d.id)) continue;
-        d.syncScope = "all";
+        if (d.syncScope !== "custom") d.syncScope = "all";
         seen.add(d.id);
         merged.push(d);
       }
@@ -460,7 +487,177 @@
 
     setMagnet(enabled, silent) {
       this.magnet = Boolean(enabled);
+      if (!this.magnet) this.magnetMode = "off";
+      else if (this.magnetMode === "off") this.magnetMode = "weak";
       if (!silent) this._emitState();
+    }
+
+    setHighLowLines(enabled) {
+      this.highLowLines = Boolean(enabled);
+      this.requestRender();
+    }
+
+    setGlobalConfig(cfg, silent) {
+      if (!cfg || typeof cfg !== "object") return;
+      const isHex = function (v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); };
+      if (isHex(cfg.drawDefaultColor)) this.defaultColor = cfg.drawDefaultColor;
+      if (Number.isFinite(Number(cfg.drawDefaultOpacity))) {
+        this.defaultOpacity = Math.max(0.05, Math.min(1, Number(cfg.drawDefaultOpacity)));
+      }
+      if (Number.isFinite(Number(cfg.drawDefaultWidth))) {
+        this.defaultWidth = Math.max(1, Math.min(6, Math.round(Number(cfg.drawDefaultWidth))));
+      }
+      if (cfg.drawDefaultLineStyle === "solid" || cfg.drawDefaultLineStyle === "dashed" || cfg.drawDefaultLineStyle === "dotted") {
+        this.defaultLineStyle = cfg.drawDefaultLineStyle;
+      }
+      if (typeof cfg.drawDefaultFillEnabled === "boolean") this.defaultFillEnabled = cfg.drawDefaultFillEnabled;
+      if (isHex(cfg.drawDefaultFillColor)) this.defaultFillColor = cfg.drawDefaultFillColor;
+      if (Number.isFinite(Number(cfg.drawDefaultFillOpacity))) {
+        this.defaultFillOpacity = Math.max(0, Math.min(0.85, Number(cfg.drawDefaultFillOpacity)));
+      }
+      if (isHex(cfg.drawDemandColor)) this.defaultDemandColor = cfg.drawDemandColor;
+      if (isHex(cfg.drawDemandFillColor)) this.defaultDemandFillColor = cfg.drawDemandFillColor;
+      if (isHex(cfg.drawSupplyColor)) this.defaultSupplyColor = cfg.drawSupplyColor;
+      if (isHex(cfg.drawSupplyFillColor)) this.defaultSupplyFillColor = cfg.drawSupplyFillColor;
+      if (Number.isFinite(Number(cfg.drawZoneFillOpacity))) {
+        this.defaultZoneFillOpacity = Math.max(0, Math.min(0.85, Number(cfg.drawZoneFillOpacity)));
+      }
+      if (typeof cfg.drawStayMode === "boolean") this.stayInDrawingMode = cfg.drawStayMode;
+      if (cfg.drawMagnetMode === "off" || cfg.drawMagnetMode === "weak" || cfg.drawMagnetMode === "strong") {
+        this.magnetMode = cfg.drawMagnetMode;
+        this.magnet = cfg.drawMagnetMode !== "off";
+      }
+      if (Number.isFinite(Number(cfg.drawMagnetRadius))) {
+        this.magnetRadius = Math.max(6, Math.min(60, Math.round(Number(cfg.drawMagnetRadius))));
+      }
+      if (Number.isFinite(Number(cfg.drawHandleSize))) {
+        this.handleSize = Math.max(3, Math.min(9, Math.round(Number(cfg.drawHandleSize))));
+      }
+      if (cfg.drawDefaultSyncScope === "all" || cfg.drawDefaultSyncScope === "tf") {
+        this.defaultSyncScope = cfg.drawDefaultSyncScope;
+      }
+      if (typeof cfg.drawDefaultExtendRight === "boolean") this.defaultExtendRight = cfg.drawDefaultExtendRight;
+      if (typeof cfg.drawDefaultShowMidline === "boolean") this.defaultShowMidline = cfg.drawDefaultShowMidline;
+      if (typeof cfg.drawDefaultShowLabels === "boolean") this.defaultShowLabels = cfg.drawDefaultShowLabels;
+      if (cfg.drawDefaultLabelStyle === "pill" || cfg.drawDefaultLabelStyle === "clean" || cfg.drawDefaultLabelStyle === "outlined") {
+        this.defaultLabelStyle = cfg.drawDefaultLabelStyle;
+      }
+      if (cfg.drawDefaultLabelPos === "left" || cfg.drawDefaultLabelPos === "center" || cfg.drawDefaultLabelPos === "right") {
+        this.defaultLabelPos = cfg.drawDefaultLabelPos;
+      }
+      if (Number.isFinite(Number(cfg.drawDefaultFontSize))) {
+        this.defaultFontSize = Math.max(9, Math.min(28, Math.round(Number(cfg.drawDefaultFontSize))));
+      }
+      if (typeof cfg.drawFibSingleColor === "boolean") this.defaultFibSingleColor = cfg.drawFibSingleColor;
+      if (typeof cfg.highLowLines === "boolean") this.highLowLines = cfg.highLowLines;
+      if (!silent) this._emitState();
+      this.requestRender();
+    }
+
+    setToolDefault(type, source) {
+      if (!type || !source || typeof source !== "object") return false;
+      const keys = [
+        "color", "strokeEnabled", "width", "lineStyle", "opacity", "borderRadius",
+        "leftEnd", "rightEnd", "fillEnabled", "fillColor", "fillOpacity", "fillGradient",
+        "extendLeft", "extendRight", "showMidline", "midlineColor", "midlineStyle",
+        "showLabel", "showPrice", "labelPos", "labelVAlign", "labelStyle", "labelBgColor",
+        "textColor", "fontSize", "fontBold", "fontItalic",
+        "showPriceDiff", "showBarsCount", "showAngle", "showMidDot",
+        "reverseFib", "fibShowPercent", "fibShowPrices", "fibSingleColor", "fibLevels", "fibLevelColors",
+        "profitColor", "stopColor", "entryColor",
+        "frvpRows", "frvpPocColor", "frvpVaColor",
+        "avwapBand2", "avwapBandColor", "syncScope", "visibleTfs"
+      ];
+      const snap = {};
+      for (let i = 0; i < keys.length; i += 1) {
+        const k = keys[i];
+        if (source[k] !== undefined) snap[k] = JSON.parse(JSON.stringify(source[k]));
+      }
+      this.toolDefaults[type] = snap;
+      try {
+        window.localStorage.setItem("zg_draw_tool_defaults_v1", JSON.stringify(this.toolDefaults));
+      } catch (_) {}
+      return true;
+    }
+
+    applyDefaultsToAll() {
+      if (!this.drawings.length) return 0;
+      this._pushUndo();
+      let count = 0;
+      for (let i = 0; i < this.drawings.length; i += 1) {
+        const d = this.drawings[i];
+        if (d.locked) continue;
+        if (d.type === "demand_zone") {
+          d.color = this.defaultDemandColor;
+          d.fillColor = this.defaultDemandFillColor;
+          d.fillOpacity = this.defaultZoneFillOpacity;
+        } else if (d.type === "supply_zone") {
+          d.color = this.defaultSupplyColor;
+          d.fillColor = this.defaultSupplyFillColor;
+          d.fillOpacity = this.defaultZoneFillOpacity;
+        } else {
+          d.color = this.defaultColor;
+          d.fillColor = this.defaultFillColor;
+          d.fillOpacity = this.defaultFillOpacity;
+        }
+        d.width = this.defaultWidth;
+        d.lineStyle = this.defaultLineStyle;
+        d.opacity = this.defaultOpacity;
+        d.fillEnabled = this.defaultFillEnabled;
+        d.showLabel = this.defaultShowLabels;
+        d.labelStyle = this.defaultLabelStyle;
+        d.labelPos = this.defaultLabelPos;
+        d.fontSize = this.defaultFontSize;
+        if (d.type === "fib" || d.type === "fib_ext") d.fibSingleColor = this.defaultFibSingleColor;
+        count += 1;
+      }
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return count;
+    }
+
+    reorderDrawingById(id, dir) {
+      const idx = this.drawings.findIndex(function (d) { return d.id === id; });
+      if (idx === -1) return false;
+      const len = this.drawings.length;
+      if (len < 2) return false;
+      let target = idx;
+      if (dir === "front") target = len - 1;
+      else if (dir === "back") target = 0;
+      else if (dir === "up") target = Math.min(len - 1, idx + 1);
+      else if (dir === "down") target = Math.max(0, idx - 1);
+      if (target === idx) return false;
+      this._pushUndo();
+      const item = this.drawings.splice(idx, 1)[0];
+      this.drawings.splice(target, 0, item);
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
+    }
+
+    shiftPointLogical(id, ptIdx, delta) {
+      const item = this.drawings.find(function (d) { return d.id === id; });
+      if (!item || !Array.isArray(item.points) || ptIdx < 0 || ptIdx >= item.points.length) return false;
+      const step = Number(delta);
+      if (!Number.isFinite(step) || step === 0) return false;
+      this._pushUndo();
+      const curLog = this._resolveLogical(item.points[ptIdx]);
+      item.points[ptIdx] = this._anchorPoint(curLog + step, item.points[ptIdx].price);
+      this._saveToStorage();
+      this._emitState();
+      this.requestRender();
+      return true;
+    }
+
+    _isVisibleOnCurrentTf(d) {
+      if (!d) return false;
+      if (d.syncScope === "custom" && Array.isArray(d.visibleTfs)) {
+        if (!this.timeframe) return true;
+        return d.visibleTfs.indexOf(this.timeframe) !== -1;
+      }
+      return true;
     }
 
     setHidden(hidden, silent) {
@@ -577,15 +774,26 @@
       if (!item || !patch || typeof patch !== "object") return false;
       if (!skipUndo) this._pushUndo();
 
-      if (typeof patch.color === "string" && /^#[0-9a-fA-F]{6}$/.test(patch.color)) item.color = patch.color;
+      const isHex = function (v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); };
+      const isColorStr = function (v) { return typeof v === "string" && (/^#[0-9a-fA-F]{6}$/.test(v) || /^rgba?\(/i.test(v)); };
+
+      if (isHex(patch.color)) item.color = patch.color;
+      if (typeof patch.strokeEnabled === "boolean") item.strokeEnabled = patch.strokeEnabled;
       if (patch.width !== undefined) item.width = Math.max(1, Math.min(6, Number(patch.width) || 1));
       if (patch.lineStyle === "solid" || patch.lineStyle === "dashed" || patch.lineStyle === "dotted") item.lineStyle = patch.lineStyle;
       if (patch.opacity !== undefined) {
         const op = Number(patch.opacity);
         if (Number.isFinite(op)) item.opacity = Math.max(0.05, Math.min(1, Number(op.toFixed(2))));
       }
+      if (patch.borderRadius !== undefined) {
+        const br = Math.round(Number(patch.borderRadius));
+        if (Number.isFinite(br)) item.borderRadius = Math.max(0, Math.min(14, br));
+      }
+      if (patch.leftEnd === "normal" || patch.leftEnd === "arrow" || patch.leftEnd === "dot") item.leftEnd = patch.leftEnd;
+      if (patch.rightEnd === "normal" || patch.rightEnd === "arrow" || patch.rightEnd === "dot") item.rightEnd = patch.rightEnd;
       if (typeof patch.fillEnabled === "boolean") item.fillEnabled = patch.fillEnabled;
-      if (typeof patch.fillColor === "string" && /^#[0-9a-fA-F]{6}$/.test(patch.fillColor)) item.fillColor = patch.fillColor;
+      if (isHex(patch.fillColor)) item.fillColor = patch.fillColor;
+      if (typeof patch.fillGradient === "boolean") item.fillGradient = patch.fillGradient;
       if (patch.fillOpacity !== undefined) {
         const fo = Number(patch.fillOpacity);
         if (Number.isFinite(fo)) {
@@ -598,29 +806,73 @@
       if (typeof patch.extendLeft === "boolean") item.extendLeft = patch.extendLeft;
       if (typeof patch.extendRight === "boolean") item.extendRight = patch.extendRight;
       if (typeof patch.showMidline === "boolean") item.showMidline = patch.showMidline;
+      if (isHex(patch.midlineColor)) item.midlineColor = patch.midlineColor;
+      if (patch.midlineStyle === "solid" || patch.midlineStyle === "dashed" || patch.midlineStyle === "dotted") item.midlineStyle = patch.midlineStyle;
+
       if (typeof patch.showLabel === "boolean") item.showLabel = patch.showLabel;
+      if (typeof patch.showPrice === "boolean") item.showPrice = patch.showPrice;
       if (patch.labelPos === "left" || patch.labelPos === "center" || patch.labelPos === "right") {
         item.labelPos = patch.labelPos;
         this.defaultLabelPos = patch.labelPos;
       }
+      if (patch.labelVAlign === "top" || patch.labelVAlign === "middle" || patch.labelVAlign === "bottom") {
+        item.labelVAlign = patch.labelVAlign;
+      }
+      if (patch.labelStyle === "pill" || patch.labelStyle === "clean" || patch.labelStyle === "outlined") {
+        item.labelStyle = patch.labelStyle;
+      }
+      if (isColorStr(patch.labelBgColor)) item.labelBgColor = patch.labelBgColor;
+      if (patch.textColor === "" || isHex(patch.textColor)) item.textColor = patch.textColor;
+      if (typeof patch.fontBold === "boolean") item.fontBold = patch.fontBold;
+      if (typeof patch.fontItalic === "boolean") item.fontItalic = patch.fontItalic;
+
+      if (typeof patch.showPriceDiff === "boolean") item.showPriceDiff = patch.showPriceDiff;
+      if (typeof patch.showBarsCount === "boolean") item.showBarsCount = patch.showBarsCount;
+      if (typeof patch.showAngle === "boolean") item.showAngle = patch.showAngle;
+      if (typeof patch.showMidDot === "boolean") item.showMidDot = patch.showMidDot;
+
       if (typeof patch.locked === "boolean") item.locked = patch.locked;
       if (typeof patch.hidden === "boolean") item.hidden = patch.hidden;
       if (typeof patch.reverseFib === "boolean") item.reverseFib = patch.reverseFib;
+      if (typeof patch.fibShowPercent === "boolean") item.fibShowPercent = patch.fibShowPercent;
+      if (typeof patch.fibShowPrices === "boolean") item.fibShowPrices = patch.fibShowPrices;
+      if (typeof patch.fibSingleColor === "boolean") item.fibSingleColor = patch.fibSingleColor;
       if (Array.isArray(patch.fibLevels)) {
-        item.fibLevels = patch.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -2 && v <= 10; }).slice(0, 16);
+        item.fibLevels = patch.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -5 && v <= 10; }).slice(0, 20);
       }
+      if (patch.fibLevelColors && typeof patch.fibLevelColors === "object") {
+        item.fibLevelColors = Object.assign({}, item.fibLevelColors || {}, patch.fibLevelColors);
+      }
+
+      if (isHex(patch.profitColor)) item.profitColor = patch.profitColor;
+      if (isHex(patch.stopColor)) item.stopColor = patch.stopColor;
+      if (isHex(patch.entryColor)) item.entryColor = patch.entryColor;
+
+      if (patch.frvpRows !== undefined) {
+        const rr = Math.round(Number(patch.frvpRows));
+        if (Number.isFinite(rr)) item.frvpRows = Math.max(12, Math.min(60, rr));
+      }
+      if (isHex(patch.frvpPocColor)) item.frvpPocColor = patch.frvpPocColor;
+      if (isHex(patch.frvpVaColor)) item.frvpVaColor = patch.frvpVaColor;
+
+      if (typeof patch.avwapBand2 === "boolean") item.avwapBand2 = patch.avwapBand2;
+      if (isHex(patch.avwapBandColor)) item.avwapBandColor = patch.avwapBandColor;
+
       if (typeof patch.labelText === "string") {
-        const clean = patch.labelText.trim().slice(0, 80);
+        const clean = patch.labelText.trim().slice(0, 100);
         if (item.type === "text" || item.type === "callout") item.text = clean || item.text || "";
         else item.labelText = clean;
       }
-      if (patch.syncScope === "all" || patch.syncScope === "tf") {
+      if (patch.syncScope === "all" || patch.syncScope === "tf" || patch.syncScope === "custom") {
         item.syncScope = patch.syncScope;
         if (patch.syncScope === "tf" && !item.originTf) item.originTf = this.timeframe;
       }
+      if (Array.isArray(patch.visibleTfs)) {
+        item.visibleTfs = patch.visibleTfs.map(String).slice(0, 16);
+      }
       if (patch.fontSize !== undefined) {
         const fs = Math.round(Number(patch.fontSize));
-        if (Number.isFinite(fs)) item.fontSize = Math.max(9, Math.min(24, fs));
+        if (Number.isFinite(fs)) item.fontSize = Math.max(9, Math.min(28, fs));
       }
       if (patch.capital !== undefined) {
         const cap = Number(patch.capital);
@@ -667,83 +919,103 @@
     applyTemplateToDrawing(id, tpl) {
       if (!id || !tpl || typeof tpl !== "object") return false;
       const patch = {};
-      if (typeof tpl.color === "string") patch.color = tpl.color;
-      if (tpl.width !== undefined) patch.width = tpl.width;
-      if (tpl.lineStyle) patch.lineStyle = tpl.lineStyle;
-      if (tpl.opacity !== undefined) patch.opacity = tpl.opacity;
-      if (typeof tpl.fillEnabled === "boolean") patch.fillEnabled = tpl.fillEnabled;
-      if (typeof tpl.fillColor === "string") patch.fillColor = tpl.fillColor;
-      if (tpl.fillOpacity !== undefined) patch.fillOpacity = tpl.fillOpacity;
-      if (typeof tpl.extendLeft === "boolean") patch.extendLeft = tpl.extendLeft;
-      if (typeof tpl.extendRight === "boolean") patch.extendRight = tpl.extendRight;
-      if (typeof tpl.showMidline === "boolean") patch.showMidline = tpl.showMidline;
-      if (typeof tpl.showLabel === "boolean") patch.showLabel = tpl.showLabel;
-      if (typeof tpl.labelText === "string") patch.labelText = tpl.labelText;
-      if (tpl.fontSize !== undefined) patch.fontSize = tpl.fontSize;
-      if (Array.isArray(tpl.fibLevels) && tpl.fibLevels.length) patch.fibLevels = tpl.fibLevels;
-      if (typeof tpl.reverseFib === "boolean") patch.reverseFib = tpl.reverseFib;
-      if (tpl.syncScope === "all" || tpl.syncScope === "tf") patch.syncScope = tpl.syncScope;
+      const copyKeys = [
+        "color", "strokeEnabled", "width", "lineStyle", "opacity", "borderRadius",
+        "leftEnd", "rightEnd", "fillEnabled", "fillColor", "fillOpacity", "fillGradient",
+        "extendLeft", "extendRight", "showMidline", "midlineColor", "midlineStyle",
+        "showLabel", "showPrice", "labelText", "labelPos", "labelVAlign", "labelStyle", "labelBgColor",
+        "textColor", "fontSize", "fontBold", "fontItalic",
+        "showPriceDiff", "showBarsCount", "showAngle", "showMidDot",
+        "fibLevels", "fibLevelColors", "reverseFib", "fibShowPercent", "fibShowPrices", "fibSingleColor",
+        "profitColor", "stopColor", "entryColor",
+        "frvpRows", "frvpPocColor", "frvpVaColor",
+        "avwapBand2", "avwapBandColor", "syncScope", "visibleTfs"
+      ];
+      for (let i = 0; i < copyKeys.length; i += 1) {
+        const k = copyKeys[i];
+        if (tpl[k] !== undefined) patch[k] = tpl[k];
+      }
       return this.updateDrawingById(id, patch, false);
     }
 
     _buildNewDrawing(type, points, extra) {
       const isDemand = type === "demand_zone";
       const isSupply = type === "supply_zone";
+      const savedToolDef = (this.toolDefaults && this.toolDefaults[type]) ? JSON.parse(JSON.stringify(this.toolDefaults[type])) : null;
       const zoneDefaults = isDemand
         ? {
-            color: "#0f6b1e",
+            color: this.defaultDemandColor || "#089981",
             fillEnabled: true,
-            fillColor: "#15803d",
+            fillColor: this.defaultDemandFillColor || "#089981",
             fillOpacity: this.defaultZoneFillOpacity,
             extendRight: true,
             extendLeft: false,
+            showMidline: this.defaultShowMidline,
             showLabel: true,
             labelPos: this.defaultLabelPos || "right",
           }
         : isSupply
           ? {
-              color: "#b91c1c",
+              color: this.defaultSupplyColor || "#f23645",
               fillEnabled: true,
-              fillColor: "#dc2626",
+              fillColor: this.defaultSupplyFillColor || "#f23645",
               fillOpacity: this.defaultZoneFillOpacity,
               extendRight: true,
               extendLeft: false,
+              showMidline: this.defaultShowMidline,
               showLabel: true,
               labelPos: this.defaultLabelPos || "right",
             }
           : (type === "fib" || type === "fib_ext")
-            ? { labelPos: this.defaultLabelPos || "left" }
-            : {};
+            ? {
+                labelPos: this.defaultLabelPos || "left",
+                fibSingleColor: this.defaultFibSingleColor,
+                extendRight: this.defaultExtendRight,
+              }
+            : {
+                fillEnabled: this.defaultFillEnabled,
+                fillColor: this.defaultFillColor || this.defaultColor,
+                fillOpacity: this.defaultFillOpacity,
+                extendRight: this.defaultExtendRight,
+                showMidline: this.defaultShowMidline,
+              };
 
       const d = Object.assign({
         id: makeId(),
         type: type,
         color: this.defaultColor,
+        strokeEnabled: true,
         width: this.defaultWidth,
         opacity: typeof this.defaultOpacity === "number" ? this.defaultOpacity : 1,
         lineStyle: this.defaultLineStyle,
+        labelStyle: this.defaultLabelStyle || "pill",
+        labelPos: this.defaultLabelPos || "right",
+        fontSize: this.defaultFontSize || 12,
+        fontBold: true,
+        fontItalic: false,
+        showLabel: this.defaultShowLabels,
+        showPrice: true,
         syncScope: this.defaultSyncScope,
         originTf: this.timeframe,
         points: points,
-      }, zoneDefaults, extra || {});
+      }, zoneDefaults, savedToolDef || {}, extra || {});
+
       const tpl = this.activeTemplate;
       if (tpl && typeof tpl === "object" && !isDemand && !isSupply) {
-        if (typeof tpl.color === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.color)) d.color = tpl.color;
-        if (tpl.width !== undefined) d.width = Math.max(1, Math.min(6, Number(tpl.width) || 1));
-        if (tpl.lineStyle === "solid" || tpl.lineStyle === "dashed" || tpl.lineStyle === "dotted") d.lineStyle = tpl.lineStyle;
-        if (typeof tpl.opacity === "number") d.opacity = tpl.opacity;
-        if (typeof tpl.fillEnabled === "boolean") d.fillEnabled = tpl.fillEnabled;
-        if (typeof tpl.fillColor === "string" && /^#[0-9a-fA-F]{6}$/.test(tpl.fillColor)) d.fillColor = tpl.fillColor;
-        if (typeof tpl.fillOpacity === "number") d.fillOpacity = tpl.fillOpacity;
-        if (typeof tpl.extendLeft === "boolean") d.extendLeft = tpl.extendLeft;
-        if (typeof tpl.extendRight === "boolean") d.extendRight = tpl.extendRight;
-        if (typeof tpl.showMidline === "boolean") d.showMidline = tpl.showMidline;
-        if (typeof tpl.showLabel === "boolean") d.showLabel = tpl.showLabel;
+        const copyKeys = [
+          "color", "strokeEnabled", "width", "lineStyle", "opacity", "borderRadius",
+          "leftEnd", "rightEnd", "fillEnabled", "fillColor", "fillOpacity", "fillGradient",
+          "extendLeft", "extendRight", "showMidline", "midlineColor", "midlineStyle",
+          "showLabel", "showPrice", "labelPos", "labelVAlign", "labelStyle", "labelBgColor",
+          "textColor", "fontSize", "fontBold", "fontItalic", "syncScope"
+        ];
+        for (let i = 0; i < copyKeys.length; i += 1) {
+          const k = copyKeys[i];
+          if (tpl[k] !== undefined) d[k] = tpl[k];
+        }
         if (typeof tpl.labelText === "string" && tpl.labelText && type !== "text" && type !== "callout") d.labelText = tpl.labelText;
-        if (typeof tpl.fontSize === "number") d.fontSize = tpl.fontSize;
         if (Array.isArray(tpl.fibLevels) && tpl.fibLevels.length && (type === "fib" || type === "fib_ext")) d.fibLevels = tpl.fibLevels.slice();
         if (typeof tpl.reverseFib === "boolean" && (type === "fib" || type === "fib_ext")) d.reverseFib = tpl.reverseFib;
-        if (tpl.syncScope === "all" || tpl.syncScope === "tf") d.syncScope = tpl.syncScope;
       }
       return d;
     }
@@ -1055,7 +1327,7 @@
       const byId = new Map();
       for (let i = 0; i < valid.length; i += 1) {
         const item = valid[i];
-        item.syncScope = scopeTag;
+        if (!(isShared && item.syncScope === "custom")) item.syncScope = scopeTag;
         if (isTf && !item.originTf) item.originTf = this.timeframe;
         byId.set(item.id, item);
       }
@@ -1095,8 +1367,9 @@
 
       let snappedLogical = logical;
       let snappedPrice = price;
+      const magMode = this.magnet ? (this.magnetMode === "off" ? "weak" : this.magnetMode) : "off";
 
-      if (allowMagnet && this.magnet && this.candles.length) {
+      if (allowMagnet && magMode !== "off" && this.candles.length) {
         const idx = Math.round(logical);
         if (idx >= 0 && idx < this.candles.length) {
           const c = this.candles[idx];
@@ -1112,7 +1385,8 @@
               bestVal = candidates[i];
             }
           }
-          if (bestDist <= 28) {
+          const maxDist = magMode === "strong" ? Infinity : (this.magnetRadius || 24);
+          if (bestDist <= maxDist) {
             snappedLogical = idx;
             snappedPrice = bestVal;
           }
@@ -1156,12 +1430,12 @@
     _hitTest(mx, my) {
       if (this.hidden) return null;
       const bounds = this._getPlotBounds();
-      const HANDLE_R = 9;
+      const HANDLE_R = Math.max(8, (this.handleSize || 5) + 4);
       const LINE_TOL = 8;
 
       // 1) Check handles of currently selected drawing first
       const sel = this.getSelected();
-      if (sel && !sel.hidden && !sel.locked && sel.type !== "brush") {
+      if (sel && !sel.hidden && !sel.locked && this._isVisibleOnCurrentTf(sel) && sel.type !== "brush") {
         const hpts = this._handlePointsForDrawing(sel);
         if (hpts) {
           for (let i = 0; i < hpts.length; i += 1) {
@@ -1175,7 +1449,7 @@
       // 2) Check drawing bodies from top to bottom
       for (let i = this.drawings.length - 1; i >= 0; i -= 1) {
         const d = this.drawings[i];
-        if (d.hidden) continue;
+        if (d.hidden || !this._isVisibleOnCurrentTf(d)) continue;
         const pts = this._handlePointsForDrawing(d);
         if (!pts || !pts.length) continue;
 
@@ -1559,7 +1833,8 @@
           self.drawings.push(d);
           self.selectedId = d.id;
           self._saveToStorage();
-          self.setTool("cursor");
+          if (!self.stayInDrawingMode) self.setTool("cursor");
+          else { self._emitState(); self.requestRender(); }
         };
         if (this.onRequestText) {
           this.onRequestText(placeText);
@@ -1589,7 +1864,8 @@
         this.drawings.push(d);
         this.selectedId = d.id;
         this._saveToStorage();
-        this.setTool("cursor");
+        if (!this.stayInDrawingMode) this.setTool("cursor");
+        else { this._emitState(); this.requestRender(); }
         return;
       }
 
@@ -1617,20 +1893,22 @@
           self.drawings.push(d);
           self.selectedId = d.id;
           self._saveToStorage();
-          self.setTool("cursor");
+          if (!self.stayInDrawingMode) self.setTool("cursor");
+          else { self._emitState(); self.requestRender(); }
         };
         if (this.onRequestText) this.onRequestText(placeCallout, "");
         return;
       }
 
-      // Single-point tools (hline, hray, vline)
+      // Single-point tools (hline, hray, vline, avwap)
       if (meta.points === 1) {
         this._pushUndo();
         const d = this._buildNewDrawing(tool, [this._anchorPoint(pt.logical, pt.price)]);
         this.drawings.push(d);
         this.selectedId = d.id;
         this._saveToStorage();
-        this.setTool("cursor");
+        if (!this.stayInDrawingMode) this.setTool("cursor");
+        else { this._emitState(); this.requestRender(); }
         return;
       }
 
@@ -1679,7 +1957,9 @@
         this.drawings.push(d);
         this.selectedId = d.id;
         this._saveToStorage();
-        this.activeTool = "cursor";
+        if (!this.stayInDrawingMode) {
+          this.activeTool = "cursor";
+        }
         this._updateInteractivity();
       }
       if (!silent) this._emitState();
@@ -1729,6 +2009,10 @@
         this._drawVolumeProfile(ctx, bounds);
       }
 
+      if (this.highLowLines) {
+        this._drawHighLowLines(ctx, bounds);
+      }
+
       if (this.autoZones.length) {
         this._drawAutoZones(ctx, bounds);
       }
@@ -1762,7 +2046,7 @@
         const sp = this._pointToScreen(this.hoverPt);
         if (sp) {
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+          ctx.arc(sp.x, sp.y, Math.max(3.5, (this.handleSize || 5) - 0.5), 0, Math.PI * 2);
           ctx.fillStyle = this.defaultColor;
           ctx.fill();
           ctx.lineWidth = 1.5;
@@ -1774,6 +2058,48 @@
       ctx.restore();
     }
 
+    _drawHighLowLines(ctx, bounds) {
+      if (!this.candles.length || !this.series) return;
+      const vis = this.chart.timeScale().getVisibleLogicalRange();
+      if (!vis) return;
+      const i0 = Math.max(0, Math.floor(vis.from));
+      const i1 = Math.min(this.candles.length - 1, Math.ceil(vis.to));
+      if (i1 < i0) return;
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let i = i0; i <= i1; i += 1) {
+        const c = this.candles[i];
+        if (c.high > hi) hi = c.high;
+        if (c.low < lo) lo = c.low;
+      }
+      if (!Number.isFinite(hi) || !Number.isFinite(lo)) return;
+      const yHi = this.series.priceToCoordinate(hi);
+      const yLo = this.series.priceToCoordinate(lo);
+      const isEn = this.getLang() === "en";
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      if (yHi !== null && Number.isFinite(yHi) && yHi >= 0 && yHi <= bounds.plotH) {
+        const py = Math.round(yHi) + 0.5;
+        ctx.strokeStyle = "rgba(8, 153, 129, 0.62)";
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(bounds.plotW, py);
+        ctx.stroke();
+        this._drawTag(ctx, Math.max(6, bounds.plotW - 96), Math.max(12, py - 10), (isEn ? "H " : "أعلى ") + fmtPrice(hi), "rgba(8, 153, 129, 0.85)", "#ffffff", 10.5);
+      }
+      if (yLo !== null && Number.isFinite(yLo) && yLo >= 0 && yLo <= bounds.plotH) {
+        const py = Math.round(yLo) + 0.5;
+        ctx.strokeStyle = "rgba(242, 54, 69, 0.62)";
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(bounds.plotW, py);
+        ctx.stroke();
+        this._drawTag(ctx, Math.max(6, bounds.plotW - 96), Math.min(bounds.plotH - 12, py + 10), (isEn ? "L " : "أدنى ") + fmtPrice(lo), "rgba(242, 54, 69, 0.85)", "#ffffff", 10.5);
+      }
+      ctx.restore();
+    }
+
     _applyLineDash(ctx, lineStyle) {
       if (lineStyle === "dashed") ctx.setLineDash([7, 5]);
       else if (lineStyle === "dotted") ctx.setLineDash([2, 4]);
@@ -1782,10 +2108,11 @@
 
     _drawHandles(ctx, pts, color) {
       const dark = this.getTheme() === "dark";
+      const r = Math.max(3, Math.min(9, Number(this.handleSize) || 5));
       ctx.setLineDash([]);
       for (let i = 0; i < pts.length; i += 1) {
         ctx.beginPath();
-        ctx.arc(pts[i].x, pts[i].y, 5, 0, Math.PI * 2);
+        ctx.arc(pts[i].x, pts[i].y, r, 0, Math.PI * 2);
         ctx.fillStyle = dark ? "#0f141e" : "#ffffff";
         ctx.fill();
         ctx.lineWidth = 2;
@@ -2029,25 +2356,70 @@
       ctx.restore();
     }
 
-    _drawTag(ctx, x, y, text, bgColor, textColor, fontSize) {
-      const fs = Math.max(10, Math.min(22, Number(fontSize) || 11.5));
+    _drawTag(ctx, x, y, text, bgColor, textColor, fontSize, opts) {
+      const o = opts && typeof opts === "object" ? opts : {};
+      const fs = Math.max(9, Math.min(28, Number(fontSize) || 11.5));
+      const style = o.style || "pill"; // pill | clean | outlined
+      const weight = o.bold === false ? "400" : "600";
+      const slant = o.italic ? "italic " : "";
+      const finalTextCol = o.textColor || textColor;
+      const finalBgCol = o.bgColor || bgColor;
       ctx.save();
       ctx.setLineDash([]);
-      ctx.font = "600 " + fs + "px " + CANVAS_FONT_STACK;
-      const padX = 7;
+      ctx.font = slant + weight + " " + fs + "px " + CANVAS_FONT_STACK;
+      const padX = style === "clean" ? 3 : 7;
       const w = ctx.measureText(text).width + padX * 2;
-      const h = fs + 8;
-      drawRoundRect(ctx, Math.round(x), Math.round(y - h / 2), Math.round(w), Math.round(h), 4);
-      ctx.fillStyle = bgColor;
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.fillStyle = textColor;
+      const h = fs + (style === "clean" ? 4 : 8);
+      if (style === "pill") {
+        drawRoundRect(ctx, Math.round(x), Math.round(y - h / 2), Math.round(w), Math.round(h), 4);
+        ctx.fillStyle = finalBgCol;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      } else if (style === "outlined") {
+        drawRoundRect(ctx, Math.round(x), Math.round(y - h / 2), Math.round(w), Math.round(h), 4);
+        ctx.fillStyle = o.bgColor || (this.getTheme() === "dark" ? "rgba(18, 21, 28, 0.78)" : "rgba(255, 255, 255, 0.86)");
+        ctx.fill();
+        ctx.strokeStyle = o.borderColor || bgColor;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.fillStyle = style === "clean" ? (o.textColor || bgColor) : (style === "outlined" ? (o.textColor || (this.getTheme() === "dark" ? "#f2f4f8" : "#131722")) : finalTextCol);
       ctx.textBaseline = "middle";
       ctx.fillText(text, Math.round(x) + padX, Math.round(y) + 0.5);
       ctx.restore();
       return w;
+    }
+
+    _drawLineCap(ctx, x, y, angle, capType, color, lw) {
+      if (!capType || capType === "normal") return;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      if (capType === "dot") {
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(3.5, lw * 1.6), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (capType === "arrow") {
+        const head = Math.max(9, lw * 4.2);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - head * Math.cos(angle - 0.42), y - head * Math.sin(angle - 0.42));
+        ctx.lineTo(x - head * Math.cos(angle + 0.42), y - head * Math.sin(angle + 0.42));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _makeFillStyle(ctx, x, y, h, baseCol, alpha, useGradient) {
+      if (!useGradient || h < 4) return hexToRgba(baseCol, alpha);
+      const grad = ctx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, hexToRgba(baseCol, Math.min(0.92, alpha * 1.25)));
+      grad.addColorStop(1, hexToRgba(baseCol, Math.max(0.02, alpha * 0.28)));
+      return grad;
     }
 
     _drawStrategyOverlay(ctx, bounds) {
@@ -2139,20 +2511,36 @@
     }
 
     _drawItem(ctx, d, isSelected, bounds, isDraft) {
-      if (d.hidden && !isDraft) return;
+      if (!isDraft && (d.hidden || !this._isVisibleOnCurrentTf(d))) return;
       const pts = this._handlePointsForDrawing(d);
       if (!pts || !pts.length) return;
       const dark = this.getTheme() === "dark";
       const col = d.color || "#2962ff";
+      const strokeOn = d.strokeEnabled !== false;
       const lw = d.width || 1;
       const strokeAlpha = typeof d.opacity === "number" && Number.isFinite(d.opacity) ? Math.max(0.05, Math.min(1, d.opacity)) : 1;
       const strokeCol = hexToRgba(col, strokeAlpha);
       const fillEnabled = d.fillEnabled !== false;
       const fillColBase = d.fillColor || col;
       const fillAlpha = typeof d.fillOpacity === "number" && Number.isFinite(d.fillOpacity) ? Math.max(0, Math.min(0.9, d.fillOpacity)) : 0.14;
+      const useGrad = Boolean(d.fillGradient);
+      const cornerRad = Math.max(0, Math.min(14, Number(d.borderRadius) || 0));
       const showLabel = d.showLabel !== false;
+      const showPrice = d.showPrice !== false;
       const customNote = typeof d.labelText === "string" ? d.labelText.trim() : "";
-      const fs = Math.max(9, Math.min(24, Number(d.fontSize) || 12));
+      const fs = Math.max(9, Math.min(28, Number(d.fontSize) || 12));
+      const fontWeight = d.fontBold === false ? "400" : "600";
+      const fontSlant = d.fontItalic ? "italic " : "";
+      const tagOpts = {
+        style: d.labelStyle || this.defaultLabelStyle || "pill",
+        bold: d.fontBold !== false,
+        italic: Boolean(d.fontItalic),
+        textColor: d.textColor || "",
+        bgColor: d.labelBgColor || "",
+        borderColor: strokeCol,
+      };
+      const midCol = d.midlineColor || col;
+      const midStyle = d.midlineStyle || "dashed";
 
       ctx.save();
       ctx.strokeStyle = strokeCol;
@@ -2162,35 +2550,49 @@
 
       if (d.type === "hline") {
         const y = pts[0].y;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(bounds.plotW, y);
-        ctx.stroke();
-        if (showLabel) {
-          const lbl = customNote ? (customNote + " · " + fmtPrice(d.points[0].price)) : fmtPrice(d.points[0].price);
-          this._drawTag(ctx, 6, y - 11, lbl, strokeCol, "#ffffff", fs - 1);
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(bounds.plotW, y);
+          ctx.stroke();
+        }
+        if (showLabel && (customNote || showPrice)) {
+          const pTxt = showPrice ? fmtPrice(d.points[0].price) : "";
+          const lbl = customNote ? (pTxt ? (customNote + " · " + pTxt) : customNote) : pTxt;
+          const align = d.labelPos || "left";
+          const estW = lbl.length * (fs * 0.6) + 18;
+          const lx = align === "right" ? Math.max(6, bounds.plotW - estW - 8) : align === "center" ? Math.max(6, (bounds.plotW - estW) * 0.5) : 6;
+          const ly = d.labelVAlign === "bottom" ? Math.min(bounds.plotH - 12, y + 12) : d.labelVAlign === "middle" ? y : Math.max(12, y - 12);
+          this._drawTag(ctx, lx, ly, lbl, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "hray") {
         const y = pts[0].y;
         const xStart = d.extendLeft ? 0 : pts[0].x;
-        ctx.beginPath();
-        ctx.moveTo(xStart, y);
-        ctx.lineTo(bounds.plotW, y);
-        ctx.stroke();
-        if (showLabel) {
-          const lbl = customNote ? (customNote + " · " + fmtPrice(d.points[0].price)) : fmtPrice(d.points[0].price);
-          this._drawTag(ctx, Math.max(6, xStart + 6), y - 11, lbl, strokeCol, "#ffffff", fs - 1);
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(xStart, y);
+          ctx.lineTo(bounds.plotW, y);
+          ctx.stroke();
+        }
+        if (showLabel && (customNote || showPrice)) {
+          const pTxt = showPrice ? fmtPrice(d.points[0].price) : "";
+          const lbl = customNote ? (pTxt ? (customNote + " · " + pTxt) : customNote) : pTxt;
+          const ly = d.labelVAlign === "bottom" ? Math.min(bounds.plotH - 12, y + 12) : d.labelVAlign === "middle" ? y : Math.max(12, y - 12);
+          this._drawTag(ctx, Math.max(6, xStart + 6), ly, lbl, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "vline") {
         const x = pts[0].x;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, bounds.plotH);
-        ctx.stroke();
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, bounds.plotH);
+          ctx.stroke();
+        }
         if (showLabel && customNote) {
-          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 120, x + 6)), 18, customNote, strokeCol, "#ffffff", fs - 1);
+          const ly = d.labelVAlign === "bottom" ? bounds.plotH - 18 : d.labelVAlign === "middle" ? bounds.plotH * 0.5 : 18;
+          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 120, x + 6)), ly, customNote, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if ((d.type === "trendline" || d.type === "ray" || d.type === "extended") && pts.length >= 2) {
@@ -2208,33 +2610,58 @@
           if (extL) { xStart = pts[0].x - dx * scale; yStart = pts[0].y - dy * scale; }
           if (extR) { xEnd = pts[0].x + dx * scale; yEnd = pts[0].y + dy * scale; }
         }
-        ctx.beginPath();
-        ctx.moveTo(xStart, yStart);
-        ctx.lineTo(xEnd, yEnd);
-        ctx.stroke();
-        if (showLabel && customNote) {
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(xStart, yStart);
+          ctx.lineTo(xEnd, yEnd);
+          ctx.stroke();
+        }
+        const ang = Math.atan2(dy, dx);
+        if (d.leftEnd && d.leftEnd !== "normal" && !extL) this._drawLineCap(ctx, pts[0].x, pts[0].y, ang + Math.PI, d.leftEnd, strokeCol, lw);
+        if (d.rightEnd && d.rightEnd !== "normal" && !extR) this._drawLineCap(ctx, pts[1].x, pts[1].y, ang, d.rightEnd, strokeCol, lw);
+        if (d.showMidDot) {
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc((pts[0].x + pts[1].x) * 0.5, (pts[0].y + pts[1].y) * 0.5, Math.max(3, lw + 1.5), 0, Math.PI * 2);
+          ctx.fillStyle = strokeCol;
+          ctx.fill();
+          ctx.restore();
+        }
+        const statParts = [];
+        if (customNote) statParts.push(customNote);
+        if (d.showPriceDiff) {
+          const dp = d.points[1].price - d.points[0].price;
+          const pct = d.points[0].price > 0 ? (dp / d.points[0].price) * 100 : 0;
+          const sg = dp >= 0 ? "+" : "";
+          statParts.push(sg + fmtPrice(dp) + " (" + sg + pct.toFixed(2) + "%)");
+        }
+        if (d.showBarsCount) {
+          const bc = Math.abs(Math.round(this._resolveLogical(d.points[1]) - this._resolveLogical(d.points[0])));
+          statParts.push(bc + (this.getLang() === "en" ? " bars" : " شمعة"));
+        }
+        if (d.showAngle) {
+          const deg = (-Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1);
+          statParts.push(deg + "°");
+        }
+        if (showLabel && statParts.length) {
           const mx = (pts[0].x + pts[1].x) * 0.5;
-          const my = (pts[0].y + pts[1].y) * 0.5 - 14;
-          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 140, mx - 24)), Math.max(14, my), customNote, strokeCol, "#ffffff", fs - 1);
+          const my = (pts[0].y + pts[1].y) * 0.5 + (d.labelVAlign === "bottom" ? 16 : d.labelVAlign === "middle" ? 0 : -15);
+          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 160, mx - 28)), Math.max(14, Math.min(bounds.plotH - 14, my)), statParts.join(" · "), strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "arrow" && pts.length >= 2) {
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        ctx.lineTo(pts[1].x, pts[1].y);
-        ctx.stroke();
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.stroke();
+        }
         const ang = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
-        const head = Math.max(9, lw * 4.2);
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(pts[1].x, pts[1].y);
-        ctx.lineTo(pts[1].x - head * Math.cos(ang - 0.42), pts[1].y - head * Math.sin(ang - 0.42));
-        ctx.lineTo(pts[1].x - head * Math.cos(ang + 0.42), pts[1].y - head * Math.sin(ang + 0.42));
-        ctx.closePath();
-        ctx.fillStyle = strokeCol;
-        ctx.fill();
+        this._drawLineCap(ctx, pts[1].x, pts[1].y, ang, d.rightEnd || "arrow", strokeCol, lw);
+        if (d.leftEnd && d.leftEnd !== "normal") this._drawLineCap(ctx, pts[0].x, pts[0].y, ang + Math.PI, d.leftEnd, strokeCol, lw);
         if (showLabel && customNote) {
-          this._drawTag(ctx, Math.max(4, (pts[0].x + pts[1].x) * 0.5 - 20), Math.max(14, (pts[0].y + pts[1].y) * 0.5 - 14), customNote, strokeCol, "#ffffff", fs - 1);
+          this._drawTag(ctx, Math.max(4, (pts[0].x + pts[1].x) * 0.5 - 20), Math.max(14, (pts[0].y + pts[1].y) * 0.5 - 14), customNote, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "triangle" && pts.length >= 2) {
@@ -2499,39 +2926,41 @@
         const xLeft = Math.min(pts[0].x, pts[1].x);
         const xRight = Math.max(pts[0].x, pts[1].x);
         const spanW = Math.max(24, xRight - xLeft);
+        const pocCol = d.frvpPocColor || "#f59e0b";
+        const vaCol = d.frvpVaColor || col;
+        const frvpRows = Math.max(12, Math.min(60, Math.round(Number(d.frvpRows) || 28)));
 
-        // Vertical range guide boundaries
         ctx.save();
-        ctx.strokeStyle = hexToRgba(col, strokeAlpha * 0.6);
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(Math.round(xLeft) + 0.5, 0);
-        ctx.lineTo(Math.round(xLeft) + 0.5, bounds.plotH);
-        ctx.moveTo(Math.round(xRight) + 0.5, 0);
-        ctx.lineTo(Math.round(xRight) + 0.5, bounds.plotH);
-        ctx.stroke();
+        if (strokeOn) {
+          ctx.strokeStyle = hexToRgba(vaCol, strokeAlpha * 0.6);
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(Math.round(xLeft) + 0.5, 0);
+          ctx.lineTo(Math.round(xLeft) + 0.5, bounds.plotH);
+          ctx.moveTo(Math.round(xRight) + 0.5, 0);
+          ctx.lineTo(Math.round(xRight) + 0.5, bounds.plotH);
+          ctx.stroke();
+        }
 
         const vp = (this.candles.length && window.TechnicalIndicators && window.TechnicalIndicators.calcVolumeProfile)
-          ? window.TechnicalIndicators.calcVolumeProfile(this.candles, iStart, iEnd, 32)
+          ? window.TechnicalIndicators.calcVolumeProfile(this.candles, iStart, iEnd, frvpRows)
           : null;
 
         if (vp && vp.bins && vp.bins.length && vp.maxVol > 0) {
           const maxBarW = Math.max(24, Math.min(spanW * 0.78, 220));
-          const upVa = dark ? "rgba(31, 184, 154, 0.55)" : "rgba(13, 148, 136, 0.48)";
-          const dnVa = dark ? "rgba(240, 84, 84, 0.55)" : "rgba(220, 38, 38, 0.48)";
-          const upOut = dark ? "rgba(31, 184, 154, 0.22)" : "rgba(13, 148, 136, 0.20)";
-          const dnOut = dark ? "rgba(240, 84, 84, 0.22)" : "rgba(220, 38, 38, 0.20)";
+          const upVa = dark ? "rgba(8, 153, 129, 0.58)" : "rgba(8, 153, 129, 0.48)";
+          const dnVa = dark ? "rgba(242, 54, 69, 0.58)" : "rgba(242, 54, 69, 0.48)";
+          const upOut = dark ? "rgba(8, 153, 129, 0.22)" : "rgba(8, 153, 129, 0.20)";
+          const dnOut = dark ? "rgba(242, 54, 69, 0.22)" : "rgba(242, 54, 69, 0.20)";
 
-          // Value Area shaded backdrop
           const yVah = this.series.priceToCoordinate(vp.vahPrice);
           const yVal = this.series.priceToCoordinate(vp.valPrice);
           if (fillEnabled && yVah !== null && yVal !== null) {
-            ctx.fillStyle = hexToRgba(col, Math.min(0.25, fillAlpha * 0.7));
+            ctx.fillStyle = hexToRgba(vaCol, Math.min(0.28, fillAlpha * 0.8));
             ctx.fillRect(xLeft, Math.min(yVah, yVal), spanW, Math.abs(yVal - yVah));
           }
 
-          // Histogram bars anchored on left edge of the selected range
           for (let bi = 0; bi < vp.bins.length; bi += 1) {
             const b = vp.bins[bi];
             const yt = this.series.priceToCoordinate(b.high);
@@ -2553,10 +2982,9 @@
             }
           }
 
-          // VAH / VAL crisp boundary lines
           const extX = d.extendRight ? bounds.plotW : xRight;
           if (yVah !== null && yVal !== null) {
-            ctx.strokeStyle = hexToRgba(col, 0.8);
+            ctx.strokeStyle = hexToRgba(vaCol, 0.82);
             ctx.lineWidth = 1.1;
             ctx.setLineDash([4, 3]);
             ctx.beginPath();
@@ -2567,12 +2995,11 @@
             ctx.stroke();
           }
 
-          // POC highlighted amber line
           const yPoc = this.series.priceToCoordinate(vp.pocPrice);
           if (yPoc !== null && Number.isFinite(yPoc)) {
             const py = Math.round(yPoc) + 0.5;
-            ctx.strokeStyle = "#f59e0b";
-            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = pocCol;
+            ctx.lineWidth = Math.max(1.5, lw);
             ctx.setLineDash([]);
             ctx.beginPath();
             ctx.moveTo(xLeft, py);
@@ -2581,7 +3008,7 @@
             if (showLabel) {
               const pocLbl = "POC " + fmtPrice(vp.pocPrice) + " · VA " + fmtPrice(vp.valPrice) + "–" + fmtPrice(vp.vahPrice) + " · Vol " + fmtVol(vp.totalVol);
               const tagX = Math.max(6, Math.min(bounds.plotW - 260, xLeft + 6));
-              this._drawTag(ctx, tagX, Math.max(15, yPoc - 13), pocLbl, "#b45309", "#ffffff", fs - 1);
+              this._drawTag(ctx, tagX, Math.max(15, yPoc - 13), pocLbl, pocCol, "#ffffff", fs - 1, tagOpts);
             }
           }
         }
@@ -2593,60 +3020,65 @@
           const av = window.TechnicalIndicators.calcAnchoredVWAP(this.candles, startIdx);
           if (av.length >= 1) {
             ctx.save();
-            // Optional ±1σ bands when showMidline is enabled
-            if (d.showMidline && av.length >= 2) {
-              ctx.strokeStyle = hexToRgba(col, strokeAlpha * 0.45);
-              ctx.lineWidth = 1;
-              ctx.setLineDash([4, 4]);
-              for (let band = 0; band < 2; band += 1) {
-                const key = band === 0 ? "upper" : "lower";
-                ctx.beginPath();
-                let started = false;
-                for (let k = 0; k < av.length; k += 1) {
-                  const ax = this._logicalToX(av[k].idx);
-                  const ay = this.series.priceToCoordinate(av[k][key]);
-                  if (ax === null || ay === null) continue;
-                  if (!started) { ctx.moveTo(ax, ay); started = true; }
-                  else ctx.lineTo(ax, ay);
+            const bandCol = d.avwapBandColor || col;
+            if ((d.showMidline || d.avwapBand2) && av.length >= 2) {
+              const drawBand = (mult, alphaMul, dashArr) => {
+                ctx.strokeStyle = hexToRgba(bandCol, strokeAlpha * alphaMul);
+                ctx.lineWidth = 1;
+                ctx.setLineDash(dashArr);
+                for (let side = -1; side <= 1; side += 2) {
+                  ctx.beginPath();
+                  let started = false;
+                  for (let k = 0; k < av.length; k += 1) {
+                    const sd = Math.abs((av[k].upper || av[k].value) - av[k].value);
+                    const bv = av[k].value + side * sd * mult;
+                    const ax = this._logicalToX(av[k].idx);
+                    const ay = this.series.priceToCoordinate(bv);
+                    if (ax === null || ay === null) continue;
+                    if (!started) { ctx.moveTo(ax, ay); started = true; }
+                    else ctx.lineTo(ax, ay);
+                  }
+                  ctx.stroke();
                 }
-                ctx.stroke();
+              };
+              if (d.showMidline) drawBand(1, 0.5, [4, 4]);
+              if (d.avwapBand2) drawBand(2, 0.35, [2, 4]);
+            }
+
+            if (strokeOn) {
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = Math.max(1, lw);
+              this._applyLineDash(ctx, d.lineStyle);
+              ctx.beginPath();
+              let started = false;
+              let lastX = pts[0].x;
+              let lastY = pts[0].y;
+              let lastVal = av[av.length - 1].value;
+              for (let k = 0; k < av.length; k += 1) {
+                const ax = this._logicalToX(av[k].idx);
+                const ay = this.series.priceToCoordinate(av[k].value);
+                if (ax === null || ay === null) continue;
+                if (!started) { ctx.moveTo(ax, ay); started = true; }
+                else ctx.lineTo(ax, ay);
+                lastX = ax;
+                lastY = ay;
               }
-            }
+              ctx.stroke();
 
-            // Main Anchored VWAP line
-            ctx.strokeStyle = strokeCol;
-            ctx.lineWidth = Math.max(1, lw);
-            this._applyLineDash(ctx, d.lineStyle);
-            ctx.beginPath();
-            let started = false;
-            let lastX = pts[0].x;
-            let lastY = pts[0].y;
-            let lastVal = av[av.length - 1].value;
-            for (let k = 0; k < av.length; k += 1) {
-              const ax = this._logicalToX(av[k].idx);
-              const ay = this.series.priceToCoordinate(av[k].value);
-              if (ax === null || ay === null) continue;
-              if (!started) { ctx.moveTo(ax, ay); started = true; }
-              else ctx.lineTo(ax, ay);
-              lastX = ax;
-              lastY = ay;
-            }
-            ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.arc(pts[0].x, pts[0].y, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
 
-            // Anchor diamond marker
-            ctx.setLineDash([]);
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            ctx.arc(pts[0].x, pts[0].y, 4.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-
-            if (showLabel) {
-              const avLbl = (customNote ? (customNote + " · ") : "AVWAP ") + fmtPrice(lastVal);
-              const tagX = Math.max(6, Math.min(bounds.plotW - 140, Math.min(lastX + 6, bounds.plotW - 120)));
-              this._drawTag(ctx, tagX, Math.max(15, Math.min(bounds.plotH - 15, lastY)), avLbl, col, "#ffffff", fs - 1);
+              if (showLabel) {
+                const avLbl = (customNote ? (customNote + " · ") : "AVWAP ") + (showPrice ? fmtPrice(lastVal) : "");
+                const tagX = Math.max(6, Math.min(bounds.plotW - 140, Math.min(lastX + 6, bounds.plotW - 120)));
+                this._drawTag(ctx, tagX, Math.max(15, Math.min(bounds.plotH - 15, lastY)), avLbl.trim(), col, "#ffffff", fs - 1, tagOpts);
+              }
             }
             ctx.restore();
           }
@@ -2654,27 +3086,33 @@
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "callout" && pts.length >= 2) {
         ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        ctx.lineTo(pts[1].x, pts[1].y);
-        ctx.stroke();
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(pts[0].x, pts[0].y, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = col;
         ctx.fill();
 
         const label = String(d.text || "...");
-        ctx.font = "600 " + fs + "px " + CANVAS_FONT_STACK;
+        ctx.font = fontSlant + fontWeight + " " + fs + "px " + CANVAS_FONT_STACK;
         const padX = 8;
         const tw = Math.max(40, ctx.measureText(label).width + padX * 2);
         const bh = fs + 12;
-        drawRoundRect(ctx, Math.round(pts[1].x), Math.round(pts[1].y - bh / 2), Math.round(tw), Math.round(bh), 5);
-        ctx.fillStyle = dark ? "rgba(17, 22, 32, 0.95)" : "rgba(255, 255, 255, 0.97)";
-        ctx.fill();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-        ctx.fillStyle = dark ? "#f1f5fc" : "#0f172a";
+        drawRoundRect(ctx, Math.round(pts[1].x), Math.round(pts[1].y - bh / 2), Math.round(tw), Math.round(bh), Math.max(4, cornerRad));
+        if (fillEnabled) {
+          ctx.fillStyle = d.labelBgColor || (dark ? "rgba(18, 21, 28, 0.94)" : "rgba(255, 255, 255, 0.96)");
+          ctx.fill();
+        }
+        if (strokeOn) {
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = Math.max(1, lw * 0.8);
+          ctx.stroke();
+        }
+        ctx.fillStyle = d.textColor || (dark ? "#f2f4f8" : "#131722");
         ctx.textBaseline = "middle";
         ctx.fillText(label, Math.round(pts[1].x) + padX, Math.round(pts[1].y) + 0.5);
         if (isSelected) this._drawHandles(ctx, pts, col);
@@ -2691,17 +3129,19 @@
           if (d.extendLeft) { ax = pts[0].x - dxSeg * sc; ay = pts[0].y - dySeg * sc; }
           if (d.extendRight) { bx = pts[0].x + dxSeg * sc; by = pts[0].y + dySeg * sc; }
         }
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
         if (pts.length >= 3) {
           const dx = pts[1].x - pts[0].x || 1;
           const baseYAt2 = pts[0].y + (pts[1].y - pts[0].y) * ((pts[2].x - pts[0].x) / dx);
           const dy = pts[2].y - baseYAt2;
 
           if (fillEnabled) {
-            ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+            ctx.fillStyle = this._makeFillStyle(ctx, Math.min(ax, bx), Math.min(ay, ay + dy), Math.abs(dy), fillColBase, fillAlpha, useGrad);
             ctx.beginPath();
             ctx.moveTo(ax, ay);
             ctx.lineTo(bx, by);
@@ -2711,14 +3151,17 @@
             ctx.fill();
           }
 
-          ctx.beginPath();
-          ctx.moveTo(ax, ay + dy);
-          ctx.lineTo(bx, by + dy);
-          ctx.stroke();
+          if (strokeOn) {
+            ctx.beginPath();
+            ctx.moveTo(ax, ay + dy);
+            ctx.lineTo(bx, by + dy);
+            ctx.stroke();
+          }
 
           if (d.showMidline !== false) {
             ctx.save();
-            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = hexToRgba(midCol, strokeAlpha * 0.8);
+            this._applyLineDash(ctx, midStyle);
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(ax, ay + dy * 0.5);
@@ -2728,7 +3171,7 @@
           }
         }
         if (showLabel && customNote) {
-          this._drawTag(ctx, Math.max(4, pts[0].x + 6), Math.max(14, pts[0].y - 12), customNote, strokeCol, "#ffffff", fs - 1);
+          this._drawTag(ctx, Math.max(4, pts[0].x + 6), Math.max(14, pts[0].y - 12), customNote, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "rect" && pts.length >= 2) {
@@ -2737,14 +3180,24 @@
         const y = Math.min(pts[0].y, pts[1].y);
         const w = Math.max(2, rightX - x);
         const h = Math.abs(pts[1].y - pts[0].y);
-        if (fillEnabled) {
-          ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
-          ctx.fillRect(x, y, w, h);
+        if (cornerRad > 0) {
+          drawRoundRect(ctx, x, y, w, h, cornerRad);
+          if (fillEnabled) {
+            ctx.fillStyle = this._makeFillStyle(ctx, x, y, h, fillColBase, fillAlpha, useGrad);
+            ctx.fill();
+          }
+          if (strokeOn) ctx.stroke();
+        } else {
+          if (fillEnabled) {
+            ctx.fillStyle = this._makeFillStyle(ctx, x, y, h, fillColBase, fillAlpha, useGrad);
+            ctx.fillRect(x, y, w, h);
+          }
+          if (strokeOn) ctx.strokeRect(x, y, w, h);
         }
-        ctx.strokeRect(x, y, w, h);
         if (d.showMidline) {
           ctx.save();
-          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = hexToRgba(midCol, strokeAlpha * 0.8);
+          this._applyLineDash(ctx, midStyle);
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(x, y + h * 0.5);
@@ -2753,14 +3206,16 @@
           ctx.restore();
         }
         if (showLabel && customNote) {
-          this._drawTag(ctx, Math.max(4, Math.min(bounds.plotW - 140, x + 6)), h >= 22 ? (y + 12) : Math.max(14, y - 12), customNote, strokeCol, "#ffffff", fs - 1);
+          const ly = d.labelVAlign === "bottom" ? (y + h - 12) : d.labelVAlign === "middle" ? (y + h * 0.5) : (h >= 22 ? (y + 12) : Math.max(14, y - 12));
+          const lx = d.labelPos === "center" ? Math.max(4, x + w * 0.5 - 30) : d.labelPos === "right" ? Math.max(4, Math.min(bounds.plotW - 140, x + w - 80)) : Math.max(4, Math.min(bounds.plotW - 140, x + 6));
+          this._drawTag(ctx, lx, ly, customNote, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if ((d.type === "demand_zone" || d.type === "supply_zone") && pts.length >= 2) {
         const isDemand = d.type === "demand_zone";
-        const zoneCol = d.color || (isDemand ? "#0f6b1e" : "#b91c1c");
-        const zoneFillCol = d.fillColor || (isDemand ? "#15803d" : "#dc2626");
-        const zoneFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.24;
+        const zoneCol = d.color || (isDemand ? "#089981" : "#f23645");
+        const zoneFillCol = d.fillColor || (isDemand ? "#089981" : "#f23645");
+        const zoneFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.18;
         const extRight = d.extendRight !== false;
         const x1 = d.extendLeft ? 0 : Math.min(pts[0].x, pts[1].x);
         const x2 = extRight ? bounds.plotW : Math.max(pts[0].x, pts[1].x);
@@ -2771,31 +3226,40 @@
         const pTop = Math.max(d.points[0].price, d.points[1].price);
         const pBot = Math.min(d.points[0].price, d.points[1].price);
 
-        // Translucent fill between upper and lower boundary lines
         if (fillEnabled && zoneFillAlpha > 0) {
-          ctx.fillStyle = hexToRgba(zoneFillCol, zoneFillAlpha);
-          ctx.fillRect(x1, yTop, w, h);
+          ctx.fillStyle = this._makeFillStyle(ctx, x1, yTop, h, zoneFillCol, zoneFillAlpha, useGrad);
+          if (cornerRad > 0) {
+            drawRoundRect(ctx, x1, yTop, w, h, cornerRad);
+            ctx.fill();
+          } else {
+            ctx.fillRect(x1, yTop, w, h);
+          }
         }
 
-        // Crisp 1px Fib-style horizontal upper & lower boundary lines (extended right by default)
-        const yTopPx = Math.round(yTop) + 0.5;
-        const yBotPx = Math.round(yBot) + 0.5;
-        ctx.strokeStyle = hexToRgba(zoneCol, strokeAlpha);
-        ctx.lineWidth = lw;
-        this._applyLineDash(ctx, d.lineStyle);
-        ctx.beginPath();
-        ctx.moveTo(x1, yTopPx);
-        ctx.lineTo(x2, yTopPx);
-        ctx.moveTo(x1, yBotPx);
-        ctx.lineTo(x2, yBotPx);
-        ctx.stroke();
+        if (strokeOn) {
+          const yTopPx = Math.round(yTop) + 0.5;
+          const yBotPx = Math.round(yBot) + 0.5;
+          ctx.strokeStyle = hexToRgba(zoneCol, strokeAlpha);
+          ctx.lineWidth = lw;
+          this._applyLineDash(ctx, d.lineStyle);
+          if (cornerRad > 0) {
+            drawRoundRect(ctx, x1, yTop, w, h, cornerRad);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(x1, yTopPx);
+            ctx.lineTo(x2, yTopPx);
+            ctx.moveTo(x1, yBotPx);
+            ctx.lineTo(x2, yBotPx);
+            ctx.stroke();
+          }
+        }
 
-        // Optional 50% equilibrium midline
         if (d.showMidline) {
           const yMidPx = Math.round(yTop + h * 0.5) + 0.5;
           ctx.save();
-          ctx.strokeStyle = hexToRgba(zoneCol, strokeAlpha * 0.72);
-          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = hexToRgba(d.midlineColor || zoneCol, strokeAlpha * 0.78);
+          this._applyLineDash(ctx, midStyle);
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(x1, yMidPx);
@@ -2804,16 +3268,16 @@
           ctx.restore();
         }
 
-        // Reference-style parenthesized price labels: (8,299.08) above top line & inside above bottom line (no box)
         if (showLabel) {
           const align = (d.labelPos === "left" || d.labelPos === "center" || d.labelPos === "right") ? d.labelPos : "right";
-          const labelFontSize = Math.max(11, fs);
-          const priceFont = "600 " + labelFontSize + "px " + CANVAS_FONT_STACK;
+          const labelFontSize = Math.max(10, fs);
+          const priceFont = fontSlant + fontWeight + " " + labelFontSize + "px " + CANVAS_FONT_STACK;
           const isDefaultDemandCol = isDemand && (zoneCol.toLowerCase() === "#0f6b1e" || zoneCol.toLowerCase() === "#089981");
           const isDefaultSupplyCol = !isDemand && (zoneCol.toLowerCase() === "#b91c1c" || zoneCol.toLowerCase() === "#f23645");
-          const priceTextCol = dark
+          const autoTextCol = dark
             ? (isDefaultDemandCol ? "#4ade80" : isDefaultSupplyCol ? "#f87171" : zoneCol)
             : zoneCol;
+          const priceTextCol = d.textColor || autoTextCol;
           const fmtZonePrice = function (p) {
             if (!Number.isFinite(p)) return "—";
             const dec = Math.abs(p) >= 10 ? 2 : 3;
@@ -2850,15 +3314,15 @@
             ctx.restore();
           };
 
-          // Upper price cleanly above top border; lower price inside zone cleanly above bottom border
-          drawZonePriceText(fmtZonePrice(pTop), yTop, true);
-          drawZonePriceText(fmtZonePrice(pBot), yBot, h >= labelFontSize + 10);
+          if (showPrice) {
+            drawZonePriceText(fmtZonePrice(pTop), yTop, true);
+            drawZonePriceText(fmtZonePrice(pBot), yBot, h >= labelFontSize + 10);
+          }
 
-          // Show custom user note only if explicitly entered in settings
-          if (customNote && h >= 18) {
+          if (customNote && h >= 16) {
             ctx.save();
-            ctx.font = "600 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
-            const midY = yTop + h * 0.5;
+            ctx.font = fontSlant + fontWeight + " " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
+            const noteY = d.labelVAlign === "top" ? (yTop + 12) : d.labelVAlign === "bottom" ? (yBot - 12) : (yTop + h * 0.5);
             let tx;
             if (align === "left") {
               ctx.textAlign = "left";
@@ -2872,7 +3336,7 @@
             }
             ctx.textBaseline = "middle";
             ctx.fillStyle = priceTextCol;
-            ctx.fillText(customNote, tx, midY);
+            ctx.fillText(customNote, tx, noteY);
             ctx.restore();
           }
         }
@@ -2885,12 +3349,12 @@
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         if (fillEnabled) {
-          ctx.fillStyle = hexToRgba(fillColBase, fillAlpha);
+          ctx.fillStyle = this._makeFillStyle(ctx, cx - rx, cy - ry, ry * 2, fillColBase, fillAlpha, useGrad);
           ctx.fill();
         }
-        ctx.stroke();
+        if (strokeOn) ctx.stroke();
         if (showLabel && customNote) {
-          this._drawTag(ctx, Math.max(4, cx - 24), cy, customNote, strokeCol, "#ffffff", fs - 1);
+          this._drawTag(ctx, Math.max(4, cx - 24), cy, customNote, strokeCol, "#ffffff", fs - 1, tagOpts);
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
       } else if (d.type === "fib" && pts.length >= 2) {
@@ -2901,8 +3365,11 @@
         const p0 = d.reverseFib ? d.points[1].price : d.points[0].price;
         const p1 = d.reverseFib ? d.points[0].price : d.points[1].price;
         const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_RETRACE_LEVELS;
+        const showPct = d.fibShowPercent !== false;
+        const showFibPr = d.fibShowPrices !== false && showPrice;
+        const singleCol = Boolean(d.fibSingleColor);
+        const customCols = d.fibLevelColors && typeof d.fibLevelColors === "object" ? d.fibLevelColors : {};
 
-        // Guide diagonal
         ctx.save();
         ctx.setLineDash([3, 3]);
         ctx.lineWidth = 1;
@@ -2913,8 +3380,8 @@
         ctx.stroke();
         ctx.restore();
 
-        const levelColors = ["#787b86", "#ef5350", "#ff9800", "#4caf50", "#26a69a", "#2962ff", "#787b86", "#ab47bc", "#ec407a"];
-        ctx.font = "600 " + (fs - 1) + "px " + CANVAS_FONT_STACK;
+        const levelColors = ["#787b86", "#f23645", "#ff9800", "#4caf50", "#089981", "#2962ff", "#787b86", "#ab47bc", "#ec407a"];
+        ctx.font = fontSlant + fontWeight + " " + (fs - 1) + "px " + CANVAS_FONT_STACK;
         ctx.textBaseline = "bottom";
 
         for (let k = 0; k < lvls.length; k += 1) {
@@ -2922,35 +3389,43 @@
           const priceVal = p1 + (p0 - p1) * lvl;
           const y = this.series.priceToCoordinate(priceVal);
           if (y === null) continue;
-          const lc = levelColors[k % levelColors.length];
+          const lvlKey = String(lvl);
+          const lc = singleCol ? col : (customCols[lvlKey] || levelColors[k % levelColors.length]);
 
-          if (fillEnabled && k > 0 && lvl <= 1) {
+          if (fillEnabled && k > 0 && lvl <= 1.001) {
             const prevPrice = p1 + (p0 - p1) * lvls[k - 1];
             const prevY = this.series.priceToCoordinate(prevPrice);
             if (prevY !== null) {
               ctx.fillStyle = hexToRgba(lc, Math.min(0.4, fillAlpha * 0.5));
-              ctx.fillRect(x1, Math.min(y, prevY), Math.max(40, x2 - x1), Math.abs(y - prevY));
+              ctx.fillRect(x1, Math.min(y, prevY), Math.max(40, lineEndX - x1), Math.abs(y - prevY));
             }
           }
 
-          ctx.strokeStyle = hexToRgba(lc, strokeAlpha);
-          ctx.lineWidth = Math.max(1, lw);
-          this._applyLineDash(ctx, d.lineStyle);
-          ctx.beginPath();
-          ctx.moveTo(x1, y);
-          ctx.lineTo(lineEndX, y);
-          ctx.stroke();
+          if (strokeOn) {
+            ctx.strokeStyle = hexToRgba(lc, strokeAlpha);
+            ctx.lineWidth = Math.max(1, lw);
+            this._applyLineDash(ctx, d.lineStyle);
+            ctx.beginPath();
+            ctx.moveTo(x1, y);
+            ctx.lineTo(lineEndX, y);
+            ctx.stroke();
+          }
 
-          if (showLabel) {
+          if (showLabel && (showPct || showFibPr)) {
             ctx.save();
-            ctx.fillStyle = hexToRgba(lc, strokeAlpha);
+            ctx.fillStyle = d.textColor || hexToRgba(lc, strokeAlpha);
             ctx.textAlign = fibAlign;
             const lblX = fibAlign === "right"
               ? Math.min(bounds.plotW - 6, lineEndX - 6)
               : fibAlign === "center"
                 ? (x1 + lineEndX) * 0.5
                 : (x1 + 4);
-            ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(priceVal) + ")", lblX, y - 2);
+            const txt = showPct && showFibPr
+              ? (lvl.toFixed(3) + " (" + fmtPrice(priceVal) + ")")
+              : showPct
+                ? lvl.toFixed(3)
+                : fmtPrice(priceVal);
+            ctx.fillText(txt, lblX, y - 2);
             ctx.restore();
           }
         }
@@ -2975,7 +3450,12 @@
           const xEnd = d.extendRight ? bounds.plotW : Math.min(bounds.plotW - 10, Math.max(pts[2].x + 160, bounds.plotW * 0.92));
           const fibAlign = (d.labelPos === "left" || d.labelPos === "center" || d.labelPos === "right") ? d.labelPos : "left";
           const lvls = Array.isArray(d.fibLevels) && d.fibLevels.length ? d.fibLevels : FIB_EXT_LEVELS;
-          ctx.font = "600 " + (fs - 1) + "px " + CANVAS_FONT_STACK;
+          const showPct = d.fibShowPercent !== false;
+          const showFibPr = d.fibShowPrices !== false && showPrice;
+          const singleCol = Boolean(d.fibSingleColor);
+          const customCols = d.fibLevelColors && typeof d.fibLevelColors === "object" ? d.fibLevelColors : {};
+          const levelColors = ["#787b86", "#089981", "#2962ff", "#ff9800", "#f23645", "#ab47bc"];
+          ctx.font = fontSlant + fontWeight + " " + (fs - 1) + "px " + CANVAS_FONT_STACK;
           ctx.textBaseline = "bottom";
 
           for (let k = 0; k < lvls.length; k += 1) {
@@ -2983,23 +3463,31 @@
             const val = p2 + diff * lvl;
             const y = this.series.priceToCoordinate(val);
             if (y === null) continue;
-            ctx.strokeStyle = strokeCol;
-            ctx.lineWidth = Math.max(1, lw);
-            this._applyLineDash(ctx, d.lineStyle);
-            ctx.beginPath();
-            ctx.moveTo(xStart, y);
-            ctx.lineTo(xEnd, y);
-            ctx.stroke();
-            if (showLabel) {
+            const lc = singleCol ? col : (customCols[String(lvl)] || levelColors[k % levelColors.length]);
+            if (strokeOn) {
+              ctx.strokeStyle = hexToRgba(lc, strokeAlpha);
+              ctx.lineWidth = Math.max(1, lw);
+              this._applyLineDash(ctx, d.lineStyle);
+              ctx.beginPath();
+              ctx.moveTo(xStart, y);
+              ctx.lineTo(xEnd, y);
+              ctx.stroke();
+            }
+            if (showLabel && (showPct || showFibPr)) {
               ctx.save();
-              ctx.fillStyle = strokeCol;
+              ctx.fillStyle = d.textColor || hexToRgba(lc, strokeAlpha);
               ctx.textAlign = fibAlign;
               const lblX = fibAlign === "right"
                 ? Math.min(bounds.plotW - 6, xEnd - 6)
                 : fibAlign === "center"
                   ? (xStart + xEnd) * 0.5
                   : (xStart + 4);
-              ctx.fillText(lvl.toFixed(3) + " (" + fmtPrice(val) + ")", lblX, y - 2);
+              const txt = showPct && showFibPr
+                ? (lvl.toFixed(3) + " (" + fmtPrice(val) + ")")
+                : showPct
+                  ? lvl.toFixed(3)
+                  : fmtPrice(val);
+              ctx.fillText(txt, lblX, y - 2);
               ctx.restore();
             }
           }
@@ -3017,28 +3505,36 @@
         const yTarget = pts[1].y;
         const yStop = pts[2].y;
         const posFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.22;
+        const profCol = d.profitColor || "#089981";
+        const stpCol = d.stopColor || "#f23645";
+        const entCol = d.entryColor || (dark ? "#d1d4dc" : "#1c2026");
 
-        // Profit zone (green)
+        const pTopY = Math.min(yEntry, yTarget);
+        const pH = Math.abs(yTarget - yEntry);
         if (fillEnabled) {
-          ctx.fillStyle = "rgba(38, 166, 154, " + posFillAlpha + ")";
-          ctx.fillRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
+          ctx.fillStyle = this._makeFillStyle(ctx, left, pTopY, pH, profCol, posFillAlpha, useGrad);
+          ctx.fillRect(left, pTopY, width, pH);
         }
-        ctx.strokeStyle = hexToRgba("#26a69a", strokeAlpha);
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([]);
-        ctx.strokeRect(left, Math.min(yEntry, yTarget), width, Math.abs(yTarget - yEntry));
+        if (strokeOn) {
+          ctx.strokeStyle = hexToRgba(profCol, strokeAlpha);
+          ctx.lineWidth = Math.max(1, lw * 0.8);
+          ctx.setLineDash([]);
+          ctx.strokeRect(left, pTopY, width, pH);
+        }
 
-        // Risk zone (red)
+        const sTopY = Math.min(yEntry, yStop);
+        const sH = Math.abs(yStop - yEntry);
         if (fillEnabled) {
-          ctx.fillStyle = "rgba(239, 83, 80, " + posFillAlpha + ")";
-          ctx.fillRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
+          ctx.fillStyle = this._makeFillStyle(ctx, left, sTopY, sH, stpCol, posFillAlpha, useGrad);
+          ctx.fillRect(left, sTopY, width, sH);
         }
-        ctx.strokeStyle = hexToRgba("#ef5350", strokeAlpha);
-        ctx.strokeRect(left, Math.min(yEntry, yStop), width, Math.abs(yStop - yEntry));
+        if (strokeOn) {
+          ctx.strokeStyle = hexToRgba(stpCol, strokeAlpha);
+          ctx.strokeRect(left, sTopY, width, sH);
+        }
 
-        // Entry middle line
-        ctx.strokeStyle = dark ? "#d1d4dc" : "#1c2026";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = entCol;
+        ctx.lineWidth = Math.max(1.4, lw);
         ctx.beginPath();
         ctx.moveTo(left, yEntry);
         ctx.lineTo(left + width, yEntry);
@@ -3051,7 +3547,6 @@
           const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
           const riskPctMove = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
 
-          // Built-in Position Size & Risk Calculator
           const cap = (typeof d.capital === "number" && Number.isFinite(d.capital) && d.capital > 0) ? d.capital : this.riskConfig.capital;
           const rPct = (typeof d.riskPct === "number" && Number.isFinite(d.riskPct) && d.riskPct > 0) ? d.riskPct : this.riskConfig.riskPct;
           const riskAmt = cap * (rPct / 100);
@@ -3073,9 +3568,9 @@
             : ("R:R " + rr + " | Entry " + fmtPrice(entry) + " | " + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
 
           const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
-          this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, "#167a63", "#ffffff", fs - 1);
-          this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, "#b91c1c", "#ffffff", fs - 1);
-          this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff", fs - 1);
+          this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, profCol, "#ffffff", fs - 1, tagOpts);
+          this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, stpCol, "#ffffff", fs - 1, tagOpts);
+          this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff", fs - 1, tagOpts);
         }
 
         if (isSelected) this._drawHandles(ctx, pts, col);
@@ -3088,7 +3583,7 @@
         const pct = d.points[0].price > 0 ? (diff / d.points[0].price) * 100 : 0;
         const bars = Math.abs(Math.round(this._resolveLogical(d.points[1]) - this._resolveLogical(d.points[0])));
         const up = diff >= 0;
-        const boxCol = up ? "#26a69a" : "#ef5350";
+        const boxCol = up ? "#089981" : "#f23645";
 
         ctx.fillStyle = hexToRgba(boxCol, 0.16);
         ctx.fillRect(x, y, w, h);
@@ -3105,29 +3600,36 @@
         this._drawTag(ctx, tagX, tagY, label, boxCol, "#ffffff");
         if (isSelected && !isDraft) this._drawHandles(ctx, pts, boxCol);
       } else if ((d.type === "polyline" || d.type === "brush") && pts.length >= 2) {
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let k = 1; k < pts.length; k += 1) {
-          ctx.lineTo(pts[k].x, pts[k].y);
+        if (strokeOn) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k += 1) {
+            ctx.lineTo(pts[k].x, pts[k].y);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
         if (isSelected && d.type === "polyline") this._drawHandles(ctx, pts, col);
       } else if (d.type === "text" && pts.length >= 1) {
         const label = String(d.text || "");
-        ctx.font = "600 " + fs + "px " + CANVAS_FONT_STACK;
-        const padX = 8;
+        const lStyle = d.labelStyle || "pill";
+        ctx.font = fontSlant + fontWeight + " " + fs + "px " + CANVAS_FONT_STACK;
+        const padX = lStyle === "clean" ? 4 : 8;
         const tw = ctx.measureText(label).width + padX * 2;
         const bh = fs + 11;
-        drawRoundRect(ctx, Math.round(pts[0].x), Math.round(pts[0].y - bh / 2), Math.round(tw), Math.round(bh), 5);
-        if (fillEnabled) {
-          ctx.fillStyle = dark ? "rgba(17, 22, 32, " + Math.max(0.45, strokeAlpha * 0.94) + ")" : "rgba(255, 255, 255, " + Math.max(0.45, strokeAlpha * 0.96) + ")";
-          ctx.fill();
+        if (lStyle !== "clean") {
+          drawRoundRect(ctx, Math.round(pts[0].x), Math.round(pts[0].y - bh / 2), Math.round(tw), Math.round(bh), Math.max(4, cornerRad));
+          if (fillEnabled) {
+            ctx.fillStyle = d.labelBgColor || (dark ? "rgba(18, 21, 28, " + Math.max(0.45, strokeAlpha * 0.94) + ")" : "rgba(255, 255, 255, " + Math.max(0.45, strokeAlpha * 0.96) + ")");
+            ctx.fill();
+          }
+          if (strokeOn) {
+            ctx.strokeStyle = isSelected || lStyle === "outlined" ? strokeCol : (dark ? "#2b303c" : "#cbd5e1");
+            ctx.lineWidth = isSelected ? 1.4 : 1;
+            ctx.setLineDash([]);
+            ctx.stroke();
+          }
         }
-        ctx.strokeStyle = isSelected ? strokeCol : (dark ? "#334155" : "#cbd5e1");
-        ctx.lineWidth = isSelected ? 1.4 : 1;
-        ctx.setLineDash([]);
-        ctx.stroke();
-        ctx.fillStyle = strokeCol;
+        ctx.fillStyle = d.textColor || strokeCol;
         ctx.textBaseline = "middle";
         ctx.fillText(label, Math.round(pts[0].x) + padX, Math.round(pts[0].y) + 0.5);
         if (isSelected) this._drawHandles(ctx, pts, col);

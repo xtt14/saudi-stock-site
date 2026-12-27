@@ -1,7 +1,7 @@
 /* ZeroGreed Charts Service Worker — Smart Edge Cache (SWR) + PWA + Standard Web Push */
 "use strict";
 
-const STATIC_CACHE = "zerogreed-static-v2";
+const STATIC_CACHE = "zerogreed-static-v4";
 const DATA_CACHE = "zerogreed-data-v2";
 const MAX_DATA_ENTRIES = 200;
 

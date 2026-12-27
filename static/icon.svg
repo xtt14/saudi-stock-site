@@ -1,11 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="22" fill="#131722"/>
-  <rect x="6" y="6" width="116" height="116" rx="18" fill="none" stroke="#242936" stroke-width="3"/>
-  <line x1="34" y1="30" x2="34" y2="96" stroke="#ef5350" stroke-width="4" stroke-linecap="round"/>
-  <rect x="26" y="46" width="16" height="32" rx="2" fill="#ef5350"/>
-  <line x1="64" y1="34" x2="64" y2="98" stroke="#26a69a" stroke-width="4" stroke-linecap="round"/>
-  <rect x="56" y="48" width="16" height="34" rx="2" fill="#26a69a"/>
-  <line x1="94" y1="22" x2="94" y2="82" stroke="#26a69a" stroke-width="4" stroke-linecap="round"/>
-  <rect x="86" y="34" width="16" height="32" rx="2" fill="#26a69a"/>
-  <path d="M22 92 L58 64 L80 72 L106 30" fill="none" stroke="#2962ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="zg-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171b26"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <linearGradient id="zg-accent" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2962ff"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#zg-bg)"/>
+  <rect x="3" y="3" width="122" height="122" rx="25" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2.5"/>
+  <!-- Minimal Precision Candlesticks -->
+  <line x1="36" y1="34" x2="36" y2="94" stroke="#f23645" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="28" y="48" width="16" height="30" rx="3.5" fill="#f23645"/>
+  <line x1="64" y1="28" x2="64" y2="92" stroke="#089981" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="56" y="44" width="16" height="32" rx="3.5" fill="#089981"/>
+  <line x1="92" y1="22" x2="92" y2="76" stroke="#089981" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="84" y="34" width="16" height="28" rx="3.5" fill="#089981"/>
+  <!-- Precision Breakout Trend Arc -->
+  <path d="M24 94 L56 66 L76 74 L104 32" fill="none" stroke="url(#zg-accent)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="104" cy="32" r="6" fill="#38bdf8"/>
 </svg>

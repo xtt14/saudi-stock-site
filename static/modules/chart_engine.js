@@ -43,12 +43,38 @@
     return "rgba(38,166,154," + alpha + ")";
   }
 
+  function lineStyleNum(name) {
+    if (name === "dotted") return 1;
+    if (name === "dashed") return 2;
+    if (name === "large_dashed") return 3;
+    return 0;
+  }
+
   function primarySeriesSpec(cs, areaAlpha) {
-    const topA = typeof areaAlpha === "number" ? areaAlpha : 0.28;
+    const topA = typeof cs.areaOpacity === "number" ? cs.areaOpacity : (typeof areaAlpha === "number" ? areaAlpha : 0.28);
+    const lw = Math.max(1, Math.min(4, Number(cs.lineWidth) || 2));
+    const common = {
+      priceLineVisible: cs.lastPriceLine !== false,
+      lastValueVisible: cs.lastPriceLabel !== false,
+      priceLineWidth: Math.max(1, Math.min(3, Number(cs.lastPriceLineWidth) || 1)),
+      priceLineStyle: lineStyleNum(cs.lastPriceLineStyle || "dashed"),
+    };
+    if (cs.useCustomLastPriceColor && cs.lastPriceLineColor) {
+      common.priceLineColor = cs.lastPriceLineColor;
+    } else {
+      common.priceLineColor = "";
+    }
+    const prec = Number(cs.pricePrecision);
+    if (cs.pricePrecision && cs.pricePrecision !== "auto" && Number.isFinite(prec) && prec >= 0 && prec <= 6) {
+      common.priceFormat = { type: "price", precision: prec, minMove: Math.pow(10, -prec) };
+    } else {
+      common.priceFormat = { type: "price", precision: 2, minMove: 0.01 };
+    }
+
     if (cs.chartType === "hollow") {
       return {
         kind: "candlestick",
-        options: {
+        options: Object.assign({}, common, {
           upColor: "transparent",
           downColor: cs.downColor,
           borderVisible: true,
@@ -57,46 +83,42 @@
           wickVisible: cs.wickVisible,
           wickUpColor: cs.wickUpColor,
           wickDownColor: cs.wickDownColor,
-          priceLineVisible: cs.lastPriceLine,
-        },
+        }),
       };
     }
     if (cs.chartType === "bars") {
       return {
         kind: "bar",
-        options: {
+        options: Object.assign({}, common, {
           upColor: cs.upColor,
           downColor: cs.downColor,
           thinBars: false,
-          priceLineVisible: cs.lastPriceLine,
-        },
+        }),
       };
     }
     if (cs.chartType === "line") {
       return {
         kind: "line",
-        options: {
+        options: Object.assign({}, common, {
           color: cs.upColor,
-          lineWidth: 2,
-          priceLineVisible: cs.lastPriceLine,
-        },
+          lineWidth: lw,
+        }),
       };
     }
     if (cs.chartType === "area") {
       return {
         kind: "area",
-        options: {
+        options: Object.assign({}, common, {
           lineColor: cs.upColor,
           topColor: hexToRgba(cs.upColor, topA),
-          bottomColor: hexToRgba(cs.upColor, 0.02),
-          lineWidth: 2,
-          priceLineVisible: cs.lastPriceLine,
-        },
+          bottomColor: hexToRgba(cs.upColor, 0.01),
+          lineWidth: lw,
+        }),
       };
     }
     return {
       kind: "candlestick",
-      options: {
+      options: Object.assign({}, common, {
         upColor: cs.upColor,
         downColor: cs.downColor,
         borderVisible: cs.borderVisible,
@@ -105,8 +127,7 @@
         wickVisible: cs.wickVisible,
         wickUpColor: cs.wickUpColor,
         wickDownColor: cs.wickDownColor,
-        priceLineVisible: cs.lastPriceLine,
-      },
+      }),
     };
   }
 
@@ -164,5 +185,6 @@
     applyPrimarySeriesOptions: applyPrimarySeriesOptions,
     syncWatermark: syncWatermark,
     hexToRgba: hexToRgba,
+    lineStyleNum: lineStyleNum,
   };
 })();

@@ -594,9 +594,9 @@
     };
   }
 
-  function calcVolumeHistogram(candles, dark) {
-    const upCol = dark ? "rgba(38, 166, 154, 0.34)" : "rgba(15, 123, 85, 0.28)";
-    const dnCol = dark ? "rgba(239, 83, 80, 0.34)" : "rgba(201, 42, 42, 0.28)";
+  function calcVolumeHistogram(candles, dark, customCols) {
+    const upCol = (customCols && customCols.upColor) || (dark ? "rgba(8, 153, 129, 0.34)" : "rgba(8, 153, 129, 0.28)");
+    const dnCol = (customCols && customCols.downColor) || (dark ? "rgba(242, 54, 69, 0.34)" : "rgba(220, 38, 38, 0.28)");
     const out = [];
     for (let i = 0; i < candles.length; i += 1) {
       const c = candles[i];

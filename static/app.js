@@ -23,40 +23,108 @@
   const CSS_COLOR_RE = /^(#[0-9a-fA-F]{6}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/;
   const VALID_CHART_TYPES = new Set(["candles", "hollow", "heikin_ashi", "bars", "line", "area"]);
   const VALID_PRICE_MODES = new Set(["normal", "log", "percent"]);
-  const VALID_UI_SCALES = [0.95, 1, 1.08, 1.16];
+  const VALID_UI_SCALES = [0.9, 0.95, 1, 1.08, 1.16];
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const DEFAULT_CHART_SETTINGS = {
+    // Tab 1: Symbol, Candles & Volume
     chartType: "candles",
-    upColor: "#1fb89a",
-    downColor: "#f05454",
+    upColor: "#089981",
+    downColor: "#f23645",
     borderVisible: true,
-    borderUpColor: "#1fb89a",
-    borderDownColor: "#f05454",
+    borderUpColor: "#089981",
+    borderDownColor: "#f23645",
     wickVisible: true,
-    wickUpColor: "#1fb89a",
-    wickDownColor: "#f05454",
+    wickUpColor: "#089981",
+    wickDownColor: "#f23645",
+    lineWidth: 2,
+    areaOpacity: 28,
     lastPriceLine: true,
+    lastPriceLabel: true,
+    lastPriceLineStyle: "dashed",
+    useCustomLastPriceColor: false,
+    lastPriceLineColor: "#2962ff",
+    highLowLines: false,
+    useCustomVolColors: false,
+    volUpColor: "rgba(8, 153, 129, 0.42)",
+    volDownColor: "rgba(242, 54, 69, 0.42)",
+    volHeight: 18,
+    // Tab 2: Status Line / Legend
+    showHeadline: true,
+    showOhlc: true,
+    showBarChange: true,
+    showVolLegend: true,
+    showIndLegend: true,
+    legendBackdrop: false,
+    legendFontSize: 12,
+    // Tab 3: Scales & Axes
     priceMode: "normal",
+    scalePos: "right",
+    pricePrecision: "auto",
     autoScale: true,
     invertScale: false,
+    priceAxisBorder: true,
+    timeAxisBorder: true,
+    wheelZoom: true,
     rightOffset: 8,
     marginTop: 8,
     marginBottom: 8,
     barSpacing: 8,
+    // Tab 4: Canvas, Grid, Crosshair & UI
+    accentColor: "#2962ff",
     useCustomBg: false,
-    bgColor: "#0a0e16",
+    bgType: "solid",
+    bgColor: "#0e1117",
+    bgColor2: "#141923",
     vertGrid: true,
     horzGrid: true,
+    gridStyle: "solid",
     useCustomGrid: false,
-    gridColor: "#161d2b",
+    gridColor: "rgba(255, 255, 255, 0.045)",
+    crosshairMode: "normal",
     crosshairMagnet: false,
+    crosshairStyle: "dashed",
+    crosshairColor: "rgba(148, 163, 184, 0.65)",
+    useCustomAxis: false,
+    axisTextColor: "#9aa0ae",
+    axisBorderColor: "#1f2430",
     watermark: false,
+    watermarkColor: "rgba(209, 218, 236, 0.06)",
+    watermarkSize: 44,
     chartFontSize: 12,
     uiScale: 1,
+    panelRadius: "balanced",
+    uiDensity: "standard",
+    // Tab 5: Drawings Studio Defaults
+    drawColor: "#2962ff",
+    drawFillColor: "rgba(41, 98, 255, 0.14)",
+    drawWidth: 2,
+    drawLineStyle: "solid",
+    drawDemandColor: "#089981",
+    drawSupplyColor: "#f23645",
+    drawStayMode: false,
+    drawMagnetMode: "weak",
+    drawMagnetRadius: 24,
+    drawHandleSize: 5,
+    drawSyncScope: "all",
+    drawExtendRight: false,
+    drawShowMidline: false,
+    drawAutoProps: true,
+    drawShowLabels: true,
+    drawLabelStyle: "pill",
+    drawLabelPos: "right",
+    drawFontSize: 12,
+    drawFibMode: "multi",
+    // Tab 6: Workspace & Panels
+    showWatchlist: true,
+    showDetails: true,
+    showFinancials: true,
+    showBreadth: true,
+    showDrawBar: true,
+    showFavBar: true,
+    showBottomBar: true,
     riskCapital: 100000,
     riskPct: 1,
-    showFavBar: true,
     favTools: DEFAULT_FAV_TOOLS.slice(),
     drawTemplates: [],
   };
@@ -65,21 +133,21 @@
     white_ink: {
       theme: "light",
       chartType: "hollow",
-      upColor: "#111111", downColor: "#111111",
-      borderVisible: true, borderUpColor: "#111111", borderDownColor: "#111111",
-      wickVisible: true, wickUpColor: "#111111", wickDownColor: "#111111",
-      useCustomBg: true, bgColor: "#ffffff",
+      upColor: "#131722", downColor: "#131722",
+      borderVisible: true, borderUpColor: "#131722", borderDownColor: "#131722",
+      wickVisible: true, wickUpColor: "#131722", wickDownColor: "#131722",
+      useCustomBg: true, bgType: "solid", bgColor: "#ffffff", bgColor2: "#f8fafc",
       useCustomGrid: false, gridColor: "#eef2f7",
       vertGrid: false, horzGrid: false,
       watermark: true,
     },
     pro: {
       theme: "dark",
-      upColor: "#1fb89a", downColor: "#f05454",
-      borderUpColor: "#1fb89a", borderDownColor: "#f05454",
-      wickUpColor: "#1fb89a", wickDownColor: "#f05454",
-      useCustomBg: false, bgColor: "#0b1019",
-      useCustomGrid: false, gridColor: "#161d2b",
+      upColor: "#089981", downColor: "#f23645",
+      borderUpColor: "#089981", borderDownColor: "#f23645",
+      wickUpColor: "#089981", wickDownColor: "#f23645",
+      useCustomBg: false, bgType: "solid", bgColor: "#0e1117", bgColor2: "#141923",
+      useCustomGrid: false, gridColor: "rgba(255, 255, 255, 0.045)",
       vertGrid: true, horzGrid: true,
     },
     oled: {
@@ -87,8 +155,8 @@
       upColor: "#22d3aa", downColor: "#ff5c6c",
       borderUpColor: "#22d3aa", borderDownColor: "#ff5c6c",
       wickUpColor: "#22d3aa", wickDownColor: "#ff5c6c",
-      useCustomBg: true, bgColor: "#04060a",
-      useCustomGrid: true, gridColor: "#111622",
+      useCustomBg: true, bgType: "solid", bgColor: "#030407", bgColor2: "#090c12",
+      useCustomGrid: true, gridColor: "rgba(255, 255, 255, 0.04)",
       vertGrid: true, horzGrid: true,
     },
     classic: {
@@ -96,7 +164,7 @@
       upColor: "#26a69a", downColor: "#ef5350",
       borderUpColor: "#26a69a", borderDownColor: "#ef5350",
       wickUpColor: "#26a69a", wickDownColor: "#ef5350",
-      useCustomBg: true, bgColor: "#131722",
+      useCustomBg: true, bgType: "solid", bgColor: "#131722", bgColor2: "#1a2030",
       useCustomGrid: true, gridColor: "#1e222d",
       vertGrid: true, horzGrid: true,
     },
@@ -105,18 +173,18 @@
       upColor: "#34d399", downColor: "#fb7185",
       borderUpColor: "#34d399", borderDownColor: "#fb7185",
       wickUpColor: "#34d399", wickDownColor: "#fb7185",
-      useCustomBg: true, bgColor: "#081214",
+      useCustomBg: true, bgType: "solid", bgColor: "#081214", bgColor2: "#0d1c20",
       useCustomGrid: true, gridColor: "#122429",
       vertGrid: false, horzGrid: true,
     },
     light: {
       theme: "light",
       chartType: "candles",
-      upColor: "#0d9488", downColor: "#dc2626",
-      borderUpColor: "#0d9488", borderDownColor: "#dc2626",
-      wickUpColor: "#0d9488", wickDownColor: "#dc2626",
-      useCustomBg: false, bgColor: "#ffffff",
-      useCustomGrid: false, gridColor: "#eef2f7",
+      upColor: "#089981", downColor: "#f23645",
+      borderUpColor: "#089981", borderDownColor: "#f23645",
+      wickUpColor: "#089981", wickDownColor: "#f23645",
+      useCustomBg: false, bgType: "solid", bgColor: "#ffffff", bgColor2: "#f4f7fb",
+      useCustomGrid: false, gridColor: "#eef1f6",
       vertGrid: true, horzGrid: true,
     },
   };
@@ -171,54 +239,55 @@
   const COLOR_SWATCHES = [
     { hex: "#2962ff", cls: "swatch-blue", label: "Blue" },
     { hex: "#f59e0b", cls: "swatch-amber", label: "Amber" },
-    { hex: "#26a69a", cls: "swatch-teal", label: "Teal" },
-    { hex: "#ef5350", cls: "swatch-red", label: "Red" },
+    { hex: "#089981", cls: "swatch-teal", label: "Teal" },
+    { hex: "#f23645", cls: "swatch-red", label: "Red" },
     { hex: "#ab47bc", cls: "swatch-purple", label: "Purple" },
     { hex: "#e2e8f0", cls: "swatch-white", label: "White" },
     { hex: "#9aa0ae", cls: "swatch-gray", label: "Gray" },
   ];
 
+  // Crisp 24x24 TradingView-style vector drawing & action icons
   const TOOLBAR_SPEC = [
-    { kind: "tool", id: "cursor", paths: ["M5 3l11 8-5 1.5L9 18 5 3z"] },
+    { kind: "tool", id: "cursor", paths: ["M12 3v6", "M12 15v6", "M3 12h6", "M15 12h6"], circles: [[12, 12, 1.3]] },
     { kind: "sep" },
-    { kind: "tool", id: "trendline", paths: ["M4 17L17 4"], circles: [[4, 17, 1.5], [17, 4, 1.5]] },
-    { kind: "tool", id: "ray", paths: ["M4 17L19 2", "M14 2h5v5"], circles: [[4, 17, 1.5]] },
-    { kind: "tool", id: "extended", paths: ["M2 19L19 2"], circles: [[7.5, 13.5, 1.4], [13.5, 7.5, 1.4]] },
-    { kind: "tool", id: "arrow", paths: ["M4 17L17 4", "M11 4h6v6"] },
-    { kind: "tool", id: "hline", paths: ["M2 10.5h17"], circles: [[10.5, 10.5, 1.5]] },
-    { kind: "tool", id: "hray", paths: ["M5 10.5h14"], circles: [[5, 10.5, 1.5]] },
-    { kind: "tool", id: "vline", paths: ["M10.5 2v17"], circles: [[10.5, 10.5, 1.5]] },
-    { kind: "tool", id: "channel", paths: ["M3 14L15 4", "M6 18L18 8", "M4.5 16L16.5 6"] },
-    { kind: "tool", id: "pitchfork", paths: ["M3 17l7-7", "M7 6l11-2", "M10 10l9-2", "M13 14l6-1"] },
+    { kind: "tool", id: "trendline", paths: ["M6.5 17.5L17.5 6.5"], circles: [[5, 19, 2], [19, 5, 2]] },
+    { kind: "tool", id: "ray", paths: ["M6.5 17.5L20 4", "M14 4h6v6"], circles: [[5, 19, 2]] },
+    { kind: "tool", id: "extended", paths: ["M3 21L21 3"], circles: [[8.5, 15.5, 1.8], [15.5, 8.5, 1.8]] },
+    { kind: "tool", id: "arrow", paths: ["M5 19L19 5", "M11.5 5H19v7.5"] },
+    { kind: "tool", id: "hline", paths: ["M3 12h7", "M14 12h7"], circles: [[12, 12, 2]] },
+    { kind: "tool", id: "hray", paths: ["M8 12h13"], circles: [[6, 12, 2]] },
+    { kind: "tool", id: "vline", paths: ["M12 3v7", "M12 14v7"], circles: [[12, 12, 2]] },
+    { kind: "tool", id: "channel", paths: ["M3.5 14.5L16.5 4.5", "M7.5 19.5L20.5 9.5"], dashPaths: ["M5.5 17L18.5 7"] },
+    { kind: "tool", id: "pitchfork", paths: ["M4 19l8-8", "M8 7l12-3", "M12 11l9-2.2", "M15.5 15.5l5.5-1.3"], circles: [[4, 19, 1.5]] },
     { kind: "sep" },
-    { kind: "tool", id: "fib", paths: ["M3 4h15", "M3 8.5h15", "M3 13h15", "M3 17.5h15"] },
-    { kind: "tool", id: "fib_ext", paths: ["M3 16l5-9 4 5 6-8", "M11 6h8", "M11 10h8"] },
+    { kind: "tool", id: "fib", paths: ["M3.5 5h17", "M3.5 9.7h17", "M3.5 14.3h17", "M3.5 19h17"], circles: [[6, 5, 1.3], [18, 19, 1.3]] },
+    { kind: "tool", id: "fib_ext", paths: ["M3.5 18l5-10 4 5.5 7.5-9"], dashPaths: ["M12 7h9", "M12 12h9"] },
     { kind: "sep" },
-    { kind: "tool", id: "demand_zone", paths: ["M3 5.5h14", "M3 15.5h14", "M3 5.5v10", "M10 13.5v-5.5", "M7.5 10.5L10 8l2.5 2.5"] },
-    { kind: "tool", id: "supply_zone", paths: ["M3 5.5h14", "M3 15.5h14", "M3 5.5v10", "M10 7.5v5.5", "M7.5 10.5L10 13l2.5-2.5"] },
-    { kind: "tool", id: "rect", paths: ["M4 5h13v11H4z"] },
-    { kind: "tool", id: "triangle", paths: ["M10.5 4L18 17H3z"] },
-    { kind: "tool", id: "ellipse", ellipses: [[10.5, 10.5, 7, 5]] },
-    { kind: "tool", id: "polyline", paths: ["M3 15l4-7 4 5 4-8 3 4"] },
-    { kind: "tool", id: "brush", paths: ["M4 16c2-5 4-5 6 0s4 2 7-9"] },
-    { kind: "tool", id: "text", paths: ["M4 5h13", "M10.5 5v12", "M8 17h5"] },
-    { kind: "tool", id: "callout", paths: ["M4 16l4-5h10V4H6v7"] },
+    { kind: "tool", id: "demand_zone", paths: ["M4 6h16", "M4 18h16", "M4 6v12", "M12 15.5V9.5", "M9.2 12.2L12 9.2l2.8 3"] },
+    { kind: "tool", id: "supply_zone", paths: ["M4 6h16", "M4 18h16", "M4 6v12", "M12 8.5v6", "M9.2 11.8L12 14.8l2.8-3"] },
+    { kind: "tool", id: "rect", rects: [[4.5, 6, 15, 12, 2]], circles: [[4.5, 6, 1.4], [19.5, 18, 1.4]] },
+    { kind: "tool", id: "triangle", paths: ["M12 4.5L20 19H4z"] },
+    { kind: "tool", id: "ellipse", ellipses: [[12, 12, 8.2, 5.8]] },
+    { kind: "tool", id: "polyline", paths: ["M3.5 17l4.5-8 4 5.5 4.5-9 4 5"], circles: [[3.5, 17, 1.3], [8, 9, 1.3], [12, 14.5, 1.3], [16.5, 5.5, 1.3]] },
+    { kind: "tool", id: "brush", paths: ["M18.5 3.5a2.1 2.1 0 0 1 2 2.8L11 16l-4.5 1.5L8 13l10.5-9.5z", "M4 20c1.5-1.5 3-1 4.5 0"] },
+    { kind: "tool", id: "text", paths: ["M5 6V4.5h14V6", "M12 4.5v15", "M9 19.5h6"] },
+    { kind: "tool", id: "callout", paths: ["M5 18.5l4-5.5h10.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5h-12A1.5 1.5 0 0 0 6 6v5.5"] },
     { kind: "sep" },
-    { kind: "tool", id: "long_pos", paths: ["M4 4h13v7H4z", "M4 11h13v6H4z", "M10.5 9V6", "M8.5 7.5L10.5 5.5 12.5 7.5"] },
-    { kind: "tool", id: "short_pos", paths: ["M4 4h13v6H4z", "M4 10h13v7H4z", "M10.5 12v3", "M8.5 13.5L10.5 15.5 12.5 13.5"] },
-    { kind: "tool", id: "price_range", paths: ["M4 4.5h13", "M4 16.5h13", "M10.5 4.5v12", "M8 7.5L10.5 4.5 13 7.5", "M8 13.5L10.5 16.5 13 13.5"] },
-    { kind: "tool", id: "date_price_range", paths: ["M4 4.5h13v12H4z", "M10.5 6.5v8", "M6.5 10.5h8"] },
-    { kind: "tool", id: "date_range", paths: ["M4 4v13", "M17 4v13", "M4 10.5h13", "M14.5 8.5L17 10.5 14.5 12.5"] },
-    { kind: "tool", id: "frvp", paths: ["M4 3v15", "M17 3v15", "M4 6h7", "M4 9h11", "M4 12h9", "M4 15h5"] },
-    { kind: "tool", id: "avwap", paths: ["M4 15c3-5 6-6 13-10", "M4 11.5c3-3 6-4 13-6.5"], circles: [[4, 15, 1.8]] },
-    { kind: "tool", id: "measure", paths: ["M3 14L14 3l4 4L7 18z", "M7 10l2 2", "M10 7l2 2"] },
+    { kind: "tool", id: "long_pos", rects: [[4.5, 4.5, 15, 8, 1.5], [4.5, 12.5, 15, 7, 1.5]], paths: ["M12 10.5V6.5", "M9.8 8.7L12 6.5l2.2 2.2"] },
+    { kind: "tool", id: "short_pos", rects: [[4.5, 4.5, 15, 7, 1.5], [4.5, 11.5, 15, 8, 1.5]], paths: ["M12 13.5v4", "M9.8 15.3L12 17.5l2.2-2.2"] },
+    { kind: "tool", id: "price_range", paths: ["M4.5 5h15", "M4.5 19h15", "M12 5v14", "M9 8.2L12 5l3 3.2", "M9 15.8L12 19l3-3.2"] },
+    { kind: "tool", id: "date_price_range", rects: [[4.5, 5, 15, 14, 1.8]], paths: ["M12 7.5v9", "M7.5 12h9"] },
+    { kind: "tool", id: "date_range", paths: ["M5 4.5v15", "M19 4.5v15", "M5 12h14", "M15.8 9L19 12l-3.2 3"] },
+    { kind: "tool", id: "frvp", paths: ["M4.5 3.5v17", "M19.5 3.5v17", "M4.5 6.5h7.5", "M4.5 10h12", "M4.5 13.5h9.5", "M4.5 17h5.5"] },
+    { kind: "tool", id: "avwap", paths: ["M4.5 17.5C8 11.5 12 9.5 20 5.5"], dashPaths: ["M4.5 13c3.5-3.5 7.5-4.5 15.5-7"], circles: [[4.5, 17.5, 2]] },
+    { kind: "tool", id: "measure", paths: ["M3.5 15.5L15.5 3.5l5 5-12 12z", "M7.5 11.5l2 2", "M10.5 8.5l2 2", "M13.5 5.5l2 2"] },
     { kind: "sep" },
-    { kind: "action", id: "magnet", paths: ["M6 4v7a4.5 4.5 0 0 0 9 0V4", "M4.5 4h3", "M13.5 4h3"] },
-    { kind: "action", id: "lock", paths: ["M5.5 10h10v7h-10z", "M7.5 10V7a3 3 0 0 1 6 0v3"] },
-    { kind: "action", id: "hide", paths: ["M2.5 10.5S5.5 5 10.5 5s8 5.5 8 5.5-3 5.5-8 5.5-8-5.5-8-5.5z"], circles: [[10.5, 10.5, 2.2]] },
-    { kind: "action", id: "objects", paths: ["M4 6h13", "M4 10.5h13", "M4 15h9"] },
-    { kind: "action", id: "undo", paths: ["M7 7H4v3", "M4 10a6.5 6.5 0 1 1 2 5"] },
-    { kind: "action", id: "clear", paths: ["M4 6h13", "M8 6V4h5v2", "M6 6l1 12h7l1-12"] },
+    { kind: "action", id: "magnet", paths: ["M6 4v7.5a6 6 0 0 0 12 0V4h-3.5v7.5a2.5 2.5 0 0 1-5 0V4H6z", "M6 8h3.5", "M14.5 8H18"] },
+    { kind: "action", id: "lock", rects: [[5, 11, 14, 9.5, 2]], paths: ["M8 11V7.5a4 4 0 0 1 8 0V11"], circles: [[12, 15.8, 1]] },
+    { kind: "action", id: "hide", paths: ["M2.2 12S5.8 5.5 12 5.5 21.8 12 21.8 12 18.2 18.5 12 18.5 2.2 12 2.2 12z"], circles: [[12, 12, 2.8]] },
+    { kind: "action", id: "objects", paths: ["M12 3.5L3 8l9 4.5L21 8l-9-4.5z", "M3 12.5L12 17l9-4.5", "M3 16.5L12 21l9-4.5"] },
+    { kind: "action", id: "undo", paths: ["M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"] },
+    { kind: "action", id: "clear", paths: ["M3.5 6.5h17", "M8.5 6.5V4.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5v2", "M6 6.5l1 13a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5l1-13", "M10 11v5.5", "M14 11v5.5"] },
   ];
 
   const DRAW_GROUPS = [
@@ -1502,39 +1571,76 @@
   function sanitizeChartSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const out = Object.assign({}, DEFAULT_CHART_SETTINGS);
+    const setColor = function (k) {
+      if (CSS_COLOR_RE.test(String(src[k] || ""))) out[k] = src[k];
+    };
+    const setBool = function (k) {
+      if (typeof src[k] === "boolean") out[k] = src[k];
+    };
+    const setEnum = function (k, allowed) {
+      if (allowed.indexOf(src[k]) !== -1) out[k] = src[k];
+    };
+
     if (VALID_CHART_TYPES.has(src.chartType)) out.chartType = src.chartType;
-    if (CSS_COLOR_RE.test(String(src.upColor || ""))) out.upColor = src.upColor;
-    if (CSS_COLOR_RE.test(String(src.downColor || ""))) out.downColor = src.downColor;
-    if (typeof src.borderVisible === "boolean") out.borderVisible = src.borderVisible;
-    if (CSS_COLOR_RE.test(String(src.borderUpColor || ""))) out.borderUpColor = src.borderUpColor;
-    if (CSS_COLOR_RE.test(String(src.borderDownColor || ""))) out.borderDownColor = src.borderDownColor;
-    if (typeof src.wickVisible === "boolean") out.wickVisible = src.wickVisible;
-    if (CSS_COLOR_RE.test(String(src.wickUpColor || ""))) out.wickUpColor = src.wickUpColor;
-    if (CSS_COLOR_RE.test(String(src.wickDownColor || ""))) out.wickDownColor = src.wickDownColor;
-    if (typeof src.lastPriceLine === "boolean") out.lastPriceLine = src.lastPriceLine;
+    ["upColor", "downColor", "borderUpColor", "borderDownColor", "wickUpColor", "wickDownColor",
+     "lastPriceLineColor", "volUpColor", "volDownColor", "accentColor", "bgColor", "bgColor2",
+     "gridColor", "crosshairColor", "axisTextColor", "axisBorderColor", "watermarkColor",
+     "drawColor", "drawFillColor", "drawDemandColor", "drawSupplyColor"].forEach(setColor);
+
+    ["borderVisible", "wickVisible", "lastPriceLine", "lastPriceLabel", "useCustomLastPriceColor",
+     "highLowLines", "useCustomVolColors", "showHeadline", "showOhlc", "showBarChange",
+     "showVolLegend", "showIndLegend", "legendBackdrop", "autoScale", "invertScale",
+     "priceAxisBorder", "timeAxisBorder", "wheelZoom", "useCustomBg", "vertGrid", "horzGrid",
+     "useCustomGrid", "crosshairMagnet", "useCustomAxis", "watermark",
+     "drawStayMode", "drawExtendRight", "drawShowMidline", "drawAutoProps", "drawShowLabels",
+     "showWatchlist", "showDetails", "showFinancials", "showBreadth", "showDrawBar",
+     "showFavBar", "showBottomBar"].forEach(setBool);
+
+    setEnum("lastPriceLineStyle", ["solid", "dashed", "dotted"]);
+    setEnum("scalePos", ["right", "left", "both"]);
+    setEnum("pricePrecision", ["auto", "2", "3", "4"]);
+    setEnum("bgType", ["solid", "gradient"]);
+    setEnum("gridStyle", ["solid", "dashed", "dotted"]);
+    setEnum("crosshairMode", ["normal", "magnet", "hidden"]);
+    setEnum("crosshairStyle", ["solid", "dashed", "dotted"]);
+    setEnum("panelRadius", ["sharp", "balanced", "soft"]);
+    setEnum("uiDensity", ["compact", "standard", "spacious"]);
+    setEnum("drawLineStyle", ["solid", "dashed", "dotted"]);
+    setEnum("drawMagnetMode", ["off", "weak", "strong"]);
+    setEnum("drawSyncScope", ["all", "tf"]);
+    setEnum("drawLabelStyle", ["pill", "clean", "outlined"]);
+    setEnum("drawLabelPos", ["left", "center", "right"]);
+    setEnum("drawFibMode", ["multi", "single"]);
+
     if (VALID_PRICE_MODES.has(src.priceMode)) out.priceMode = src.priceMode;
-    if (typeof src.autoScale === "boolean") out.autoScale = src.autoScale;
-    if (typeof src.invertScale === "boolean") out.invertScale = src.invertScale;
+    // Sync legacy crosshairMagnet boolean with crosshairMode
+    if (src.crosshairMode === undefined && typeof src.crosshairMagnet === "boolean") {
+      out.crosshairMode = src.crosshairMagnet ? "magnet" : "normal";
+    }
+    out.crosshairMagnet = out.crosshairMode === "magnet";
+
+    out.lineWidth = clampInt(src.lineWidth, 1, 4, DEFAULT_CHART_SETTINGS.lineWidth);
+    out.areaOpacity = clampInt(src.areaOpacity, 5, 70, DEFAULT_CHART_SETTINGS.areaOpacity);
+    out.volHeight = clampInt(src.volHeight, 8, 35, DEFAULT_CHART_SETTINGS.volHeight);
+    out.legendFontSize = clampInt(src.legendFontSize, 10, 16, DEFAULT_CHART_SETTINGS.legendFontSize);
     out.rightOffset = clampInt(src.rightOffset, 0, 60, DEFAULT_CHART_SETTINGS.rightOffset);
-    out.marginTop = clampInt(src.marginTop, 0, 40, DEFAULT_CHART_SETTINGS.marginTop);
-    out.marginBottom = clampInt(src.marginBottom, 0, 40, DEFAULT_CHART_SETTINGS.marginBottom);
-    out.barSpacing = clampInt(src.barSpacing, 3, 24, DEFAULT_CHART_SETTINGS.barSpacing);
-    if (typeof src.useCustomBg === "boolean") out.useCustomBg = src.useCustomBg;
-    if (CSS_COLOR_RE.test(String(src.bgColor || ""))) out.bgColor = src.bgColor;
-    if (typeof src.vertGrid === "boolean") out.vertGrid = src.vertGrid;
-    if (typeof src.horzGrid === "boolean") out.horzGrid = src.horzGrid;
-    if (typeof src.useCustomGrid === "boolean") out.useCustomGrid = src.useCustomGrid;
-    if (CSS_COLOR_RE.test(String(src.gridColor || ""))) out.gridColor = src.gridColor;
-    if (typeof src.crosshairMagnet === "boolean") out.crosshairMagnet = src.crosshairMagnet;
-    if (typeof src.watermark === "boolean") out.watermark = src.watermark;
+    out.marginTop = clampInt(src.marginTop, 0, 45, DEFAULT_CHART_SETTINGS.marginTop);
+    out.marginBottom = clampInt(src.marginBottom, 0, 45, DEFAULT_CHART_SETTINGS.marginBottom);
+    out.barSpacing = clampInt(src.barSpacing, 2, 28, DEFAULT_CHART_SETTINGS.barSpacing);
+    out.watermarkSize = clampInt(src.watermarkSize, 20, 84, DEFAULT_CHART_SETTINGS.watermarkSize);
     out.chartFontSize = clampInt(src.chartFontSize, 10, 16, DEFAULT_CHART_SETTINGS.chartFontSize);
+    out.drawWidth = clampInt(src.drawWidth, 1, 5, DEFAULT_CHART_SETTINGS.drawWidth);
+    out.drawMagnetRadius = clampInt(src.drawMagnetRadius, 6, 56, DEFAULT_CHART_SETTINGS.drawMagnetRadius);
+    out.drawHandleSize = clampInt(src.drawHandleSize, 3, 9, DEFAULT_CHART_SETTINGS.drawHandleSize);
+    out.drawFontSize = clampInt(src.drawFontSize, 9, 24, DEFAULT_CHART_SETTINGS.drawFontSize);
+
     const uiSc = Number(src.uiScale);
     if (VALID_UI_SCALES.indexOf(uiSc) !== -1) out.uiScale = uiSc;
     const cap = Number(src.riskCapital);
     if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) out.riskCapital = Math.round(cap);
     const rp = Number(src.riskPct);
     if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) out.riskPct = Number(rp.toFixed(2));
-    if (typeof src.showFavBar === "boolean") out.showFavBar = src.showFavBar;
+
     if (Array.isArray(src.favTools)) {
       const cleanTools = [];
       for (let i = 0; i < src.favTools.length && cleanTools.length < 10; i += 1) {
@@ -1566,12 +1672,12 @@
         if (typeof it.showMidline === "boolean") clean.showMidline = it.showMidline;
         if (typeof it.showLabel === "boolean") clean.showLabel = it.showLabel;
         if (typeof it.labelText === "string" && it.labelText.trim()) clean.labelText = it.labelText.trim().slice(0, 48);
-        if (it.fontSize !== undefined) clean.fontSize = clampInt(it.fontSize, 9, 24, 12);
+        if (it.fontSize !== undefined) clean.fontSize = clampInt(it.fontSize, 9, 28, 12);
         if (Array.isArray(it.fibLevels) && it.fibLevels.length) {
-          clean.fibLevels = it.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -2 && v <= 10; }).slice(0, 12);
+          clean.fibLevels = it.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -5 && v <= 10; }).slice(0, 16);
         }
         if (typeof it.reverseFib === "boolean") clean.reverseFib = it.reverseFib;
-        if (it.syncScope === "all" || it.syncScope === "tf") clean.syncScope = it.syncScope;
+        if (it.syncScope === "all" || it.syncScope === "tf" || it.syncScope === "custom") clean.syncScope = it.syncScope;
         cleanTpls.push(clean);
       }
       out.drawTemplates = cleanTpls;
@@ -1579,10 +1685,40 @@
     return out;
   }
 
+  function applyWorkspaceUiPrefs() {
+    const cs = state.chartSettings;
+    const root = document.documentElement;
+    if (cs.accentColor && HEX_COLOR_RE.test(cs.accentColor)) {
+      root.style.setProperty("--accent", cs.accentColor);
+    }
+    const radMap = { sharp: "0", balanced: "8", soft: "12" };
+    root.dataset.panelRadius = radMap[cs.panelRadius] || "8";
+    root.dataset.uiDensity = cs.uiDensity || "standard";
+
+    document.body.classList.toggle("hide-watchlist", cs.showWatchlist === false);
+    document.body.classList.toggle("hide-details", cs.showDetails === false);
+    document.body.classList.toggle("hide-financials", cs.showFinancials === false);
+    document.body.classList.toggle("hide-breadth", cs.showBreadth === false);
+    document.body.classList.toggle("hide-drawbar", cs.showDrawBar === false);
+    document.body.classList.toggle("hide-favbar", cs.showFavBar === false);
+    document.body.classList.toggle("hide-bottombar", cs.showBottomBar === false);
+
+    // Status line / Legend controls
+    const legendEl = document.getElementById("chart-legend");
+    if (legendEl) {
+      legendEl.classList.toggle("has-backdrop", Boolean(cs.legendBackdrop));
+      legendEl.style.fontSize = clampInt(cs.legendFontSize, 10, 16, 12) + "px";
+    }
+    if (els.chartHeadline) els.chartHeadline.classList.toggle("hidden", cs.showHeadline === false);
+    if (els.chartOhlc) els.chartOhlc.classList.toggle("hidden", cs.showOhlc === false);
+    if (els.chartIndLegend) els.chartIndLegend.classList.toggle("hidden", cs.showIndLegend === false);
+  }
+
   function applyUiScale() {
     const sc = state.chartSettings.uiScale || 1;
     document.documentElement.dataset.uiScale = String(sc);
     document.documentElement.style.setProperty("--ui-scale", String(sc));
+    applyWorkspaceUiPrefs();
     if (state.chart && els.chartBox) {
       window.requestAnimationFrame(function () {
         const cw = els.chartBox.clientWidth;
@@ -1617,9 +1753,18 @@
         window.localStorage.setItem(CHART_SETTINGS_KEY, JSON.stringify(state.chartSettings));
       } catch (_) {}
       if (!skipCloud && state.authUI) {
-        const payload = Object.assign({}, state.chartSettings, { theme: state.theme });
-        // Keep cloud chartSettings strictly under Firestore's 4000-char limit
-        if (JSON.stringify(payload).length > 3850 && Array.isArray(payload.drawTemplates)) {
+        // Store compact diff against DEFAULT_CHART_SETTINGS so Firestore stays well under 4000 chars
+        const payload = { theme: state.theme };
+        const keys = Object.keys(state.chartSettings);
+        for (let i = 0; i < keys.length; i += 1) {
+          const k = keys[i];
+          const v = state.chartSettings[k];
+          const defV = DEFAULT_CHART_SETTINGS[k];
+          if (k === "favTools" || k === "drawTemplates" || v !== defV) {
+            payload[k] = v;
+          }
+        }
+        if (JSON.stringify(payload).length > 3800 && Array.isArray(payload.drawTemplates)) {
           payload.drawTemplates = payload.drawTemplates.slice(0, 5);
         }
         state.authUI.onChartSettingsChanged(payload);
@@ -1642,7 +1787,9 @@
       wickUpColor: p.wickUpColor,
       wickDownColor: p.wickDownColor,
       useCustomBg: p.useCustomBg,
+      bgType: p.bgType || "solid",
       bgColor: p.bgColor,
+      bgColor2: p.bgColor2 || p.bgColor,
       useCustomGrid: p.useCustomGrid,
       gridColor: p.gridColor,
       vertGrid: p.vertGrid,
@@ -1661,50 +1808,102 @@
     applyChartSettings(false);
   }
 
+  function syncSegGroup(containerId, attrName, activeVal) {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    const btns = box.querySelectorAll("button");
+    const target = String(activeVal);
+    for (let i = 0; i < btns.length; i += 1) {
+      btns[i].classList.toggle("active", String(btns[i].getAttribute(attrName)) === target);
+    }
+  }
+
   function syncChartSettingsModalUI() {
     const cs = state.chartSettings;
-    if (!els.csChartType) return;
+    if (!els.csBackdrop) return;
+    const byId = function (id) { return document.getElementById(id); };
+    const setChk = function (id, val) { const n = byId(id); if (n) n.checked = Boolean(val); };
+    const setVal = function (id, val, txtId, txt) {
+      const n = byId(id);
+      if (n) n.value = String(val);
+      if (txtId) { const tn = byId(txtId); if (tn) tn.textContent = txt; }
+    };
     const toHex = function (v, fb) {
       return window.ZGColorPicker ? window.ZGColorPicker.parseColor(v, fb).hex : (HEX_COLOR_RE.test(String(v || "")) ? v : fb);
     };
-    els.csChartType.value = cs.chartType;
-    els.csUpColor.value = toHex(cs.upColor, "#1fb89a");
-    els.csDownColor.value = toHex(cs.downColor, "#f05454");
-    els.csBorderVis.checked = cs.borderVisible;
-    els.csBorderUp.value = toHex(cs.borderUpColor, "#1fb89a");
-    els.csBorderDown.value = toHex(cs.borderDownColor, "#f05454");
-    els.csWickVis.checked = cs.wickVisible;
-    els.csWickUp.value = toHex(cs.wickUpColor, "#1fb89a");
-    els.csWickDown.value = toHex(cs.wickDownColor, "#f05454");
-    els.csLastPrice.checked = cs.lastPriceLine;
-    els.csPriceMode.value = cs.priceMode;
-    els.csAutoScale.checked = cs.autoScale;
-    els.csInvertScale.checked = cs.invertScale;
-    els.csRightOffset.value = String(cs.rightOffset);
-    els.csRightOffsetVal.textContent = String(cs.rightOffset);
-    els.csMarginTop.value = String(cs.marginTop);
-    els.csMarginTopVal.textContent = cs.marginTop + "%";
-    els.csMarginBottom.value = String(cs.marginBottom);
-    els.csMarginBottomVal.textContent = cs.marginBottom + "%";
-    els.csBarSpacing.value = String(cs.barSpacing);
-    els.csBarSpacingVal.textContent = String(cs.barSpacing);
-    els.csCustomBg.checked = cs.useCustomBg;
-    els.csBgColor.value = toHex(cs.bgColor, "#0b1019");
-    els.csVertGrid.checked = cs.vertGrid;
-    els.csHorzGrid.checked = cs.horzGrid;
-    els.csCustomGrid.checked = cs.useCustomGrid;
-    els.csGridColor.value = toHex(cs.gridColor, "#161d2b");
-    if (els.csBackdrop && window.ZGColorPicker) {
-      const cpBtns = els.csBackdrop.querySelectorAll("button[data-cs-color]");
-      for (let i = 0; i < cpBtns.length; i += 1) {
-        const key = cpBtns[i].dataset.csColor;
-        if (key && cs[key] !== undefined) window.ZGColorPicker.updatePill(cpBtns[i], cs[key]);
+
+    // Tab 1: Candles & Volume
+    if (els.csChartType) els.csChartType.value = cs.chartType;
+    syncSegGroup("cs-chart-type-pills", "data-cs-chart-type", cs.chartType);
+    if (els.csUpColor) els.csUpColor.value = toHex(cs.upColor, "#089981");
+    if (els.csDownColor) els.csDownColor.value = toHex(cs.downColor, "#f23645");
+    setChk("cs-border-vis", cs.borderVisible);
+    if (els.csBorderUp) els.csBorderUp.value = toHex(cs.borderUpColor, "#089981");
+    if (els.csBorderDown) els.csBorderDown.value = toHex(cs.borderDownColor, "#f23645");
+    setChk("cs-wick-vis", cs.wickVisible);
+    if (els.csWickUp) els.csWickUp.value = toHex(cs.wickUpColor, "#089981");
+    if (els.csWickDown) els.csWickDown.value = toHex(cs.wickDownColor, "#f23645");
+    syncSegGroup("cs-line-width-pills", "data-cs-lw", cs.lineWidth || 2);
+    setVal("cs-area-opacity", cs.areaOpacity, "cs-area-opacity-val", cs.areaOpacity + "%");
+    setChk("cs-last-price", cs.lastPriceLine);
+    setChk("cs-last-price-label", cs.lastPriceLabel);
+    syncSegGroup("cs-lp-style-pills", "data-cs-lp-style", cs.lastPriceLineStyle || "dashed");
+    setChk("cs-custom-lp-color", cs.useCustomLastPriceColor);
+    setChk("cs-hl-lines", cs.highLowLines);
+    setChk("cs-vol-custom", cs.useCustomVolColors);
+    setVal("cs-vol-height", cs.volHeight, "cs-vol-height-val", cs.volHeight + "%");
+
+    // Tab 2: Status Line
+    setChk("cs-show-headline", cs.showHeadline);
+    setChk("cs-show-ohlc", cs.showOhlc);
+    setChk("cs-show-bar-change", cs.showBarChange);
+    setChk("cs-show-vol-legend", cs.showVolLegend);
+    setChk("cs-show-ind-legend", cs.showIndLegend);
+    setChk("cs-legend-backdrop", cs.legendBackdrop);
+    setVal("cs-legend-size", cs.legendFontSize, "cs-legend-size-val", cs.legendFontSize + "px");
+
+    // Tab 3: Scales & Axes
+    if (els.csPriceMode) els.csPriceMode.value = cs.priceMode;
+    syncSegGroup("cs-price-mode-pills", "data-cs-price-mode", cs.priceMode);
+    syncSegGroup("cs-scale-pos-pills", "data-cs-scale-pos", cs.scalePos || "right");
+    syncSegGroup("cs-precision-pills", "data-cs-prec", cs.pricePrecision || "auto");
+    setChk("cs-auto-scale", cs.autoScale);
+    setChk("cs-invert-scale", cs.invertScale);
+    setChk("cs-price-border", cs.priceAxisBorder);
+    setChk("cs-time-border", cs.timeAxisBorder);
+    setChk("cs-wheel-zoom", cs.wheelZoom);
+    setVal("cs-right-offset", cs.rightOffset, "cs-right-offset-val", String(cs.rightOffset));
+    setVal("cs-margin-top", cs.marginTop, "cs-margin-top-val", cs.marginTop + "%");
+    setVal("cs-margin-bottom", cs.marginBottom, "cs-margin-bottom-val", cs.marginBottom + "%");
+    setVal("cs-bar-spacing", cs.barSpacing, "cs-bar-spacing-val", String(cs.barSpacing));
+
+    // Tab 4: Canvas, Grid, Crosshair & UI
+    syncSegGroup("cs-theme-pills", "data-cs-theme", state.theme);
+    const accSw = byId("cs-accent-swatches");
+    if (accSw) {
+      const dots = accSw.querySelectorAll("[data-accent-hex]");
+      const curAcc = String(cs.accentColor || "#2962ff").toLowerCase();
+      for (let i = 0; i < dots.length; i += 1) {
+        dots[i].classList.toggle("active", String(dots[i].dataset.accentHex || "").toLowerCase() === curAcc);
       }
     }
-    els.csCrosshairMagnet.checked = cs.crosshairMagnet;
-    els.csWatermark.checked = cs.watermark;
-    if (els.csFontSize) els.csFontSize.value = String(cs.chartFontSize || 12);
-    if (els.csFontSizeVal) els.csFontSizeVal.textContent = (cs.chartFontSize || 12) + "px";
+    syncSegGroup("cs-bg-type-pills", "data-cs-bg-type", cs.bgType || "solid");
+    setChk("cs-custom-bg", cs.useCustomBg);
+    const bg2Btn = byId("cs-bg-color2-btn");
+    if (bg2Btn) bg2Btn.classList.toggle("hidden", cs.bgType !== "gradient");
+    if (els.csBgColor) els.csBgColor.value = toHex(cs.bgColor, "#0e1117");
+    setChk("cs-vert-grid", cs.vertGrid);
+    setChk("cs-horz-grid", cs.horzGrid);
+    syncSegGroup("cs-grid-style-pills", "data-cs-grid-style", cs.gridStyle || "solid");
+    setChk("cs-custom-grid", cs.useCustomGrid);
+    if (els.csGridColor) els.csGridColor.value = toHex(cs.gridColor, "#1e222d");
+    syncSegGroup("cs-xhair-mode-pills", "data-cs-xhair-mode", cs.crosshairMode || "normal");
+    setChk("cs-crosshair-magnet", cs.crosshairMode === "magnet");
+    syncSegGroup("cs-xhair-style-pills", "data-cs-xhair-style", cs.crosshairStyle || "dashed");
+    setChk("cs-custom-axis", cs.useCustomAxis);
+    setChk("cs-watermark", cs.watermark);
+    setVal("cs-watermark-size", cs.watermarkSize, "cs-watermark-size-val", cs.watermarkSize + "px");
+    setVal("cs-font-size", cs.chartFontSize || 12, "cs-font-size-val", (cs.chartFontSize || 12) + "px");
     if (els.csUiScaleVal) els.csUiScaleVal.textContent = Math.round((cs.uiScale || 1) * 100) + "%";
     if (els.csUiScale) {
       const pills = els.csUiScale.querySelectorAll("[data-ui-scale]");
@@ -1712,9 +1911,45 @@
         pills[i].classList.toggle("active", Number(pills[i].dataset.uiScale) === Number(cs.uiScale || 1));
       }
     }
+    syncSegGroup("cs-radius-pills", "data-cs-radius", cs.panelRadius || "balanced");
+    syncSegGroup("cs-density-pills", "data-cs-density", cs.uiDensity || "standard");
+
+    // Tab 5: Drawings Studio Defaults
+    syncSegGroup("cs-draw-width-pills", "data-cs-dw", cs.drawWidth || 2);
+    syncSegGroup("cs-draw-style-pills", "data-cs-ds", cs.drawLineStyle || "solid");
+    setChk("cs-stay-draw", cs.drawStayMode);
+    syncSegGroup("cs-magnet-pills", "data-cs-magnet", cs.drawMagnetMode || "weak");
+    setVal("cs-magnet-radius", cs.drawMagnetRadius, "cs-magnet-radius-val", cs.drawMagnetRadius + "px");
+    setVal("cs-handle-size", cs.drawHandleSize, "cs-handle-size-val", cs.drawHandleSize + "px");
+    syncSegGroup("cs-draw-scope-pills", "data-cs-draw-scope", cs.drawSyncScope || "all");
+    setChk("cs-draw-ext-right", cs.drawExtendRight);
+    setChk("cs-draw-midline", cs.drawShowMidline);
+    setChk("cs-draw-auto-props", cs.drawAutoProps);
+    setChk("cs-draw-show-labels", cs.drawShowLabels);
+    syncSegGroup("cs-draw-lbl-style-pills", "data-cs-lbl-style", cs.drawLabelStyle || "pill");
+    syncSegGroup("cs-draw-lbl-pos-pills", "data-cs-lbl-pos", cs.drawLabelPos || "right");
+    setVal("cs-draw-font-size", cs.drawFontSize, "cs-draw-font-size-val", cs.drawFontSize + "px");
+    syncSegGroup("cs-fib-mode-pills", "data-cs-fib-mode", cs.drawFibMode || "multi");
+
+    // Tab 6: Workspace & Panels
+    setChk("cs-show-watchlist", cs.showWatchlist);
+    setChk("cs-show-details", cs.showDetails);
+    setChk("cs-show-financials", cs.showFinancials);
+    setChk("cs-show-breadth", cs.showBreadth);
+    setChk("cs-show-draw-bar", cs.showDrawBar);
+    setChk("cs-show-fav-bar", cs.showFavBar);
+    setChk("cs-show-bottom-bar", cs.showBottomBar);
     if (els.csRiskCapital) els.csRiskCapital.value = String(cs.riskCapital || 100000);
     if (els.csRiskPct) els.csRiskPct.value = String(cs.riskPct || 1);
-    if (els.csShowFavBar) els.csShowFavBar.checked = Boolean(cs.showFavBar);
+
+    // Refresh all color picker pills inside Settings Studio
+    if (window.ZGColorPicker) {
+      const cpBtns = els.csBackdrop.querySelectorAll("button[data-cs-color]");
+      for (let i = 0; i < cpBtns.length; i += 1) {
+        const key = cpBtns[i].dataset.csColor;
+        if (key && cs[key] !== undefined) window.ZGColorPicker.updatePill(cpBtns[i], cs[key]);
+      }
+    }
     syncScaleAndStyleUI();
   }
 
@@ -1892,10 +2127,65 @@
     for (let i = 0; i < btns.length; i += 1) {
       btns[i].classList.toggle("active", btns[i].dataset.csTab === tab);
     }
-    if (els.csPanelCandles) els.csPanelCandles.classList.toggle("hidden", tab !== "candles");
-    if (els.csPanelScales) els.csPanelScales.classList.toggle("hidden", tab !== "scales");
-    if (els.csPanelAppearance) els.csPanelAppearance.classList.toggle("hidden", tab !== "appearance");
-    if (els.csPanelWorkspace) els.csPanelWorkspace.classList.toggle("hidden", tab !== "workspace");
+    const map = {
+      candles: "cs-panel-candles",
+      status: "cs-panel-status",
+      scales: "cs-panel-scales",
+      appearance: "cs-panel-appearance",
+      drawings: "cs-panel-drawings",
+      workspace: "cs-panel-workspace",
+    };
+    const keys = Object.keys(map);
+    for (let i = 0; i < keys.length; i += 1) {
+      const panel = document.getElementById(map[keys[i]]);
+      if (panel) panel.classList.toggle("hidden", keys[i] !== tab);
+    }
+  }
+
+  function makeModalDraggable(modalEl, handleEl) {
+    if (!modalEl || !handleEl || handleEl.dataset.dragBound === "1") return;
+    handleEl.dataset.dragBound = "1";
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    handleEl.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0) return;
+      if (ev.target.closest("button, input, select")) return;
+      const rect = modalEl.getBoundingClientRect();
+      dragging = true;
+      startX = ev.clientX;
+      startY = ev.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      modalEl.classList.add("is-dragged");
+      modalEl.style.left = origLeft + "px";
+      modalEl.style.top = origTop + "px";
+      try { handleEl.setPointerCapture(ev.pointerId); } catch (_) {}
+      ev.preventDefault();
+    });
+
+    handleEl.addEventListener("pointermove", function (ev) {
+      if (!dragging) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      const maxX = Math.max(12, window.innerWidth - modalEl.offsetWidth - 12);
+      const maxY = Math.max(12, window.innerHeight - 60);
+      const nx = Math.max(12, Math.min(maxX, origLeft + dx));
+      const ny = Math.max(12, Math.min(maxY, origTop + dy));
+      modalEl.style.left = nx + "px";
+      modalEl.style.top = ny + "px";
+    });
+
+    const stopDrag = function (ev) {
+      if (!dragging) return;
+      dragging = false;
+      try { handleEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+    };
+    handleEl.addEventListener("pointerup", stopDrag);
+    handleEl.addEventListener("pointercancel", stopDrag);
   }
 
   function closeChartContextMenu() {
@@ -2007,12 +2297,31 @@
 
   function buildSvgIcon(spec) {
     const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", "0 0 21 21");
+    svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
+    if (spec.rects) {
+      for (let i = 0; i < spec.rects.length; i += 1) {
+        const r = document.createElementNS(SVG_NS, "rect");
+        r.setAttribute("x", String(spec.rects[i][0]));
+        r.setAttribute("y", String(spec.rects[i][1]));
+        r.setAttribute("width", String(spec.rects[i][2]));
+        r.setAttribute("height", String(spec.rects[i][3]));
+        if (spec.rects[i][4] !== undefined) r.setAttribute("rx", String(spec.rects[i][4]));
+        svg.appendChild(r);
+      }
+    }
     if (spec.paths) {
       for (let i = 0; i < spec.paths.length; i += 1) {
         const p = document.createElementNS(SVG_NS, "path");
         p.setAttribute("d", spec.paths[i]);
+        svg.appendChild(p);
+      }
+    }
+    if (spec.dashPaths) {
+      for (let i = 0; i < spec.dashPaths.length; i += 1) {
+        const p = document.createElementNS(SVG_NS, "path");
+        p.setAttribute("d", spec.dashPaths[i]);
+        p.setAttribute("stroke-dasharray", "2.5 2.5");
         svg.appendChild(p);
       }
     }
@@ -2036,6 +2345,10 @@
       }
     }
     return svg;
+  }
+
+  function makeMiniSvg(paths, circles) {
+    return buildSvgIcon({ paths: paths || [], circles: circles || [] });
   }
 
   function buildDrawingToolbar() {
@@ -2070,6 +2383,7 @@
         caret.dataset.flyoutGroup = grp.id;
         caret.title = (grp.i18nKey && t[grp.i18nKey]) || grp.id;
         caret.setAttribute("aria-label", caret.title);
+        caret.appendChild(makeMiniSvg(["M9 18l6-6-6-6"]));
         slot.appendChild(caret);
       }
 
@@ -2865,7 +3179,7 @@
     const clearBtn = els.drawToolbar.querySelector('button[data-draw-action="clear"]');
     if (clearBtn) clearBtn.disabled = ds.count === 0;
 
-    const showProps = ds.tool !== "cursor" || Boolean(ds.selected);
+    const showProps = (state.chartSettings.drawAutoProps !== false) && (ds.tool !== "cursor" || Boolean(ds.selected));
     const wasHidden = els.drawProps.classList.contains("hidden");
     els.drawProps.classList.toggle("hidden", !showProps);
 
@@ -2876,7 +3190,9 @@
       els.drawToolLabel.classList.toggle("dp-lbl-demand", activeType === "demand_zone");
       els.drawToolLabel.classList.toggle("dp-lbl-supply", activeType === "supply_zone");
 
-      const defaultColForTool = activeType === "demand_zone" ? "#0f6b1e" : (activeType === "supply_zone" ? "#b91c1c" : ds.color);
+      const defaultColForTool = activeType === "demand_zone"
+        ? (state.chartSettings.drawDemandColor || "#089981")
+        : (activeType === "supply_zone" ? (state.chartSettings.drawSupplyColor || "#f23645") : ds.color);
       const curColor = (ds.selected && ds.selected.color) || defaultColForTool;
       const curOpacity = (ds.selected && typeof ds.selected.opacity === "number") ? ds.selected.opacity : (typeof ds.opacity === "number" ? ds.opacity : 1);
       const curWidth = String((ds.selected && ds.selected.width) || ds.width || 1);
@@ -2884,6 +3200,19 @@
 
       if (els.drawColorPill && window.ZGColorPicker) {
         window.ZGColorPicker.updatePill(els.drawColorPill, curColor, curOpacity);
+      }
+      const drawFillPill = document.getElementById("draw-fill-pill");
+      const showOpacity = FILLABLE_DRAW_TYPES.has(activeType);
+      if (drawFillPill) {
+        drawFillPill.classList.toggle("hidden", !showOpacity);
+        if (showOpacity && window.ZGColorPicker) {
+          const defFo = (activeType === "demand_zone" || activeType === "supply_zone")
+            ? (typeof ds.fillOpacity === "number" ? ds.fillOpacity : 0.18)
+            : (activeType === "long_pos" || activeType === "short_pos" ? 0.22 : 0.14);
+          const curFillCol = (ds.selected && ds.selected.fillColor) || curColor;
+          const curFo = (ds.selected && typeof ds.selected.fillOpacity === "number") ? ds.selected.fillOpacity : defFo;
+          window.ZGColorPicker.updatePill(drawFillPill, curFillCol, curFo);
+        }
       }
       if (els.drawWidthPills) {
         const wBtns = els.drawWidthPills.querySelectorAll("button[data-dp-width]");
@@ -2905,13 +3234,11 @@
       els.drawLineStyle.value = curStyle;
       if (els.drawCustomColor && /^#[0-9a-fA-F]{6}$/.test(curColor)) els.drawCustomColor.value = curColor;
 
-      // Quick fill transparency slider for zones / boxes / fibs
-      const showOpacity = FILLABLE_DRAW_TYPES.has(activeType);
       if (els.drawOpacityWrap) {
         els.drawOpacityWrap.classList.toggle("hidden", !showOpacity);
         if (showOpacity) {
           const defFo = (activeType === "demand_zone" || activeType === "supply_zone")
-            ? (typeof ds.fillOpacity === "number" ? ds.fillOpacity : 0.24)
+            ? (typeof ds.fillOpacity === "number" ? ds.fillOpacity : 0.18)
             : (activeType === "long_pos" || activeType === "short_pos" ? 0.22 : 0.14);
           const curFo = (ds.selected && typeof ds.selected.fillOpacity === "number") ? ds.selected.fillOpacity : defFo;
           const pct = Math.round(curFo * 100);
@@ -3231,23 +3558,213 @@
   const FILLABLE_DRAW_TYPES = new Set(["rect", "demand_zone", "supply_zone", "channel", "triangle", "ellipse", "pitchfork", "fib", "long_pos", "short_pos", "price_range", "date_range", "date_price_range", "frvp", "measure", "text"]);
   const EXTENDABLE_DRAW_TYPES = new Set(["trendline", "ray", "extended", "hray", "channel", "rect", "demand_zone", "supply_zone", "fib", "fib_ext", "long_pos", "short_pos", "price_range", "frvp"]);
   const MIDLINE_DRAW_TYPES = new Set(["rect", "demand_zone", "supply_zone", "channel", "price_range", "avwap"]);
-  const LABEL_POS_DRAW_TYPES = new Set(["demand_zone", "supply_zone", "fib", "fib_ext"]);
+  const LABEL_POS_DRAW_TYPES = new Set(["demand_zone", "supply_zone", "fib", "fib_ext", "hline", "rect"]);
+  const END_CAP_DRAW_TYPES = new Set(["trendline", "ray", "extended", "arrow"]);
+  const ROUNDABLE_DRAW_TYPES = new Set(["rect", "demand_zone", "supply_zone", "text", "callout"]);
+  const TREND_STAT_DRAW_TYPES = new Set(["trendline", "ray", "extended"]);
   const ALL_FIB_RETRACE_OPTS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618];
   const ALL_FIB_EXT_OPTS = [0, 0.5, 0.618, 1, 1.272, 1.618, 2, 2.618];
+  const FIB_DEF_COLORS = ["#787b86", "#f23645", "#ff9800", "#4caf50", "#089981", "#2962ff", "#787b86", "#ab47bc", "#ec407a", "#0ea5e9"];
 
   function setDrawingSettingsTab(tab) {
     const btns = document.querySelectorAll("button[data-ds-tab]");
     for (let i = 0; i < btns.length; i += 1) {
       btns[i].classList.toggle("active", btns[i].dataset.dsTab === tab);
     }
-    if (els.dsPanelStyle) els.dsPanelStyle.classList.toggle("hidden", tab !== "style");
-    if (els.dsPanelCoords) els.dsPanelCoords.classList.toggle("hidden", tab !== "coords");
+    const map = {
+      style: "ds-panel-style",
+      text: "ds-panel-text",
+      coords: "ds-panel-coords",
+      visibility: "ds-panel-visibility",
+    };
+    const keys = Object.keys(map);
+    for (let i = 0; i < keys.length; i += 1) {
+      const p = document.getElementById(map[keys[i]]);
+      if (p) p.classList.toggle("hidden", keys[i] !== tab);
+    }
   }
 
   function getEditingDrawing() {
     const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
     if (!dm || !state.editingDrawingId) return null;
     return dm.getAllDrawings().find(function (d) { return d.id === state.editingDrawingId; }) || null;
+  }
+
+  function renderDsFibLevels(drawing) {
+    if (!els.dsFibLevelsGrid || !drawing) return;
+    clearNode(els.dsFibLevelsGrid);
+    const baseOpts = drawing.type === "fib_ext" ? ALL_FIB_EXT_OPTS.slice() : ALL_FIB_RETRACE_OPTS.slice();
+    const curLvls = Array.isArray(drawing.fibLevels) && drawing.fibLevels.length
+      ? drawing.fibLevels.slice()
+      : (drawing.type === "fib_ext" ? [0, 0.618, 1, 1.272, 1.618, 2.618] : [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618]);
+    for (let i = 0; i < curLvls.length; i += 1) {
+      if (baseOpts.indexOf(curLvls[i]) === -1) baseOpts.push(curLvls[i]);
+    }
+    baseOpts.sort(function (a, b) { return a - b; });
+    const activeSet = new Set(curLvls);
+    const customCols = drawing.fibLevelColors && typeof drawing.fibLevelColors === "object" ? drawing.fibLevelColors : {};
+
+    for (let i = 0; i < baseOpts.length; i += 1) {
+      const val = baseOpts[i];
+      const key = String(val);
+      const chip = document.createElement("div");
+      chip.className = "ds-fib-chip";
+
+      const leftLbl = document.createElement("label");
+      leftLbl.className = "ds-fib-chip-left";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = key;
+      cb.checked = activeSet.has(val);
+      cb.addEventListener("change", function () {
+        const checked = [];
+        const boxes = els.dsFibLevelsGrid.querySelectorAll("input[type='checkbox']:checked");
+        for (let k = 0; k < boxes.length; k += 1) checked.push(Number(boxes[k].value));
+        const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (editDm && state.editingDrawingId && checked.length) {
+          editDm.updateDrawingById(state.editingDrawingId, { fibLevels: checked }, true);
+        }
+      });
+      const sp = document.createElement("span");
+      sp.className = "num";
+      sp.textContent = key;
+      leftLbl.appendChild(cb);
+      leftLbl.appendChild(sp);
+
+      const swBtn = document.createElement("button");
+      swBtn.type = "button";
+      swBtn.className = "ds-fib-swatch";
+      const curCol = customCols[key] || FIB_DEF_COLORS[i % FIB_DEF_COLORS.length];
+      swBtn.style.background = curCol;
+      swBtn.title = key;
+      swBtn.addEventListener("click", function () {
+        if (!window.ZGColorPicker) return;
+        const cur = getEditingDrawing();
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (!cur || !dm) return;
+        const startC = (cur.fibLevelColors && cur.fibLevelColors[key]) || curCol;
+        window.ZGColorPicker.open(swBtn, {
+          color: startC,
+          showAlpha: false,
+          onChange: function (res) {
+            swBtn.style.background = res.hex;
+            const patchCols = {};
+            patchCols[key] = res.hex;
+            dm.updateDrawingById(cur.id, { fibSingleColor: false, fibLevelColors: patchCols }, true);
+            const singleChk = document.getElementById("ds-fib-single-color");
+            if (singleChk) singleChk.checked = false;
+          },
+        });
+      });
+
+      chip.appendChild(leftLbl);
+      chip.appendChild(swBtn);
+      els.dsFibLevelsGrid.appendChild(chip);
+    }
+  }
+
+  function renderDsPositionSummary(drawing) {
+    const sumEl = document.getElementById("ds-pos-summary");
+    if (!sumEl || !drawing || !Array.isArray(drawing.points) || drawing.points.length < 3) return;
+    const entry = Number(drawing.points[0].price);
+    const target = Number(drawing.points[1].price);
+    const stop = Number(drawing.points[2].price);
+    const reward = Math.abs(target - entry);
+    const risk = Math.abs(entry - stop);
+    const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
+    const cap = typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital;
+    const rPct = typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct;
+    const riskAmt = cap * (rPct / 100);
+    const qty = risk > 1e-6 ? Math.floor(riskAmt / risk) : 0;
+    const t = tr();
+    sumEl.textContent = "R:R " + rr + "  ·  " + (t.dsQtyShort || "الكمية") + ": " + qty.toLocaleString("en-US") + "  ·  " + (t.dsRiskAmtShort || "المخاطرة") + ": " + Math.round(riskAmt).toLocaleString("en-US");
+  }
+
+  function renderDsCoordsList(drawing) {
+    if (!els.dsCoordsList || !drawing) return;
+    const t = tr();
+    clearNode(els.dsCoordsList);
+    const pts = Array.isArray(drawing.points) ? drawing.points : [];
+    const isPos = drawing.type === "long_pos" || drawing.type === "short_pos";
+    const maxPts = isPos ? Math.min(3, pts.length) : Math.min(4, pts.length);
+    const posNames = [t.dsEntryPrice || "Entry", t.dsTargetPrice || "Target", t.dsStopPrice || "Stop"];
+
+    for (let i = 0; i < maxPts; i += 1) {
+      const card = document.createElement("div");
+      card.className = "ds-coord-row";
+
+      const top = document.createElement("div");
+      top.className = "ds-coord-top";
+      const lbl = document.createElement("label");
+      lbl.className = "cs-label";
+      lbl.textContent = isPos ? posNames[i] : ((t.dsPricePt || "Price") + " " + (i + 1));
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.step = "any";
+      inp.min = "0.0001";
+      inp.dir = "ltr";
+      inp.className = "field-input ds-num-field";
+      inp.value = String(Number(pts[i].price.toFixed(4)));
+      (function (ptIdx) {
+        inp.addEventListener("input", function () {
+          const cur = getEditingDrawing();
+          const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+          const nv = Number(inp.value);
+          if (!cur || !dm || !Number.isFinite(nv) || nv <= 0) return;
+          const prices = cur.points.map(function (p) { return p.price; });
+          prices[ptIdx] = nv;
+          dm.updateDrawingById(cur.id, { pointPrices: prices }, true);
+          if (isPos) renderDsPositionSummary(getEditingDrawing());
+        });
+      })(i);
+      top.appendChild(lbl);
+      top.appendChild(inp);
+      card.appendChild(top);
+
+      // Bar time readout + -1 / +1 bar nudge controls
+      if (drawing.type !== "hline") {
+        const bot = document.createElement("div");
+        bot.className = "ds-coord-time";
+        const timeSpan = document.createElement("span");
+        timeSpan.className = "num";
+        const rawT = pts[i].time;
+        timeSpan.textContent = rawT ? String(rawT) : ("Bar #" + Math.round(pts[i].logical || 0));
+        const nudge = document.createElement("div");
+        nudge.className = "ds-nudge-group";
+        const mkNudge = function (delta, txt) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "ds-nudge-btn num";
+          b.textContent = txt;
+          b.addEventListener("click", function () {
+            const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+            if (!dm || !state.editingDrawingId) return;
+            dm.shiftPointLogical(state.editingDrawingId, i, delta);
+            const updated = getEditingDrawing();
+            if (updated) renderDsCoordsList(updated);
+          });
+          return b;
+        };
+        nudge.appendChild(mkNudge(-5, "-5"));
+        nudge.appendChild(mkNudge(-1, "-1"));
+        nudge.appendChild(mkNudge(1, "+1"));
+        nudge.appendChild(mkNudge(5, "+5"));
+        bot.appendChild(timeSpan);
+        bot.appendChild(nudge);
+        card.appendChild(bot);
+      }
+
+      els.dsCoordsList.appendChild(card);
+    }
+
+    if (els.dsPosRiskBox) {
+      els.dsPosRiskBox.classList.toggle("hidden", !isPos);
+      if (isPos) {
+        if (els.dsRiskCap) els.dsRiskCap.value = String(typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital);
+        if (els.dsRiskPct) els.dsRiskPct.value = String(typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct);
+        renderDsPositionSummary(drawing);
+      }
+    }
   }
 
   function openDrawingSettingsModal(drawing, paneIdx) {
@@ -3257,150 +3774,199 @@
     state.editingDrawingId = drawing.id;
     state.editingDrawingPaneIdx = typeof paneIdx === "number" ? paneIdx : state.activeDrawPaneIdx;
     const t = tr();
+    const byId = function (id) { return document.getElementById(id); };
     setDrawingSettingsTab("style");
 
     const toolTitle = (t.tools && t.tools[drawing.type]) || drawing.type;
     if (els.dsModalTitle) els.dsModalTitle.textContent = (t.dsTitle || "Drawing Settings") + " — " + toolTitle.split(" (")[0];
     populateDrawTemplateSelects();
-    if (els.dsSyncScope) els.dsSyncScope.value = drawing.syncScope === "tf" ? "tf" : "all";
     if (els.dsTplName) els.dsTplName.value = "";
 
+    // Tab 1: Style & Stroke
     const col = drawing.color || "#2962ff";
     const strokeAlpha = typeof drawing.opacity === "number" ? drawing.opacity : 1;
+    const strokeChk = byId("ds-stroke-enabled");
+    if (strokeChk) strokeChk.checked = drawing.strokeEnabled !== false;
     if (els.dsColor) els.dsColor.value = /^#[0-9a-fA-F]{6}$/.test(col) ? col : "#2962ff";
     if (els.dsColorPill && window.ZGColorPicker) window.ZGColorPicker.updatePill(els.dsColorPill, col, strokeAlpha);
-    if (els.dsWidth) els.dsWidth.value = String(drawing.width || 1);
-    if (els.dsLineStyle) els.dsLineStyle.value = drawing.lineStyle || "solid";
+    const wStr = String(drawing.width || 2);
+    if (els.dsWidth) els.dsWidth.value = wStr;
+    syncSegGroup("ds-width-pills", "data-ds-width", wStr);
+    const stStr = drawing.lineStyle || "solid";
+    if (els.dsLineStyle) els.dsLineStyle.value = stStr;
+    syncSegGroup("ds-linestyle-pills", "data-ds-style", stStr);
 
     const opPct = Math.round(strokeAlpha * 100);
     if (els.dsOpacity) els.dsOpacity.value = String(opPct);
     if (els.dsOpacityVal) els.dsOpacityVal.textContent = opPct + "%";
 
+    // End caps & Corner rounding
+    const hasCaps = END_CAP_DRAW_TYPES.has(drawing.type);
+    const capsRow = byId("ds-end-caps-row");
+    if (capsRow) {
+      capsRow.classList.toggle("hidden", !hasCaps);
+      if (hasCaps) {
+        const le = byId("ds-left-end");
+        const re = byId("ds-right-end");
+        if (le) le.value = drawing.leftEnd || "normal";
+        if (re) re.value = drawing.rightEnd || (drawing.type === "arrow" ? "arrow" : "normal");
+      }
+    }
+    const hasRad = ROUNDABLE_DRAW_TYPES.has(drawing.type);
+    const radRow = byId("ds-radius-row");
+    if (radRow) {
+      radRow.classList.toggle("hidden", !hasRad);
+      if (hasRad) {
+        const rv = clampInt(drawing.borderRadius, 0, 14, 0);
+        const rInp = byId("ds-border-radius");
+        const rVal = byId("ds-border-radius-val");
+        if (rInp) rInp.value = String(rv);
+        if (rVal) rVal.textContent = rv + "px";
+      }
+    }
+
+    // Fill section
     const hasFill = FILLABLE_DRAW_TYPES.has(drawing.type);
     if (els.dsFillSection) els.dsFillSection.classList.toggle("hidden", !hasFill);
     if (hasFill) {
       if (els.dsFillEnabled) els.dsFillEnabled.checked = drawing.fillEnabled !== false;
       const fc = drawing.fillColor || col;
       if (els.dsFillColor) els.dsFillColor.value = /^#[0-9a-fA-F]{6}$/.test(fc) ? fc : "#2962ff";
-      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : ((drawing.type === "demand_zone" || drawing.type === "supply_zone") ? 0.24 : 0.14);
+      const defFill = (drawing.type === "long_pos" || drawing.type === "short_pos") ? 0.22 : ((drawing.type === "demand_zone" || drawing.type === "supply_zone") ? 0.18 : 0.14);
       const fillAlpha = typeof drawing.fillOpacity === "number" ? drawing.fillOpacity : defFill;
       const foPct = Math.round(fillAlpha * 100);
       if (els.dsFillOpacity) els.dsFillOpacity.value = String(foPct);
       if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = foPct + "%";
       if (els.dsFillColorPill && window.ZGColorPicker) window.ZGColorPicker.updatePill(els.dsFillColorPill, fc, fillAlpha);
+      const gradChk = byId("ds-fill-gradient");
+      if (gradChk) gradChk.checked = Boolean(drawing.fillGradient);
     }
 
+    // Extend & Midline
     const canExt = EXTENDABLE_DRAW_TYPES.has(drawing.type);
+    const hasMid = MIDLINE_DRAW_TYPES.has(drawing.type);
+    const extMidBlock = byId("ds-ext-mid-block");
+    if (extMidBlock) extMidBlock.classList.toggle("hidden", !canExt && !hasMid);
     if (els.dsExtendSection) els.dsExtendSection.classList.toggle("hidden", !canExt);
     if (canExt) {
       const isZone = drawing.type === "demand_zone" || drawing.type === "supply_zone";
       if (els.dsExtendRight) els.dsExtendRight.checked = isZone ? (drawing.extendRight !== false) : Boolean(drawing.extendRight || drawing.type === "ray" || drawing.type === "extended");
       if (els.dsExtendLeft) els.dsExtendLeft.checked = Boolean(drawing.extendLeft || drawing.type === "extended");
     }
-
-    const hasMid = MIDLINE_DRAW_TYPES.has(drawing.type);
     if (els.dsMidlineRow) els.dsMidlineRow.classList.toggle("hidden", !hasMid);
-    if (hasMid && els.dsShowMidline) {
-      els.dsShowMidline.checked = drawing.type === "channel" ? (drawing.showMidline !== false) : Boolean(drawing.showMidline);
+    if (hasMid) {
+      if (els.dsShowMidline) els.dsShowMidline.checked = drawing.type === "channel" ? (drawing.showMidline !== false) : Boolean(drawing.showMidline);
+      const midPill = byId("ds-midline-color-pill");
+      if (midPill && window.ZGColorPicker) window.ZGColorPicker.updatePill(midPill, drawing.midlineColor || col);
+      const midSel = byId("ds-midline-style");
+      if (midSel) midSel.value = drawing.midlineStyle || "dashed";
     }
 
-    if (els.dsShowLabel) els.dsShowLabel.checked = drawing.showLabel !== false;
-    const hasLabelPos = LABEL_POS_DRAW_TYPES.has(drawing.type);
-    if (els.dsLabelPosRow) els.dsLabelPosRow.classList.toggle("hidden", !hasLabelPos);
-    if (hasLabelPos && els.dsLabelPos) {
-      const defPos = (drawing.type === "fib" || drawing.type === "fib_ext") ? "left" : "right";
-      els.dsLabelPos.value = drawing.labelPos || defPos;
-    }
-    if (els.dsLabelText) els.dsLabelText.value = (drawing.type === "text" || drawing.type === "callout") ? (drawing.text || "") : (drawing.labelText || "");
-    if (els.dsFontSize) els.dsFontSize.value = String(drawing.fontSize || 12);
-    if (els.dsLockOne) els.dsLockOne.checked = Boolean(drawing.locked);
-    if (els.dsHideOne) els.dsHideOne.checked = Boolean(drawing.hidden);
-
-    // Fibonacci levels customization
-    const isFib = drawing.type === "fib" || drawing.type === "fib_ext";
-    if (els.dsFibSection) els.dsFibSection.classList.toggle("hidden", !isFib);
-    if (isFib && els.dsFibLevelsGrid) {
-      if (els.dsFibReverse) els.dsFibReverse.checked = Boolean(drawing.reverseFib);
-      clearNode(els.dsFibLevelsGrid);
-      const opts = drawing.type === "fib_ext" ? ALL_FIB_EXT_OPTS : ALL_FIB_RETRACE_OPTS;
-      const activeSet = new Set(
-        Array.isArray(drawing.fibLevels) && drawing.fibLevels.length
-          ? drawing.fibLevels
-          : (drawing.type === "fib_ext" ? [0, 0.618, 1, 1.272, 1.618, 2.618] : [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618])
-      );
-      for (let i = 0; i < opts.length; i += 1) {
-        const val = opts[i];
-        const chip = document.createElement("label");
-        chip.className = "ds-fib-chip";
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.value = String(val);
-        cb.checked = activeSet.has(val);
-        cb.addEventListener("change", function () {
-          const checked = [];
-          const boxes = els.dsFibLevelsGrid.querySelectorAll("input[type='checkbox']:checked");
-          for (let k = 0; k < boxes.length; k += 1) checked.push(Number(boxes[k].value));
-          const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
-          if (editDm && state.editingDrawingId && checked.length) {
-            editDm.updateDrawingById(state.editingDrawingId, { fibLevels: checked }, true);
-          }
-        });
-        const sp = document.createElement("span");
-        sp.textContent = String(val);
-        chip.appendChild(cb);
-        chip.appendChild(sp);
-        els.dsFibLevelsGrid.appendChild(chip);
+    // Tool-specific blocks: Trendline stats, Position colors, FRVP, AVWAP, Fibonacci
+    const isTrend = TREND_STAT_DRAW_TYPES.has(drawing.type);
+    const trendBox = byId("ds-trend-extras");
+    if (trendBox) {
+      trendBox.classList.toggle("hidden", !isTrend);
+      if (isTrend) {
+        const sPd = byId("ds-show-price-diff"); if (sPd) sPd.checked = Boolean(drawing.showPriceDiff);
+        const sBc = byId("ds-show-bars"); if (sBc) sBc.checked = Boolean(drawing.showBarsCount);
+        const sAn = byId("ds-show-angle"); if (sAn) sAn.checked = Boolean(drawing.showAngle);
+        const sMd = byId("ds-show-mid-dot"); if (sMd) sMd.checked = Boolean(drawing.showMidDot);
       }
     }
 
-    // Coordinates tab (exact price entry per anchor point)
-    if (els.dsCoordsList) {
-      clearNode(els.dsCoordsList);
-      const pts = Array.isArray(drawing.points) ? drawing.points : [];
-      const isPos = drawing.type === "long_pos" || drawing.type === "short_pos";
-      const maxPts = isPos ? Math.min(3, pts.length) : Math.min(4, pts.length);
-      const posNames = [t.dsEntryPrice || "Entry", t.dsTargetPrice || "Target", t.dsStopPrice || "Stop"];
-      for (let i = 0; i < maxPts; i += 1) {
-        const row = document.createElement("div");
-        row.className = "cs-row";
-        const lbl = document.createElement("label");
-        lbl.className = "cs-label";
-        lbl.textContent = isPos ? posNames[i] : ((t.dsPricePt || "Price") + " " + (i + 1));
-        const inp = document.createElement("input");
-        inp.type = "number";
-        inp.step = "any";
-        inp.min = "0.0001";
-        inp.dir = "ltr";
-        inp.className = "field-input ds-num-field";
-        inp.value = String(Number(pts[i].price.toFixed(4)));
-        (function (ptIdx) {
-          inp.addEventListener("input", function () {
-            const cur = getEditingDrawing();
-            const nv = Number(inp.value);
-            if (!cur || !Number.isFinite(nv) || nv <= 0) return;
-            const prices = cur.points.map(function (p) { return p.price; });
-            prices[ptIdx] = nv;
-            state.drawingManager.updateDrawingById(cur.id, { pointPrices: prices }, true);
-          });
-        })(i);
-        row.appendChild(lbl);
-        row.appendChild(inp);
-        els.dsCoordsList.appendChild(row);
+    const isPos = drawing.type === "long_pos" || drawing.type === "short_pos";
+    const posColBox = byId("ds-pos-colors-section");
+    if (posColBox) {
+      posColBox.classList.toggle("hidden", !isPos);
+      if (isPos && window.ZGColorPicker) {
+        window.ZGColorPicker.updatePill(byId("ds-profit-color-pill"), drawing.profitColor || "#089981");
+        window.ZGColorPicker.updatePill(byId("ds-stop-color-pill"), drawing.stopColor || "#f23645");
+        window.ZGColorPicker.updatePill(byId("ds-entry-color-pill"), drawing.entryColor || "#94a3b8");
       }
-      if (els.dsPosRiskBox) {
-        els.dsPosRiskBox.classList.toggle("hidden", !isPos);
-        if (isPos) {
-          if (els.dsRiskCap) els.dsRiskCap.value = String(typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital);
-          if (els.dsRiskPct) els.dsRiskPct.value = String(typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct);
+    }
+
+    const isFrvp = drawing.type === "frvp";
+    const frvpBox = byId("ds-frvp-section");
+    if (frvpBox) {
+      frvpBox.classList.toggle("hidden", !isFrvp);
+      if (isFrvp) {
+        const rCnt = clampInt(drawing.frvpRows, 12, 60, 28);
+        const fRows = byId("ds-frvp-rows"); if (fRows) fRows.value = String(rCnt);
+        const fVal = byId("ds-frvp-rows-val"); if (fVal) fVal.textContent = String(rCnt);
+        if (window.ZGColorPicker) {
+          window.ZGColorPicker.updatePill(byId("ds-frvp-poc-pill"), drawing.frvpPocColor || "#f59e0b");
+          window.ZGColorPicker.updatePill(byId("ds-frvp-va-pill"), drawing.frvpVaColor || col);
         }
       }
     }
+
+    const isAvwap = drawing.type === "avwap";
+    const avwapBox = byId("ds-avwap-section");
+    if (avwapBox) {
+      avwapBox.classList.toggle("hidden", !isAvwap);
+      if (isAvwap) {
+        const b2 = byId("ds-avwap-band2"); if (b2) b2.checked = Boolean(drawing.avwapBand2);
+        if (window.ZGColorPicker) window.ZGColorPicker.updatePill(byId("ds-avwap-band-pill"), drawing.avwapBandColor || col);
+      }
+    }
+
+    const isFib = drawing.type === "fib" || drawing.type === "fib_ext";
+    if (els.dsFibSection) els.dsFibSection.classList.toggle("hidden", !isFib);
+    if (isFib) {
+      if (els.dsFibReverse) els.dsFibReverse.checked = Boolean(drawing.reverseFib);
+      const fPct = byId("ds-fib-show-pct"); if (fPct) fPct.checked = drawing.fibShowPercent !== false;
+      const fPr = byId("ds-fib-show-prices"); if (fPr) fPr.checked = drawing.fibShowPrices !== false;
+      const fSin = byId("ds-fib-single-color"); if (fSin) fSin.checked = Boolean(drawing.fibSingleColor);
+      renderDsFibLevels(drawing);
+    }
+
+    // Tab 2: Text, Typography & Placement
+    if (els.dsShowLabel) els.dsShowLabel.checked = drawing.showLabel !== false;
+    const spChk = byId("ds-show-price"); if (spChk) spChk.checked = drawing.showPrice !== false;
+    if (els.dsLabelText) els.dsLabelText.value = (drawing.type === "text" || drawing.type === "callout") ? (drawing.text || "") : (drawing.labelText || "");
+    const tcAuto = byId("ds-text-color-auto");
+    if (tcAuto) tcAuto.checked = !drawing.textColor;
+    if (window.ZGColorPicker) {
+      window.ZGColorPicker.updatePill(byId("ds-text-color-pill"), drawing.textColor || (state.theme === "dark" ? "#f2f4f8" : "#131722"));
+      window.ZGColorPicker.updatePill(byId("ds-label-bg-pill"), drawing.labelBgColor || (state.theme === "dark" ? "rgba(18, 21, 28, 0.9)" : "rgba(255, 255, 255, 0.94)"));
+    }
+    if (els.dsFontSize) els.dsFontSize.value = String(drawing.fontSize || 12);
+    const bBtn = byId("ds-font-bold");
+    if (bBtn) { const on = drawing.fontBold !== false; bBtn.setAttribute("aria-pressed", String(on)); bBtn.classList.toggle("active", on); }
+    const iBtn = byId("ds-font-italic");
+    if (iBtn) { const on = Boolean(drawing.fontItalic); iBtn.setAttribute("aria-pressed", String(on)); iBtn.classList.toggle("active", on); }
+    syncSegGroup("ds-label-style-pills", "data-ds-lstyle", drawing.labelStyle || state.chartSettings.drawLabelStyle || "pill");
+    const defPos = (drawing.type === "fib" || drawing.type === "fib_ext") ? "left" : "right";
+    const curLPos = drawing.labelPos || defPos;
+    if (els.dsLabelPos) els.dsLabelPos.value = curLPos;
+    syncSegGroup("ds-label-pos-pills", "data-ds-lpos", curLPos);
+    syncSegGroup("ds-label-valign-pills", "data-ds-valign", drawing.labelVAlign || "middle");
+
+    // Tab 3: Coordinates
+    renderDsCoordsList(drawing);
+
+    // Tab 4: Visibility & Layering
+    const curScope = drawing.syncScope === "tf" ? "tf" : drawing.syncScope === "custom" ? "custom" : "all";
+    if (els.dsSyncScope) els.dsSyncScope.value = curScope;
+    const customTfsWrap = byId("ds-custom-tfs-wrap");
+    if (customTfsWrap) {
+      customTfsWrap.classList.toggle("hidden", curScope !== "custom");
+      const visSet = Array.isArray(drawing.visibleTfs) ? new Set(drawing.visibleTfs) : null;
+      const boxes = customTfsWrap.querySelectorAll("input[type='checkbox']");
+      for (let i = 0; i < boxes.length; i += 1) {
+        boxes[i].checked = visSet ? visSet.has(boxes[i].value) : true;
+      }
+    }
+    if (els.dsLockOne) els.dsLockOne.checked = Boolean(drawing.locked);
+    if (els.dsHideOne) els.dsHideOne.checked = Boolean(drawing.hidden);
 
     els.dsBackdrop.classList.remove("hidden");
   }
 
   function closeDrawingSettingsModal() {
     if (els.dsBackdrop) els.dsBackdrop.classList.add("hidden");
+    if (window.ZGColorPicker) window.ZGColorPicker.close();
     state.editingDrawingId = null;
   }
 
@@ -3439,7 +4005,7 @@
       const scopeTag = document.createElement("span");
       const isAllScope = d.syncScope !== "tf";
       scopeTag.className = "obj-scope-tag" + (isAllScope ? " mtf" : "");
-      scopeTag.textContent = isAllScope ? (t.dsSyncShortAll || "All TFs") : tfLabel(d.originTf || getActivePaneTf());
+      scopeTag.textContent = d.syncScope === "custom" ? (t.dsSyncShortCustom || "Custom") : (isAllScope ? (t.dsSyncShortAll || "All TFs") : tfLabel(d.originTf || getActivePaneTf()));
       mainBtn.appendChild(scopeTag);
       mainBtn.addEventListener("click", function () {
         dm.selectById(d.id);
@@ -3452,7 +4018,9 @@
       const eyeBtn = document.createElement("button");
       eyeBtn.type = "button";
       eyeBtn.className = "obj-act-btn" + (d.hidden ? " active" : "");
-      eyeBtn.textContent = d.hidden ? "🚫" : "👁";
+      eyeBtn.appendChild(d.hidden
+        ? makeMiniSvg(["M17.94 17.94A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19", "M1 1l22 22"])
+        : makeMiniSvg(["M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"], [[12, 12, 3]]));
       eyeBtn.title = t.dsHideOne || "Hide";
       eyeBtn.addEventListener("click", function () {
         dm.updateDrawingById(d.id, { hidden: !d.hidden }, false);
@@ -3462,7 +4030,9 @@
       const lockBtn = document.createElement("button");
       lockBtn.type = "button";
       lockBtn.className = "obj-act-btn" + (d.locked ? " active" : "");
-      lockBtn.textContent = d.locked ? "🔒" : "🔓";
+      lockBtn.appendChild(d.locked
+        ? buildSvgIcon({ rects: [[5, 11, 14, 10, 2]], paths: ["M8 11V7a4 4 0 0 1 8 0v4"] })
+        : buildSvgIcon({ rects: [[5, 11, 14, 10, 2]], paths: ["M8 11V7a4 4 0 0 1 7.6-1.7"] }));
       lockBtn.title = t.dsLockOne || "Lock";
       lockBtn.addEventListener("click", function () {
         dm.updateDrawingById(d.id, { locked: !d.locked }, false);
@@ -3472,7 +4042,7 @@
       const cfgBtn = document.createElement("button");
       cfgBtn.type = "button";
       cfgBtn.className = "obj-act-btn";
-      cfgBtn.textContent = "⚙";
+      cfgBtn.appendChild(makeMiniSvg(["M12 3v3M12 18v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M3 12h3M18 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"], [[12, 12, 3.2]]));
       cfgBtn.title = t.dsTitle || "Settings";
       cfgBtn.addEventListener("click", function () {
         openDrawingSettingsModal(d, state.activeDrawPaneIdx);
@@ -3482,7 +4052,7 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "obj-act-btn danger";
-      delBtn.textContent = "×";
+      delBtn.appendChild(makeMiniSvg(["M18 6L6 18M6 6l12 12"]));
       delBtn.title = t.deleteBtn || "Delete";
       delBtn.addEventListener("click", function () {
         dm.deleteById(d.id);
@@ -3618,41 +4188,66 @@
   function chartThemeOptions() {
     const dark = state.theme === "dark";
     const cs = state.chartSettings;
-    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0b1019" : "#ffffff");
-    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "#151d2b" : "#eef2f7");
-    const borderCol = dark ? "#1f293d" : "#e2e7f0";
+    const bgCol = cs.useCustomBg ? cs.bgColor : (dark ? "#0e1117" : "#ffffff");
+    const bgSpec = (cs.useCustomBg && cs.bgType === "gradient")
+      ? { type: "vertical-gradient", topColor: bgCol, bottomColor: cs.bgColor2 || bgCol }
+      : { type: "solid", color: bgCol };
+    const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "rgba(255, 255, 255, 0.045)" : "#eef1f6");
+    const gridStyleNum = window.ZGChart && window.ZGChart.lineStyleNum ? window.ZGChart.lineStyleNum(cs.gridStyle) : 0;
+    const xhairStyleNum = window.ZGChart && window.ZGChart.lineStyleNum ? window.ZGChart.lineStyleNum(cs.crosshairStyle || "dashed") : 2;
+    const borderCol = cs.useCustomAxis ? (cs.axisBorderColor || (dark ? "#1f2430" : "#e2e6ef")) : (dark ? "#1e232e" : "#e3e7ef");
+    const axisTextCol = cs.useCustomAxis ? (cs.axisTextColor || (dark ? "#9aa0ae" : "#334155")) : (dark ? "#8b92a1" : "#434651");
     const modeNum = cs.priceMode === "log" ? 1 : cs.priceMode === "percent" ? 2 : 0;
     const axisFontSize = clampInt(cs.chartFontSize, 10, 16, 12);
+    const scalePos = cs.scalePos || "right";
+    const scaleOpts = {
+      borderVisible: cs.priceAxisBorder !== false,
+      borderColor: borderCol,
+      mode: modeNum,
+      autoScale: cs.autoScale,
+      invertScale: cs.invertScale,
+      scaleMargins: {
+        top: cs.marginTop / 100,
+        bottom: cs.marginBottom / 100,
+      },
+    };
+    const xMode = cs.crosshairMode === "magnet" ? 1 : cs.crosshairMode === "hidden" ? 2 : 0;
+    const xVis = cs.crosshairMode !== "hidden";
+    const xCol = cs.crosshairColor || (dark ? "rgba(148, 163, 184, 0.65)" : "rgba(71, 85, 105, 0.55)");
+    const xLblBg = cs.accentColor || "#2962ff";
     return {
       layout: {
-        background: { type: "solid", color: bgCol },
-        textColor: dark ? "#a3b1c6" : "#334155",
+        background: bgSpec,
+        textColor: axisTextCol,
         fontFamily: '"IBM Plex Sans Arabic", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
         fontSize: axisFontSize,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { visible: cs.vertGrid, color: gridCol },
-        horzLines: { visible: cs.horzGrid, color: gridCol },
+        vertLines: { visible: cs.vertGrid, color: gridCol, style: gridStyleNum },
+        horzLines: { visible: cs.horzGrid, color: gridCol, style: gridStyleNum },
       },
-      rightPriceScale: {
-        borderColor: borderCol,
-        mode: modeNum,
-        autoScale: cs.autoScale,
-        invertScale: cs.invertScale,
-        scaleMargins: {
-          top: cs.marginTop / 100,
-          bottom: cs.marginBottom / 100,
-        },
-      },
+      rightPriceScale: Object.assign({ visible: scalePos === "right" || scalePos === "both" }, scaleOpts),
+      leftPriceScale: Object.assign({ visible: scalePos === "left" || scalePos === "both" }, scaleOpts),
       timeScale: {
+        borderVisible: cs.timeAxisBorder !== false,
         borderColor: borderCol,
         rightOffset: cs.rightOffset,
         barSpacing: cs.barSpacing,
         minBarSpacing: 0.03,
         timeVisible: false,
       },
-      crosshair: { mode: cs.crosshairMagnet ? 1 : 0 },
+      handleScale: {
+        mouseWheel: cs.wheelZoom !== false,
+        pinch: true,
+        axisPressedMouseMove: true,
+        axisDoubleClickReset: true,
+      },
+      crosshair: {
+        mode: xMode,
+        vertLine: { visible: xVis, color: xCol, width: 1, style: xhairStyleNum, labelVisible: xVis, labelBackgroundColor: xLblBg },
+        horzLine: { visible: xVis, color: xCol, width: 1, style: xhairStyleNum, labelVisible: xVis, labelBackgroundColor: xLblBg },
+      },
     };
   }
 
@@ -3661,11 +4256,12 @@
     const dark = state.theme === "dark";
     const cs = state.chartSettings;
     const wmText = state.selectedItem ? (state.selectedItem.s + " · " + tfLabel(state.selectedItem.tf)) : "";
+    const wmDefaultCol = dark ? "rgba(209, 218, 236, 0.06)" : "rgba(28, 32, 38, 0.055)";
     state.watermarkHandle = window.ZGChart.syncWatermark(state.chart, state.watermarkHandle, {
       visible: Boolean(cs.watermark && wmText),
       text: wmText,
-      fontSize: 44,
-      color: dark ? "rgba(209, 218, 236, 0.06)" : "rgba(28, 32, 38, 0.055)",
+      fontSize: clampInt(cs.watermarkSize, 20, 84, 44),
+      color: cs.watermarkColor || wmDefaultCol,
     });
   }
 
@@ -3761,6 +4357,52 @@
     }
   }
 
+  function broadcastGlobalDrawConfig() {
+    const cs = state.chartSettings;
+    const parseCol = function (v, fbHex, fbAlpha) {
+      if (window.ZGColorPicker) return window.ZGColorPicker.parseColor(v, fbHex);
+      return { hex: HEX_COLOR_RE.test(String(v || "")) ? v : fbHex, alpha: fbAlpha };
+    };
+    const strokeP = parseCol(cs.drawColor, "#2962ff", 1);
+    const fillP = parseCol(cs.drawFillColor, "#2962ff", 0.14);
+    const demP = parseCol(cs.drawDemandColor, "#089981", 0.18);
+    const supP = parseCol(cs.drawSupplyColor, "#f23645", 0.18);
+    const cfg = {
+      drawDefaultColor: strokeP.hex,
+      drawDefaultOpacity: strokeP.alpha,
+      drawDefaultWidth: cs.drawWidth || 2,
+      drawDefaultLineStyle: cs.drawLineStyle || "solid",
+      drawDefaultFillEnabled: fillP.alpha > 0,
+      drawDefaultFillColor: fillP.hex,
+      drawDefaultFillOpacity: fillP.alpha,
+      drawDemandColor: demP.hex,
+      drawDemandFillColor: demP.hex,
+      drawSupplyColor: supP.hex,
+      drawSupplyFillColor: supP.hex,
+      drawZoneFillOpacity: Math.max(0.06, Math.min(0.65, demP.alpha < 0.9 ? demP.alpha : 0.18)),
+      drawStayMode: Boolean(cs.drawStayMode),
+      drawMagnetMode: cs.drawMagnetMode || "weak",
+      drawMagnetRadius: cs.drawMagnetRadius || 24,
+      drawHandleSize: cs.drawHandleSize || 5,
+      drawDefaultSyncScope: cs.drawSyncScope || "all",
+      drawDefaultExtendRight: Boolean(cs.drawExtendRight),
+      drawDefaultShowMidline: Boolean(cs.drawShowMidline),
+      drawDefaultShowLabels: cs.drawShowLabels !== false,
+      drawDefaultLabelStyle: cs.drawLabelStyle || "pill",
+      drawDefaultLabelPos: cs.drawLabelPos || "right",
+      drawDefaultFontSize: cs.drawFontSize || 12,
+      drawFibSingleColor: cs.drawFibMode === "single",
+      highLowLines: Boolean(cs.highLowLines),
+    };
+    const active = getActiveDrawingManager();
+    const all = getAllDrawingManagers();
+    for (let i = 0; i < all.length; i += 1) {
+      if (typeof all[i].dm.setGlobalConfig === "function") {
+        all[i].dm.setGlobalConfig(cfg, all[i].dm !== active);
+      }
+    }
+  }
+
   function applyChartSettings(skipCloud) {
     const cs = state.chartSettings;
     state.logScale = cs.priceMode === "log";
@@ -3774,6 +4416,20 @@
       state.chart.applyOptions(opts);
       syncMainWatermark();
       applyMainSeriesOptions();
+      if (state.candleSeries) {
+        try {
+          state.candleSeries.applyOptions({ priceScaleId: cs.scalePos === "left" ? "left" : "right" });
+        } catch (_) {}
+      }
+      if (state.indicators.volume && state.volumeSeries && state.currentCandles.length) {
+        const TI = window.TechnicalIndicators;
+        if (TI && TI.calcVolumeHistogram) {
+          const customVol = cs.useCustomVolColors ? { upColor: cs.volUpColor, downColor: cs.volDownColor } : null;
+          state.volumeSeries.setData(TI.calcVolumeHistogram(getDisplayedCandles(), state.theme === "dark", customVol));
+        }
+        const vh = clampInt(cs.volHeight, 8, 35, 18);
+        try { state.chart.priceScale("vol").applyOptions({ scaleMargins: { top: (100 - vh) / 100, bottom: 0 }, visible: false }); } catch (_) {}
+      }
       if (state.currentCandles.length > 0) {
         try { state.chart.timeScale().applyOptions({ rightOffset: cs.rightOffset, barSpacing: cs.barSpacing }); } catch (_) {}
       }
@@ -3808,6 +4464,7 @@
     }
     if (state.drawingManager) {
       broadcastDrawRiskConfig({ capital: cs.riskCapital, riskPct: cs.riskPct });
+      broadcastGlobalDrawConfig();
       state.drawingManager.requestRender();
     }
     refreshMultiCharts(true);
@@ -4020,6 +4677,7 @@
     refreshMultiCharts(true);
     if (state.drawingManager) state.drawingManager.requestRender();
     if (state.authUI) state.authUI.syncThemeAndLangIcons();
+    syncSegGroup("cs-theme-pills", "data-cs-theme", next);
   }
 
   function syncSubChartsRange(sourceChart, range) {
@@ -4114,6 +4772,7 @@
         capital: state.chartSettings.riskCapital,
         riskPct: state.chartSettings.riskPct,
       });
+      broadcastGlobalDrawConfig();
     }
 
     if (typeof ResizeObserver === "function") {
@@ -5273,7 +5932,9 @@
 
     const legendParts = [];
     if (ind.volume) {
-      const volData = TI.calcVolumeHistogram(candles, state.theme === "dark");
+      const cs = state.chartSettings;
+      const customVol = cs.useCustomVolColors ? { upColor: cs.volUpColor, downColor: cs.volDownColor } : null;
+      const volData = TI.calcVolumeHistogram(candles, state.theme === "dark", customVol);
       if (volData.length) {
         state.volumeSeries = window.ZGChart.addSeries(state.chart, "histogram", {
           priceFormat: { type: "volume" },
@@ -5281,7 +5942,8 @@
           priceLineVisible: false,
           lastValueVisible: false,
         });
-        state.chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
+        const vh = clampInt(cs.volHeight, 8, 35, 18);
+        state.chart.priceScale("vol").applyOptions({ scaleMargins: { top: (100 - vh) / 100, bottom: 0 }, visible: false });
         state.volumeSeries.setData(volData);
       }
     }
@@ -5672,11 +6334,11 @@
       if (fin.eps !== undefined && Number.isFinite(Number(fin.eps))) {
         const epsVal = Number(fin.eps);
         els.dtFinEps.textContent = fmtFinMoney(epsVal, cur, t, false);
-        els.dtFinEps.className = "num " + (epsVal > 0 ? "c-up" : epsVal < 0 ? "c-down" : "");
+        els.dtFinEps.className = "fin-val " + (epsVal > 0 ? "c-up" : epsVal < 0 ? "c-down" : "");
         els.dtFinEps.title = String(epsVal);
       } else {
         els.dtFinEps.textContent = "—";
-        els.dtFinEps.className = "num";
+        els.dtFinEps.className = "fin-val";
         els.dtFinEps.title = "";
       }
     }
@@ -5804,7 +6466,10 @@
       state.replay.timer = null;
     }
     state.replay.playing = false;
-    if (els.replayPlayBtn) els.replayPlayBtn.textContent = "▶";
+    if (els.replayPlayBtn) {
+      clearNode(els.replayPlayBtn);
+      els.replayPlayBtn.appendChild(makeMiniSvg(["M6 4l14 8-14 8V4z"]));
+    }
   }
 
   function updateReplayProgressUI() {
@@ -6030,7 +6695,10 @@
       applyReplayCutoff(Math.max(10, rp.fullCandles.length - 40));
     }
     rp.playing = true;
-    if (els.replayPlayBtn) els.replayPlayBtn.textContent = "⏸";
+    if (els.replayPlayBtn) {
+      clearNode(els.replayPlayBtn);
+      els.replayPlayBtn.appendChild(buildSvgIcon({ rects: [[6, 4, 4, 16, 1], [14, 4, 4, 16, 1]] }));
+    }
     rp.timer = setInterval(function () {
       stepReplay(1);
     }, rp.speedMs);
@@ -7031,8 +7699,23 @@
     const lastDate = candles[candles.length - 1].time;
     const lastBar = candles[candles.length - 1];
 
-    els.chartOhlc.textContent =
-      "O " + fmtNum(lastBar.open) + "   H " + fmtNum(lastBar.high) + "   L " + fmtNum(lastBar.low) + "   C " + fmtNum(lastBar.close);
+    const csLegend = state.chartSettings;
+    let ohlcText = "O " + fmtNum(lastBar.open) + "   H " + fmtNum(lastBar.high) + "   L " + fmtNum(lastBar.low) + "   C " + fmtNum(lastBar.close);
+    if (csLegend.showBarChange !== false && candles.length >= 2) {
+      const prevClose = candles[candles.length - 2].close;
+      if (prevClose > 0) {
+        const diff = lastBar.close - prevClose;
+        const pct = (diff / prevClose) * 100;
+        const sg = diff >= 0 ? "+" : "";
+        ohlcText += "   " + sg + fmtNum(diff) + " (" + sg + pct.toFixed(2) + "%)";
+      }
+    }
+    if (csLegend.showVolLegend !== false && lastBar.volume > 0) {
+      const lv = lastBar.volume;
+      const vStr = lv >= 1e9 ? (lv / 1e9).toFixed(2) + "B" : lv >= 1e6 ? (lv / 1e6).toFixed(2) + "M" : lv >= 1e3 ? (lv / 1e3).toFixed(1) + "K" : String(Math.round(lv));
+      ohlcText += "   Vol " + vStr;
+    }
+    els.chartOhlc.textContent = ohlcText;
 
     if (usingBinance && candles.length >= 2) {
       const prevC = candles[candles.length - 2].close;
@@ -7447,7 +8130,7 @@
 
     updateWatchlistTitle();
     syncSectorGroupBtn();
-    els.colSecondHead.textContent = isPatternMode ? t.colPattern : t.colMarket;
+    els.colSecondHead.textContent = isPatternMode ? t.colPattern : (t.colName || t.colMarket);
     updateActivePatternBar();
 
     const out = [];
@@ -7695,7 +8378,7 @@
 
       if (avgCp !== null) {
         const chg = document.createElement("span");
-        chg.className = "wl-sector-chg " + (avgCp > 0.005 ? "c-up" : avgCp < -0.005 ? "c-down" : "c-neutral");
+        chg.className = "wl-sector-chg num " + (avgCp > 0.005 ? "c-up" : avgCp < -0.005 ? "c-down" : "c-neutral");
         chg.textContent = fmtPct(avgCp);
         inner.appendChild(chg);
       }
@@ -7932,7 +8615,8 @@
       });
     }
 
-    // Per-Drawing Settings Modal Controls (live apply)
+    // Per-Drawing Settings Studio Controls (live apply across all 4 tabs)
+    makeModalDraggable(document.getElementById("draw-settings-modal-pro"), document.getElementById("ds-drag-head"));
     if (els.dsCloseBtn) els.dsCloseBtn.addEventListener("click", closeDrawingSettingsModal);
     if (els.dsDoneBtn) els.dsDoneBtn.addEventListener("click", closeDrawingSettingsModal);
     if (els.dsBackdrop) {
@@ -7949,12 +8633,24 @@
         closeDrawingSettingsModal();
       });
     }
+    const dsCloneBtn = document.getElementById("ds-clone-btn");
+    if (dsCloneBtn) {
+      dsCloneBtn.addEventListener("click", function () {
+        const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (!editDm || !state.editingDrawingId) return;
+        if (editDm.duplicateById(state.editingDrawingId)) {
+          const cloned = editDm.getSelected();
+          if (cloned) openDrawingSettingsModal(cloned, state.editingDrawingPaneIdx);
+        }
+      });
+    }
     const dsTabBtns = document.querySelectorAll("button[data-ds-tab]");
     for (let i = 0; i < dsTabBtns.length; i += 1) {
       dsTabBtns[i].addEventListener("click", function (ev) {
         setDrawingSettingsTab(ev.currentTarget.dataset.dsTab);
       });
     }
+    const dsById = function (id) { return document.getElementById(id); };
     const bindDs = function (node, evName, buildPatch) {
       if (!node) return;
       node.addEventListener(evName, function () {
@@ -7964,7 +8660,30 @@
         if (patch) editDm.updateDrawingById(state.editingDrawingId, patch, true);
       });
     };
-    bindDs(els.dsSyncScope, "change", function () { return { syncScope: els.dsSyncScope.value }; });
+    const bindDsColorPill = function (pillId, fieldKey, fallbackHex, showAlpha, onExtra) {
+      const pill = dsById(pillId);
+      if (!pill) return;
+      pill.addEventListener("click", function () {
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        const d = getEditingDrawing();
+        if (!dm || !d || !window.ZGColorPicker) return;
+        const curVal = d[fieldKey] || fallbackHex;
+        window.ZGColorPicker.open(pill, {
+          color: curVal,
+          showAlpha: Boolean(showAlpha),
+          onChange: function (res) {
+            const val = showAlpha ? res.css : res.hex;
+            window.ZGColorPicker.updatePill(pill, val);
+            const patch = {};
+            patch[fieldKey] = val;
+            if (typeof onExtra === "function") onExtra(res, patch);
+            dm.updateDrawingById(d.id, patch, true);
+          },
+        });
+      });
+    };
+
+    // Templates & Save as Tool Default
     if (els.dsTplSelect) {
       els.dsTplSelect.addEventListener("change", function () {
         syncDsTplDeleteBtn();
@@ -7990,13 +8709,33 @@
         }
       });
     }
+    const dsSetToolDefBtn = dsById("ds-set-tool-default-btn");
+    if (dsSetToolDefBtn) {
+      dsSetToolDefBtn.addEventListener("click", function () {
+        const cur = getEditingDrawing();
+        if (!cur) return;
+        const all = getAllDrawingManagers();
+        for (let i = 0; i < all.length; i += 1) {
+          if (typeof all[i].dm.setToolDefault === "function") all[i].dm.setToolDefault(cur.type, cur);
+        }
+        const origTxt = dsSetToolDefBtn.textContent;
+        dsSetToolDefBtn.textContent = "✓";
+        dsSetToolDefBtn.classList.add("active");
+        setTimeout(function () {
+          dsSetToolDefBtn.textContent = origTxt;
+          dsSetToolDefBtn.classList.remove("active");
+        }, 1000);
+      });
+    }
+
+    // Tab 1: Style, Stroke, End Caps, Rounding, Fill, Extend, Midline & Tool Extras
+    bindDs(dsById("ds-stroke-enabled"), "change", function () { return { strokeEnabled: dsById("ds-stroke-enabled").checked }; });
     bindDs(els.dsColor, "input", function () { return { color: els.dsColor.value }; });
     if (els.dsColorPill) {
       els.dsColorPill.addEventListener("click", function () {
-        const dm = getEditingDrawingManager();
-        if (!dm || !state.editingDrawingId || !window.ZGColorPicker) return;
-        const d = dm.getDrawingById(state.editingDrawingId);
-        if (!d) return;
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        const d = getEditingDrawing();
+        if (!dm || !d || !window.ZGColorPicker) return;
         const curA = typeof d.opacity === "number" ? d.opacity : 1;
         window.ZGColorPicker.open(els.dsColorPill, {
           color: d.color || "#2962ff",
@@ -8007,17 +8746,18 @@
             const pct = Math.round(res.alpha * 100);
             if (els.dsOpacity) els.dsOpacity.value = String(Math.max(10, pct));
             if (els.dsOpacityVal) els.dsOpacityVal.textContent = pct + "%";
-            dm.updateDrawingById(state.editingDrawingId, { color: res.hex, opacity: Math.max(0.05, res.alpha) }, true);
+            const se = dsById("ds-stroke-enabled");
+            if (se) se.checked = true;
+            dm.updateDrawingById(d.id, { strokeEnabled: true, color: res.hex, opacity: Math.max(0.05, res.alpha) }, true);
           },
         });
       });
     }
     if (els.dsFillColorPill) {
       els.dsFillColorPill.addEventListener("click", function () {
-        const dm = getEditingDrawingManager();
-        if (!dm || !state.editingDrawingId || !window.ZGColorPicker) return;
-        const d = dm.getDrawingById(state.editingDrawingId);
-        if (!d) return;
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        const d = getEditingDrawing();
+        if (!dm || !d || !window.ZGColorPicker) return;
         const curA = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.24;
         window.ZGColorPicker.open(els.dsFillColorPill, {
           color: d.fillColor || d.color || "#2962ff",
@@ -8030,9 +8770,33 @@
             if (els.dsFillOpacity) els.dsFillOpacity.value = String(pct);
             if (els.dsFillOpacityVal) els.dsFillOpacityVal.textContent = pct + "%";
             if (els.dsFillEnabled) els.dsFillEnabled.checked = true;
-            dm.updateDrawingById(state.editingDrawingId, { fillEnabled: true, fillColor: res.hex, fillOpacity: clampedA }, true);
+            dm.updateDrawingById(d.id, { fillEnabled: true, fillColor: res.hex, fillOpacity: clampedA }, true);
           },
         });
+      });
+    }
+    const dsWidthPills = dsById("ds-width-pills");
+    if (dsWidthPills) {
+      dsWidthPills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-width]");
+        if (!btn) return;
+        const w = Number(btn.dataset.dsWidth) || 2;
+        if (els.dsWidth) els.dsWidth.value = String(w);
+        syncSegGroup("ds-width-pills", "data-ds-width", w);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { width: w }, true);
+      });
+    }
+    const dsLineStylePills = dsById("ds-linestyle-pills");
+    if (dsLineStylePills) {
+      dsLineStylePills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-style]");
+        if (!btn) return;
+        const st = btn.dataset.dsStyle || "solid";
+        if (els.dsLineStyle) els.dsLineStyle.value = st;
+        syncSegGroup("ds-linestyle-pills", "data-ds-style", st);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { lineStyle: st }, true);
       });
     }
     bindDs(els.dsWidth, "change", function () { return { width: Number(els.dsWidth.value) }; });
@@ -8041,6 +8805,14 @@
       const pct = Number(els.dsOpacity.value) || 100;
       if (els.dsOpacityVal) els.dsOpacityVal.textContent = pct + "%";
       return { opacity: pct / 100 };
+    });
+    bindDs(dsById("ds-left-end"), "change", function () { return { leftEnd: dsById("ds-left-end").value }; });
+    bindDs(dsById("ds-right-end"), "change", function () { return { rightEnd: dsById("ds-right-end").value }; });
+    bindDs(dsById("ds-border-radius"), "input", function () {
+      const rv = clampInt(dsById("ds-border-radius").value, 0, 14, 0);
+      const rVal = dsById("ds-border-radius-val");
+      if (rVal) rVal.textContent = rv + "px";
+      return { borderRadius: rv };
     });
     bindDs(els.dsFillEnabled, "change", function () { return { fillEnabled: els.dsFillEnabled.checked }; });
     bindDs(els.dsFillColor, "input", function () {
@@ -8053,18 +8825,193 @@
       if (els.dsFillEnabled && pct > 0) els.dsFillEnabled.checked = true;
       return { fillEnabled: pct > 0, fillOpacity: pct / 100 };
     });
+    bindDs(dsById("ds-fill-gradient"), "change", function () { return { fillGradient: dsById("ds-fill-gradient").checked }; });
     bindDs(els.dsExtendRight, "change", function () { return { extendRight: els.dsExtendRight.checked }; });
     bindDs(els.dsExtendLeft, "change", function () { return { extendLeft: els.dsExtendLeft.checked }; });
     bindDs(els.dsShowMidline, "change", function () { return { showMidline: els.dsShowMidline.checked }; });
-    bindDs(els.dsShowLabel, "change", function () { return { showLabel: els.dsShowLabel.checked }; });
-    bindDs(els.dsLabelPos, "change", function () { return { labelPos: els.dsLabelPos.value }; });
-    bindDs(els.dsLabelText, "input", function () { return { labelText: els.dsLabelText.value }; });
-    bindDs(els.dsFontSize, "change", function () { return { fontSize: Number(els.dsFontSize.value) }; });
+    bindDsColorPill("ds-midline-color-pill", "midlineColor", "#2962ff", false, function (_res, patch) {
+      if (els.dsShowMidline) els.dsShowMidline.checked = true;
+      patch.showMidline = true;
+    });
+    bindDs(dsById("ds-midline-style"), "change", function () { return { midlineStyle: dsById("ds-midline-style").value }; });
+
+    // Tool-specific Style controls (Trendline stats, Positions, FRVP, AVWAP, Fibonacci)
+    bindDs(dsById("ds-show-price-diff"), "change", function () { return { showPriceDiff: dsById("ds-show-price-diff").checked }; });
+    bindDs(dsById("ds-show-bars"), "change", function () { return { showBarsCount: dsById("ds-show-bars").checked }; });
+    bindDs(dsById("ds-show-angle"), "change", function () { return { showAngle: dsById("ds-show-angle").checked }; });
+    bindDs(dsById("ds-show-mid-dot"), "change", function () { return { showMidDot: dsById("ds-show-mid-dot").checked }; });
+    bindDsColorPill("ds-profit-color-pill", "profitColor", "#089981", false);
+    bindDsColorPill("ds-stop-color-pill", "stopColor", "#f23645", false);
+    bindDsColorPill("ds-entry-color-pill", "entryColor", "#94a3b8", false);
+    bindDs(dsById("ds-frvp-rows"), "input", function () {
+      const rr = clampInt(dsById("ds-frvp-rows").value, 12, 60, 28);
+      const rVal = dsById("ds-frvp-rows-val");
+      if (rVal) rVal.textContent = String(rr);
+      return { frvpRows: rr };
+    });
+    bindDsColorPill("ds-frvp-poc-pill", "frvpPocColor", "#f59e0b", false);
+    bindDsColorPill("ds-frvp-va-pill", "frvpVaColor", "#2962ff", false);
+    bindDs(dsById("ds-avwap-band2"), "change", function () { return { avwapBand2: dsById("ds-avwap-band2").checked }; });
+    bindDsColorPill("ds-avwap-band-pill", "avwapBandColor", "#2962ff", false);
     bindDs(els.dsFibReverse, "change", function () { return { reverseFib: els.dsFibReverse.checked }; });
+    bindDs(dsById("ds-fib-show-pct"), "change", function () { return { fibShowPercent: dsById("ds-fib-show-pct").checked }; });
+    bindDs(dsById("ds-fib-show-prices"), "change", function () { return { fibShowPrices: dsById("ds-fib-show-prices").checked }; });
+    bindDs(dsById("ds-fib-single-color"), "change", function () { return { fibSingleColor: dsById("ds-fib-single-color").checked }; });
+    const addCustomFibLevel = function () {
+      const inp = dsById("ds-fib-add-input");
+      const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+      const cur = getEditingDrawing();
+      if (!inp || !dm || !cur) return;
+      const val = Number(inp.value);
+      if (!Number.isFinite(val) || val < -5 || val > 10) return;
+      const rounded = Number(val.toFixed(4));
+      const base = Array.isArray(cur.fibLevels) && cur.fibLevels.length
+        ? cur.fibLevels.slice()
+        : (cur.type === "fib_ext" ? [0, 0.618, 1, 1.272, 1.618, 2.618] : [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618]);
+      if (base.indexOf(rounded) === -1) {
+        base.push(rounded);
+        base.sort(function (a, b) { return a - b; });
+        dm.updateDrawingById(cur.id, { fibLevels: base }, false);
+        const updated = getEditingDrawing();
+        if (updated) renderDsFibLevels(updated);
+      }
+      inp.value = "";
+    };
+    const dsFibAddBtn = dsById("ds-fib-add-btn");
+    if (dsFibAddBtn) dsFibAddBtn.addEventListener("click", addCustomFibLevel);
+    const dsFibAddInput = dsById("ds-fib-add-input");
+    if (dsFibAddInput) {
+      dsFibAddInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); addCustomFibLevel(); }
+      });
+    }
+
+    // Tab 2: Text, Typography & Placement
+    bindDs(els.dsShowLabel, "change", function () { return { showLabel: els.dsShowLabel.checked }; });
+    bindDs(dsById("ds-show-price"), "change", function () { return { showPrice: dsById("ds-show-price").checked }; });
+    bindDs(els.dsLabelText, "input", function () { return { labelText: els.dsLabelText.value }; });
+    bindDs(dsById("ds-text-color-auto"), "change", function () {
+      const auto = dsById("ds-text-color-auto").checked;
+      return { textColor: auto ? "" : (state.theme === "dark" ? "#f2f4f8" : "#131722") };
+    });
+    bindDsColorPill("ds-text-color-pill", "textColor", "#f2f4f8", false, function () {
+      const chk = dsById("ds-text-color-auto");
+      if (chk) chk.checked = false;
+    });
+    bindDs(els.dsFontSize, "change", function () { return { fontSize: Number(els.dsFontSize.value) }; });
+    const dsFontBold = dsById("ds-font-bold");
+    if (dsFontBold) {
+      dsFontBold.addEventListener("click", function () {
+        const next = dsFontBold.getAttribute("aria-pressed") !== "true";
+        dsFontBold.setAttribute("aria-pressed", String(next));
+        dsFontBold.classList.toggle("active", next);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { fontBold: next }, true);
+      });
+    }
+    const dsFontItalic = dsById("ds-font-italic");
+    if (dsFontItalic) {
+      dsFontItalic.addEventListener("click", function () {
+        const next = dsFontItalic.getAttribute("aria-pressed") !== "true";
+        dsFontItalic.setAttribute("aria-pressed", String(next));
+        dsFontItalic.classList.toggle("active", next);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { fontItalic: next }, true);
+      });
+    }
+    const dsLblStylePills = dsById("ds-label-style-pills");
+    if (dsLblStylePills) {
+      dsLblStylePills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-lstyle]");
+        if (!btn) return;
+        const val = btn.dataset.dsLstyle || "pill";
+        syncSegGroup("ds-label-style-pills", "data-ds-lstyle", val);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { labelStyle: val }, true);
+      });
+    }
+    bindDsColorPill("ds-label-bg-pill", "labelBgColor", "rgba(18, 21, 28, 0.9)", true);
+    const dsLblPosPills = dsById("ds-label-pos-pills");
+    if (dsLblPosPills) {
+      dsLblPosPills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-lpos]");
+        if (!btn) return;
+        const val = btn.dataset.dsLpos || "right";
+        if (els.dsLabelPos) els.dsLabelPos.value = val;
+        syncSegGroup("ds-label-pos-pills", "data-ds-lpos", val);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { labelPos: val }, true);
+      });
+    }
+    bindDs(els.dsLabelPos, "change", function () { return { labelPos: els.dsLabelPos.value }; });
+    const dsLblValignPills = dsById("ds-label-valign-pills");
+    if (dsLblValignPills) {
+      dsLblValignPills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-valign]");
+        if (!btn) return;
+        const val = btn.dataset.dsValign || "middle";
+        syncSegGroup("ds-label-valign-pills", "data-ds-valign", val);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) dm.updateDrawingById(state.editingDrawingId, { labelVAlign: val }, true);
+      });
+    }
+
+    // Tab 3: Coordinates & Position Risk
+    bindDs(els.dsRiskCap, "input", function () {
+      setTimeout(function () { const d = getEditingDrawing(); if (d) renderDsPositionSummary(d); }, 0);
+      return { capital: Number(els.dsRiskCap.value) };
+    });
+    bindDs(els.dsRiskPct, "input", function () {
+      setTimeout(function () { const d = getEditingDrawing(); if (d) renderDsPositionSummary(d); }, 0);
+      return { riskPct: Number(els.dsRiskPct.value) };
+    });
+
+    // Tab 4: Visibility, Locking & Layer Order (Z-Order)
+    if (els.dsSyncScope) {
+      els.dsSyncScope.addEventListener("change", function () {
+        const val = els.dsSyncScope.value;
+        const customWrap = dsById("ds-custom-tfs-wrap");
+        if (customWrap) customWrap.classList.toggle("hidden", val !== "custom");
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (!dm || !state.editingDrawingId) return;
+        if (val === "custom" && customWrap) {
+          const tfs = [];
+          const boxes = customWrap.querySelectorAll("input[type='checkbox']:checked");
+          for (let i = 0; i < boxes.length; i += 1) tfs.push(boxes[i].value);
+          dm.updateDrawingById(state.editingDrawingId, { syncScope: "custom", visibleTfs: tfs }, true);
+        } else {
+          dm.updateDrawingById(state.editingDrawingId, { syncScope: val }, true);
+        }
+      });
+    }
+    const dsCustomTfsWrap = dsById("ds-custom-tfs-wrap");
+    if (dsCustomTfsWrap) {
+      dsCustomTfsWrap.addEventListener("change", function () {
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (!dm || !state.editingDrawingId) return;
+        const tfs = [];
+        const boxes = dsCustomTfsWrap.querySelectorAll("input[type='checkbox']:checked");
+        for (let i = 0; i < boxes.length; i += 1) tfs.push(boxes[i].value);
+        dm.updateDrawingById(state.editingDrawingId, { syncScope: "custom", visibleTfs: tfs }, true);
+      });
+    }
     bindDs(els.dsLockOne, "change", function () { return { locked: els.dsLockOne.checked }; });
     bindDs(els.dsHideOne, "change", function () { return { hidden: els.dsHideOne.checked }; });
-    bindDs(els.dsRiskCap, "input", function () { return { capital: Number(els.dsRiskCap.value) }; });
-    bindDs(els.dsRiskPct, "input", function () { return { riskPct: Number(els.dsRiskPct.value) }; });
+    const bindLayerBtn = function (id, dir) {
+      const btn = dsById(id);
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId && typeof dm.reorderDrawingById === "function") {
+          dm.reorderDrawingById(state.editingDrawingId, dir);
+          renderObjectTree();
+        }
+      });
+    };
+    bindLayerBtn("ds-layer-front", "front");
+    bindLayerBtn("ds-layer-up", "up");
+    bindLayerBtn("ds-layer-down", "down");
+    bindLayerBtn("ds-layer-back", "back");
     if (els.journalOpenBtn) {
       els.journalOpenBtn.addEventListener("click", function () {
         closeAllDropdowns(null);
@@ -8493,6 +9440,7 @@
         openChartSettingsModal();
       });
     }
+    makeModalDraggable(document.getElementById("settings-modal-pro"), document.getElementById("cs-drag-head"));
     if (els.csBackdrop) {
       els.csBackdrop.addEventListener("click", function (ev) {
         const cpBtn = ev.target.closest("button[data-cs-color]");
@@ -8504,10 +9452,14 @@
           color: state.chartSettings[key],
           showAlpha: showAlpha,
           onChange: function (res) {
-            state.chartSettings[key] = res.css;
-            if (key === "bgColor") state.chartSettings.useCustomBg = true;
+            const val = showAlpha ? res.css : res.hex;
+            state.chartSettings[key] = val;
+            if (key === "bgColor" || key === "bgColor2") state.chartSettings.useCustomBg = true;
             if (key === "gridColor") state.chartSettings.useCustomGrid = true;
-            window.ZGColorPicker.updatePill(cpBtn, res.css);
+            if (key === "lastPriceLineColor") state.chartSettings.useCustomLastPriceColor = true;
+            if (key === "volUpColor" || key === "volDownColor") state.chartSettings.useCustomVolColors = true;
+            if (key === "axisTextColor" || key === "axisBorderColor") state.chartSettings.useCustomAxis = true;
+            window.ZGColorPicker.updatePill(cpBtn, val);
             applyChartSettings(false);
           },
         });
@@ -8524,6 +9476,7 @@
       els.csResetBtn.addEventListener("click", function () {
         state.chartSettings = Object.assign({}, DEFAULT_CHART_SETTINGS, { favTools: DEFAULT_FAV_TOOLS.slice() });
         applyChartSettings(false);
+        window.requestAnimationFrame(function () { window.dispatchEvent(new Event("resize")); });
       });
     }
 
@@ -8575,6 +9528,7 @@
       });
     }
 
+    const csById = function (id) { return document.getElementById(id); };
     const bindCsControl = function (node, evName, getter) {
       if (!node) return;
       node.addEventListener(evName, function () {
@@ -8582,6 +9536,21 @@
         applyChartSettings(false);
       });
     };
+    const bindCsPills = function (containerId, attrName, onPick) {
+      const box = csById(containerId);
+      if (!box) return;
+      box.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[" + attrName + "]");
+        if (!btn) return;
+        const raw = btn.getAttribute(attrName);
+        if (raw === null) return;
+        onPick(raw);
+        applyChartSettings(false);
+      });
+    };
+
+    // Tab 1: Candles, Line/Area, Price Lines & Volume
+    bindCsPills("cs-chart-type-pills", "data-cs-chart-type", function (v) { state.chartSettings.chartType = v; });
     bindCsControl(els.csChartType, "change", function () { state.chartSettings.chartType = els.csChartType.value; });
     bindCsControl(els.csUpColor, "input", function () { state.chartSettings.upColor = els.csUpColor.value; });
     bindCsControl(els.csDownColor, "input", function () { state.chartSettings.downColor = els.csDownColor.value; });
@@ -8591,28 +9560,177 @@
     bindCsControl(els.csWickVis, "change", function () { state.chartSettings.wickVisible = els.csWickVis.checked; });
     bindCsControl(els.csWickUp, "input", function () { state.chartSettings.wickUpColor = els.csWickUp.value; });
     bindCsControl(els.csWickDown, "input", function () { state.chartSettings.wickDownColor = els.csWickDown.value; });
+    bindCsPills("cs-line-width-pills", "data-cs-lw", function (v) { state.chartSettings.lineWidth = clampInt(v, 1, 4, 2); });
+    bindCsControl(csById("cs-area-opacity"), "input", function () {
+      state.chartSettings.areaOpacity = clampInt(csById("cs-area-opacity").value, 0, 80, 28);
+    });
     bindCsControl(els.csLastPrice, "change", function () { state.chartSettings.lastPriceLine = els.csLastPrice.checked; });
+    bindCsControl(csById("cs-last-price-label"), "change", function () {
+      state.chartSettings.lastPriceLabel = csById("cs-last-price-label").checked;
+    });
+    bindCsPills("cs-lp-style-pills", "data-cs-lp-style", function (v) { state.chartSettings.lastPriceLineStyle = v; });
+    bindCsControl(csById("cs-custom-lp-color"), "change", function () {
+      state.chartSettings.useCustomLastPriceColor = csById("cs-custom-lp-color").checked;
+    });
+    bindCsControl(csById("cs-hl-lines"), "change", function () {
+      state.chartSettings.highLowLines = csById("cs-hl-lines").checked;
+    });
+    bindCsControl(csById("cs-vol-custom"), "change", function () {
+      state.chartSettings.useCustomVolColors = csById("cs-vol-custom").checked;
+    });
+    bindCsControl(csById("cs-vol-height"), "input", function () {
+      state.chartSettings.volHeight = clampInt(csById("cs-vol-height").value, 8, 40, 18);
+    });
+
+    // Tab 2: Status Line & Legend
+    bindCsControl(csById("cs-show-headline"), "change", function () { state.chartSettings.showHeadline = csById("cs-show-headline").checked; });
+    bindCsControl(csById("cs-show-ohlc"), "change", function () { state.chartSettings.showOhlc = csById("cs-show-ohlc").checked; });
+    bindCsControl(csById("cs-show-bar-change"), "change", function () { state.chartSettings.showBarChange = csById("cs-show-bar-change").checked; });
+    bindCsControl(csById("cs-show-vol-legend"), "change", function () { state.chartSettings.showVolLegend = csById("cs-show-vol-legend").checked; });
+    bindCsControl(csById("cs-show-ind-legend"), "change", function () { state.chartSettings.showIndLegend = csById("cs-show-ind-legend").checked; });
+    bindCsControl(csById("cs-legend-backdrop"), "change", function () { state.chartSettings.legendBackdrop = csById("cs-legend-backdrop").checked; });
+    bindCsControl(csById("cs-legend-size"), "input", function () {
+      state.chartSettings.legendFontSize = clampInt(csById("cs-legend-size").value, 10, 16, 12);
+    });
+
+    // Tab 3: Scales & Axes
+    bindCsPills("cs-price-mode-pills", "data-cs-price-mode", function (v) { state.chartSettings.priceMode = v; });
     bindCsControl(els.csPriceMode, "change", function () { state.chartSettings.priceMode = els.csPriceMode.value; });
+    bindCsPills("cs-scale-pos-pills", "data-cs-scale-pos", function (v) { state.chartSettings.scalePos = v; });
+    bindCsPills("cs-precision-pills", "data-cs-prec", function (v) { state.chartSettings.pricePrecision = v; });
     bindCsControl(els.csAutoScale, "change", function () { state.chartSettings.autoScale = els.csAutoScale.checked; });
     bindCsControl(els.csInvertScale, "change", function () { state.chartSettings.invertScale = els.csInvertScale.checked; });
+    bindCsControl(csById("cs-price-border"), "change", function () { state.chartSettings.priceAxisBorder = csById("cs-price-border").checked; });
+    bindCsControl(csById("cs-time-border"), "change", function () { state.chartSettings.timeAxisBorder = csById("cs-time-border").checked; });
+    bindCsControl(csById("cs-wheel-zoom"), "change", function () { state.chartSettings.wheelZoom = csById("cs-wheel-zoom").checked; });
     bindCsControl(els.csRightOffset, "input", function () {
-      state.chartSettings.rightOffset = clampInt(els.csRightOffset.value, 0, 60, 8);
+      state.chartSettings.rightOffset = clampInt(els.csRightOffset.value, 0, 80, 8);
       if (state.chart && state.currentCandles.length > 0) {
         state.chart.timeScale().scrollToPosition(state.chartSettings.rightOffset, false);
       }
     });
-    bindCsControl(els.csMarginTop, "input", function () { state.chartSettings.marginTop = clampInt(els.csMarginTop.value, 0, 40, 8); });
-    bindCsControl(els.csMarginBottom, "input", function () { state.chartSettings.marginBottom = clampInt(els.csMarginBottom.value, 0, 40, 8); });
-    bindCsControl(els.csBarSpacing, "input", function () { state.chartSettings.barSpacing = clampInt(els.csBarSpacing.value, 3, 24, 8); });
-    bindCsControl(els.csFontSize, "input", function () { state.chartSettings.chartFontSize = clampInt(els.csFontSize.value, 10, 16, 12); });
+    bindCsControl(els.csMarginTop, "input", function () { state.chartSettings.marginTop = clampInt(els.csMarginTop.value, 0, 45, 8); });
+    bindCsControl(els.csMarginBottom, "input", function () { state.chartSettings.marginBottom = clampInt(els.csMarginBottom.value, 0, 45, 8); });
+    bindCsControl(els.csBarSpacing, "input", function () { state.chartSettings.barSpacing = clampInt(els.csBarSpacing.value, 2, 28, 8); });
+    bindCsControl(els.csFontSize, "input", function () { state.chartSettings.chartFontSize = clampInt(els.csFontSize.value, 9, 18, 12); });
+
+    // Tab 4: Canvas, Grid, Crosshair, Watermark & UI Styling
+    const csThemePills = csById("cs-theme-pills");
+    if (csThemePills) {
+      csThemePills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-cs-theme]");
+        if (!btn) return;
+        const targetTheme = btn.dataset.csTheme === "light" ? "light" : "dark";
+        if (state.theme !== targetTheme) applyTheme(targetTheme);
+        else syncChartSettingsModalUI();
+      });
+    }
+    const csAccentSwatches = csById("cs-accent-swatches");
+    if (csAccentSwatches) {
+      csAccentSwatches.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-accent-hex]");
+        if (!btn) return;
+        const hex = btn.dataset.accentHex;
+        if (HEX_COLOR_RE.test(hex)) {
+          state.chartSettings.accentColor = hex;
+          applyChartSettings(false);
+        }
+      });
+    }
+    bindCsPills("cs-bg-type-pills", "data-cs-bg-type", function (v) {
+      state.chartSettings.bgType = v;
+      if (v === "gradient") state.chartSettings.useCustomBg = true;
+    });
     bindCsControl(els.csCustomBg, "change", function () { state.chartSettings.useCustomBg = els.csCustomBg.checked; });
     bindCsControl(els.csBgColor, "input", function () { state.chartSettings.bgColor = els.csBgColor.value; state.chartSettings.useCustomBg = true; });
     bindCsControl(els.csVertGrid, "change", function () { state.chartSettings.vertGrid = els.csVertGrid.checked; });
     bindCsControl(els.csHorzGrid, "change", function () { state.chartSettings.horzGrid = els.csHorzGrid.checked; });
+    bindCsPills("cs-grid-style-pills", "data-cs-grid-style", function (v) { state.chartSettings.gridStyle = v; });
     bindCsControl(els.csCustomGrid, "change", function () { state.chartSettings.useCustomGrid = els.csCustomGrid.checked; });
     bindCsControl(els.csGridColor, "input", function () { state.chartSettings.gridColor = els.csGridColor.value; state.chartSettings.useCustomGrid = true; });
-    bindCsControl(els.csCrosshairMagnet, "change", function () { state.chartSettings.crosshairMagnet = els.csCrosshairMagnet.checked; });
+    bindCsPills("cs-xhair-mode-pills", "data-cs-xhair-mode", function (v) {
+      state.chartSettings.crosshairMode = v;
+      state.chartSettings.crosshairMagnet = v === "magnet";
+    });
+    bindCsControl(els.csCrosshairMagnet, "change", function () {
+      state.chartSettings.crosshairMagnet = els.csCrosshairMagnet.checked;
+      state.chartSettings.crosshairMode = els.csCrosshairMagnet.checked ? "magnet" : "normal";
+    });
+    bindCsPills("cs-xhair-style-pills", "data-cs-xhair-style", function (v) { state.chartSettings.crosshairStyle = v; });
+    bindCsControl(csById("cs-custom-axis"), "change", function () { state.chartSettings.useCustomAxis = csById("cs-custom-axis").checked; });
     bindCsControl(els.csWatermark, "change", function () { state.chartSettings.watermark = els.csWatermark.checked; });
+    bindCsControl(csById("cs-watermark-size"), "input", function () {
+      state.chartSettings.watermarkSize = clampInt(csById("cs-watermark-size").value, 24, 88, 48);
+    });
+    bindCsPills("cs-radius-pills", "data-cs-radius", function (v) { state.chartSettings.panelRadius = v; });
+    bindCsPills("cs-density-pills", "data-cs-density", function (v) { state.chartSettings.uiDensity = v; });
+
+    // Tab 5: Global Drawings Studio
+    bindCsPills("cs-draw-width-pills", "data-cs-dw", function (v) { state.chartSettings.drawWidth = clampInt(v, 1, 5, 2); });
+    bindCsPills("cs-draw-style-pills", "data-cs-ds", function (v) { state.chartSettings.drawLineStyle = v; });
+    bindCsControl(csById("cs-stay-draw"), "change", function () { state.chartSettings.drawStayMode = csById("cs-stay-draw").checked; });
+    bindCsPills("cs-magnet-pills", "data-cs-magnet", function (v) { state.chartSettings.drawMagnetMode = v; });
+    bindCsControl(csById("cs-magnet-radius"), "input", function () {
+      state.chartSettings.drawMagnetRadius = clampInt(csById("cs-magnet-radius").value, 6, 42, 18);
+    });
+    bindCsControl(csById("cs-handle-size"), "input", function () {
+      state.chartSettings.drawHandleSize = clampInt(csById("cs-handle-size").value, 3, 8, 5);
+    });
+    bindCsPills("cs-draw-scope-pills", "data-cs-draw-scope", function (v) { state.chartSettings.drawSyncScope = v; });
+    bindCsControl(csById("cs-draw-ext-right"), "change", function () { state.chartSettings.drawExtendRight = csById("cs-draw-ext-right").checked; });
+    bindCsControl(csById("cs-draw-midline"), "change", function () { state.chartSettings.drawShowMidline = csById("cs-draw-midline").checked; });
+    bindCsControl(csById("cs-draw-auto-props"), "change", function () {
+      state.chartSettings.drawAutoProps = csById("cs-draw-auto-props").checked;
+      syncDrawingUI();
+    });
+    bindCsControl(csById("cs-draw-show-labels"), "change", function () { state.chartSettings.drawShowLabels = csById("cs-draw-show-labels").checked; });
+    bindCsPills("cs-draw-lbl-style-pills", "data-cs-lbl-style", function (v) { state.chartSettings.drawLabelStyle = v; });
+    bindCsPills("cs-draw-lbl-pos-pills", "data-cs-lbl-pos", function (v) { state.chartSettings.drawLabelPos = v; });
+    bindCsControl(csById("cs-draw-font-size"), "input", function () {
+      state.chartSettings.drawFontSize = clampInt(csById("cs-draw-font-size").value, 9, 22, 12);
+    });
+    bindCsPills("cs-fib-mode-pills", "data-cs-fib-mode", function (v) { state.chartSettings.drawFibMode = v; });
+    const csApplyDrawAllBtn = csById("cs-apply-draw-all-btn");
+    if (csApplyDrawAllBtn) {
+      csApplyDrawAllBtn.addEventListener("click", function () {
+        broadcastGlobalDrawConfig();
+        const all = getAllDrawingManagers();
+        for (let i = 0; i < all.length; i += 1) {
+          if (typeof all[i].dm.applyDefaultsToAll === "function") all[i].dm.applyDefaultsToAll();
+        }
+        const origTxt = csApplyDrawAllBtn.textContent;
+        csApplyDrawAllBtn.textContent = "✓";
+        setTimeout(function () { csApplyDrawAllBtn.textContent = origTxt; }, 1000);
+      });
+    }
+
+    // Tab 6: Workspace Panels, Risk Calculator & JSON Backup
+    const triggerWorkspaceResize = function () {
+      window.requestAnimationFrame(function () { window.dispatchEvent(new Event("resize")); });
+    };
+    bindCsControl(csById("cs-show-watchlist"), "change", function () {
+      state.chartSettings.showWatchlist = csById("cs-show-watchlist").checked;
+      triggerWorkspaceResize();
+    });
+    bindCsControl(csById("cs-show-details"), "change", function () {
+      state.chartSettings.showDetails = csById("cs-show-details").checked;
+      triggerWorkspaceResize();
+    });
+    bindCsControl(csById("cs-show-financials"), "change", function () {
+      state.chartSettings.showFinancials = csById("cs-show-financials").checked;
+    });
+    bindCsControl(csById("cs-show-breadth"), "change", function () {
+      state.chartSettings.showBreadth = csById("cs-show-breadth").checked;
+    });
+    bindCsControl(csById("cs-show-draw-bar"), "change", function () {
+      state.chartSettings.showDrawBar = csById("cs-show-draw-bar").checked;
+      triggerWorkspaceResize();
+    });
+    bindCsControl(els.csShowFavBar, "change", function () { state.chartSettings.showFavBar = els.csShowFavBar.checked; });
+    bindCsControl(csById("cs-show-bottom-bar"), "change", function () {
+      state.chartSettings.showBottomBar = csById("cs-show-bottom-bar").checked;
+      triggerWorkspaceResize();
+    });
     bindCsControl(els.csRiskCapital, "change", function () {
       const cap = Number(els.csRiskCapital.value);
       if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) {
@@ -8627,7 +9745,59 @@
         if (els.drawRiskPct) els.drawRiskPct.value = String(state.chartSettings.riskPct);
       }
     });
-    bindCsControl(els.csShowFavBar, "change", function () { state.chartSettings.showFavBar = els.csShowFavBar.checked; });
+
+    const csExportBtn = csById("cs-export-settings-btn");
+    if (csExportBtn) {
+      csExportBtn.addEventListener("click", function () {
+        try {
+          const payload = JSON.stringify({
+            app: "ZeroGreed",
+            version: 2,
+            theme: state.theme,
+            chartSettings: state.chartSettings,
+          }, null, 2);
+          const blob = new Blob([payload], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "zerogreed-settings.json";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        } catch (_) {}
+      });
+    }
+    const csImportBtn = csById("cs-import-settings-btn");
+    const csImportFile = csById("cs-import-settings-file");
+    if (csImportBtn && csImportFile) {
+      csImportBtn.addEventListener("click", function () {
+        csImportFile.value = "";
+        csImportFile.click();
+      });
+      csImportFile.addEventListener("change", function () {
+        const file = csImportFile.files && csImportFile.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+          try {
+            const parsed = JSON.parse(String(reader.result || "{}"));
+            const rawCs = (parsed && parsed.chartSettings && typeof parsed.chartSettings === "object")
+              ? parsed.chartSettings
+              : parsed;
+            if (!rawCs || typeof rawCs !== "object") return;
+            state.chartSettings = sanitizeChartSettings(rawCs);
+            if (parsed && (parsed.theme === "dark" || parsed.theme === "light") && parsed.theme !== state.theme) {
+              applyTheme(parsed.theme);
+            } else {
+              applyChartSettings(false);
+            }
+            triggerWorkspaceResize();
+          } catch (_) {}
+        };
+        reader.readAsText(file);
+      });
+    }
 
     // Bar Replay Paper Trading Controls
     if (els.rpBuyBtn) els.rpBuyBtn.addEventListener("click", function () { openReplayPaperPos("long"); });
@@ -8968,6 +10138,27 @@
           onChange: function (res) {
             window.ZGColorPicker.updatePill(els.drawColorPill, res.hex, res.alpha);
             broadcastDrawStyle({ color: res.hex, opacity: res.alpha });
+          },
+        });
+      });
+    }
+    const drawFillPillBtn = document.getElementById("draw-fill-pill");
+    if (drawFillPillBtn) {
+      drawFillPillBtn.addEventListener("click", function () {
+        if (!state.drawingManager || !window.ZGColorPicker) return;
+        const active = getActiveDrawingManager();
+        const ds = active ? active.getStateSnapshot() : null;
+        const sel = ds && ds.selected;
+        const curFill = (sel && (sel.fillColor || sel.color)) || (ds ? ds.color : "#2962ff");
+        const curFillA = (sel && typeof sel.fillOpacity === "number") ? sel.fillOpacity : 0.18;
+        window.ZGColorPicker.open(drawFillPillBtn, {
+          color: curFill,
+          alpha: curFillA,
+          showAlpha: true,
+          onChange: function (res) {
+            const clampedA = Math.max(0, Math.min(0.85, res.alpha));
+            window.ZGColorPicker.updatePill(drawFillPillBtn, res.hex, clampedA);
+            broadcastDrawStyle({ fillEnabled: clampedA > 0, fillColor: res.hex, fillOpacity: clampedA });
           },
         });
       });
