@@ -2707,46 +2707,47 @@
           ctx.restore();
         }
 
-        // Price labels on upper & lower lines with selectable alignment (right | center | left)
+        // Plain price labels on upper & lower lines (no background box) with selectable alignment
         if (showLabel) {
           const align = (d.labelPos === "left" || d.labelPos === "center" || d.labelPos === "right") ? d.labelPos : "right";
-          const pillFont = "700 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
-          const drawZonePricePill = function (txt, lineY, placeAbove) {
+          const priceFont = "700 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
+          const priceTextCol = dark ? "#f1f5f9" : "#000000";
+          const drawZonePriceText = function (txt, lineY, placeAbove) {
             ctx.save();
-            ctx.font = pillFont;
+            ctx.font = priceFont;
             ctx.direction = "ltr";
-            const padX = 6;
-            const pillH = Math.max(16, fs + 4);
-            const tw = ctx.measureText(txt).width;
-            const pillW = tw + padX * 2;
-            let px;
-            if (align === "left") px = Math.max(4, Math.min(bounds.plotW - pillW - 4, x1 + 6));
-            else if (align === "center") px = Math.max(4, Math.min(bounds.plotW - pillW - 4, x1 + w * 0.5 - pillW * 0.5));
-            else px = Math.max(4, Math.min(bounds.plotW - pillW - 4, x2 - pillW - 6));
-            let py = placeAbove ? (lineY - pillH - 3) : (lineY + 3);
-            if (py < 4) py = lineY + 3;
-            if (py + pillH > bounds.plotH - 4) py = lineY - pillH - 3;
-            drawRoundRect(ctx, px, py, pillW, pillH, 4);
-            ctx.fillStyle = dark ? "rgba(11, 16, 25, 0.88)" : "rgba(255, 255, 255, 0.94)";
-            ctx.fill();
-            ctx.strokeStyle = hexToRgba(zoneCol, Math.min(1, strokeAlpha * 0.88));
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            ctx.fillStyle = hexToRgba(zoneCol, 1);
-            ctx.textAlign = "left";
-            ctx.textBaseline = "middle";
-            ctx.fillText(txt, px + padX, py + pillH * 0.5 + 0.5);
+            ctx.fillStyle = priceTextCol;
+            ctx.textAlign = align;
+            let tx;
+            if (align === "left") tx = Math.max(6, Math.min(bounds.plotW - 6, x1 + 6));
+            else if (align === "center") tx = Math.max(6, Math.min(bounds.plotW - 6, x1 + w * 0.5));
+            else tx = Math.max(6, Math.min(bounds.plotW - 6, x2 - 6));
+            const offset = 4;
+            let ty;
+            if (placeAbove) {
+              ctx.textBaseline = "bottom";
+              ty = lineY - offset;
+              if (ty < fs + 2) {
+                ctx.textBaseline = "top";
+                ty = lineY + offset;
+              }
+            } else {
+              ctx.textBaseline = "top";
+              ty = lineY + offset;
+              if (ty > bounds.plotH - fs - 2) {
+                ctx.textBaseline = "bottom";
+                ty = lineY - offset;
+              }
+            }
+            ctx.fillText(txt, tx, ty);
             ctx.restore();
           };
 
-          drawZonePricePill(fmtPrice(pTop), yTop, true);
-          drawZonePricePill(fmtPrice(pBot), yBot, false);
+          drawZonePriceText(fmtPrice(pTop), yTop, true);
+          drawZonePriceText(fmtPrice(pBot), yBot, false);
 
-          const defaultZoneName = isDemand
-            ? (this.getLang() === "en" ? "Demand Zone" : "منطقة طلب")
-            : (this.getLang() === "en" ? "Supply Zone" : "منطقة عرض");
-          const titleTxt = customNote || defaultZoneName;
-          if (titleTxt && h >= 18) {
+          // Show custom user note only if explicitly entered in settings
+          if (customNote && h >= 18) {
             ctx.save();
             ctx.font = "700 " + Math.max(10, fs - 1) + "px " + CANVAS_FONT_STACK;
             const midY = yTop + h * 0.5;
@@ -2762,8 +2763,8 @@
               tx = Math.min(bounds.plotW - 10, x2 - 10);
             }
             ctx.textBaseline = "middle";
-            ctx.fillStyle = hexToRgba(zoneCol, dark ? 0.92 : 0.95);
-            ctx.fillText(titleTxt, tx, midY);
+            ctx.fillStyle = priceTextCol;
+            ctx.fillText(customNote, tx, midY);
             ctx.restore();
           }
         }
