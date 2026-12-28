@@ -224,10 +224,10 @@
       this.defaultFillEnabled = true;
       this.defaultFillColor = "#2962ff";
       this.defaultFillOpacity = 0.14;
-      this.defaultDemandColor = "#089981";
-      this.defaultDemandFillColor = "#089981";
-      this.defaultSupplyColor = "#f23645";
-      this.defaultSupplyFillColor = "#f23645";
+      this.defaultDemandColor = "#0F6B1E";
+      this.defaultDemandFillColor = "#0F6B1E";
+      this.defaultSupplyColor = "#B91C1C";
+      this.defaultSupplyFillColor = "#B91C1C";
       this.defaultSyncScope = "all"; // all | tf
       this.defaultExtendRight = false;
       this.defaultShowMidline = false;
@@ -580,6 +580,141 @@
       return true;
     }
 
+    _reloadToolDefaults() {
+      try {
+        const savedTD = window.localStorage.getItem("zg_draw_tool_defaults_v1");
+        if (savedTD) {
+          const parsed = JSON.parse(savedTD);
+          if (parsed && typeof parsed === "object") this.toolDefaults = parsed;
+        } else {
+          this.toolDefaults = {};
+        }
+      } catch (_) {}
+    }
+
+    getToolDefault(type) {
+      this._reloadToolDefaults();
+      return (type && this.toolDefaults && this.toolDefaults[type]) ? this.toolDefaults[type] : null;
+    }
+
+    getFactoryToolDefaults(type) {
+      const base = {
+        color: "#2962ff",
+        strokeEnabled: true,
+        width: 1,
+        lineStyle: "solid",
+        opacity: 1,
+        borderRadius: 0,
+        leftEnd: "normal",
+        rightEnd: "normal",
+        fillEnabled: true,
+        fillColor: "#2962ff",
+        fillOpacity: 0.14,
+        fillGradient: false,
+        extendLeft: false,
+        extendRight: false,
+        showMidline: false,
+        midlineStyle: "dashed",
+        showLabel: true,
+        showPrice: true,
+        labelPos: "right",
+        labelVAlign: "middle",
+        labelStyle: "pill",
+        textColor: "",
+        fontSize: 12,
+        fontBold: true,
+        fontItalic: false,
+        showPriceDiff: true,
+        showBarsCount: true,
+        showAngle: false,
+        showMidDot: false,
+        syncScope: "all",
+      };
+      if (type === "demand_zone") {
+        return Object.assign(base, {
+          color: "#0F6B1E",
+          fillColor: "#0F6B1E",
+          fillOpacity: 0.18,
+          extendRight: true,
+          labelPos: "right",
+        });
+      }
+      if (type === "supply_zone") {
+        return Object.assign(base, {
+          color: "#B91C1C",
+          fillColor: "#B91C1C",
+          fillOpacity: 0.18,
+          extendRight: true,
+          labelPos: "right",
+        });
+      }
+      if (type === "fib" || type === "fib_ext") {
+        return Object.assign(base, {
+          labelPos: "left",
+          fibLevels: (type === "fib_ext" ? FIB_EXT_LEVELS : FIB_RETRACE_LEVELS).slice(),
+          fibLevelColors: {},
+          reverseFib: false,
+          fibShowPercent: true,
+          fibShowPrices: true,
+          fibSingleColor: false,
+        });
+      }
+      if (type === "long_pos" || type === "short_pos") {
+        return Object.assign(base, {
+          profitColor: "#089981",
+          stopColor: "#f23645",
+          entryColor: "#787b86",
+          fillOpacity: 0.22,
+        });
+      }
+      if (type === "frvp") {
+        return Object.assign(base, {
+          frvpRows: 24,
+          frvpPocColor: "#f59e0b",
+          frvpVaColor: "#2962ff",
+        });
+      }
+      if (type === "avwap") {
+        return Object.assign(base, {
+          avwapBand2: false,
+          avwapBandColor: "#2962ff",
+        });
+      }
+      return base;
+    }
+
+    resetToolDefault(type, applyToId) {
+      if (!type) return null;
+      this._reloadToolDefaults();
+      delete this.toolDefaults[type];
+      try {
+        window.localStorage.setItem("zg_draw_tool_defaults_v1", JSON.stringify(this.toolDefaults));
+      } catch (_) {}
+      if (type === "demand_zone") {
+        this.defaultDemandColor = "#0F6B1E";
+        this.defaultDemandFillColor = "#0F6B1E";
+        this.defaultZoneFillOpacity = 0.18;
+      } else if (type === "supply_zone") {
+        this.defaultSupplyColor = "#B91C1C";
+        this.defaultSupplyFillColor = "#B91C1C";
+        this.defaultZoneFillOpacity = 0.18;
+      }
+      const factory = this.getFactoryToolDefaults(type);
+      if (applyToId) {
+        const item = this.drawings.find(function (d) { return d.id === applyToId; });
+        if (item) {
+          delete item.midlineColor;
+          delete item.labelBgColor;
+          if (type === "fib" || type === "fib_ext") item.fibLevelColors = {};
+          this.updateDrawingById(applyToId, factory, false, true);
+          return item;
+        }
+      }
+      this._emitState();
+      this.requestRender();
+      return null;
+    }
+
     applyDefaultsToAll() {
       if (!this.drawings.length) return 0;
       this._pushUndo();
@@ -631,6 +766,18 @@
       this._pushUndo();
       const item = this.drawings.splice(idx, 1)[0];
       this.drawings.splice(target, 0, item);
+      if (!skipRemember && item.type) {
+        const nonStyleKeys = { locked: 1, hidden: 1, pointPrices: 1, labelText: 1, capital: 1, riskPct: 1 };
+        const patchKeys = Object.keys(patch);
+        let hasStyleEdit = false;
+        for (let i = 0; i < patchKeys.length; i += 1) {
+          if (!nonStyleKeys[patchKeys[i]]) { hasStyleEdit = true; break; }
+        }
+        if (hasStyleEdit) {
+          this._reloadToolDefaults();
+          this.setToolDefault(item.type, item);
+        }
+      }
       this._saveToStorage();
       this._emitState();
       this.requestRender();
@@ -765,11 +912,20 @@
         this.updateDrawingById(this.selectedId, nextPatch, false);
         return;
       }
+      if (this.activeTool && this.activeTool !== "cursor") {
+        this._reloadToolDefaults();
+        const prevDef = Object.assign({}, this.toolDefaults[this.activeTool] || {});
+        const nextDef = Object.assign(prevDef, patch);
+        if (patch.color && !patch.fillColor && (this.activeTool === "demand_zone" || this.activeTool === "supply_zone" || this.activeTool === "rect" || this.activeTool === "price_range")) {
+          nextDef.fillColor = patch.color;
+        }
+        this.setToolDefault(this.activeTool, nextDef);
+      }
       this._emitState();
       this.requestRender();
     }
 
-    updateDrawingById(id, patch, skipUndo) {
+    updateDrawingById(id, patch, skipUndo, skipRemember) {
       const item = this.drawings.find(function (d) { return d.id === id; });
       if (!item || !patch || typeof patch !== "object") return false;
       if (!skipUndo) this._pushUndo();
@@ -941,12 +1097,13 @@
     _buildNewDrawing(type, points, extra) {
       const isDemand = type === "demand_zone";
       const isSupply = type === "supply_zone";
+      this._reloadToolDefaults();
       const savedToolDef = (this.toolDefaults && this.toolDefaults[type]) ? JSON.parse(JSON.stringify(this.toolDefaults[type])) : null;
       const zoneDefaults = isDemand
         ? {
-            color: this.defaultDemandColor || "#089981",
+            color: this.defaultDemandColor || "#0F6B1E",
             fillEnabled: true,
-            fillColor: this.defaultDemandFillColor || "#089981",
+            fillColor: this.defaultDemandFillColor || "#0F6B1E",
             fillOpacity: this.defaultZoneFillOpacity,
             extendRight: true,
             extendLeft: false,
@@ -956,9 +1113,9 @@
           }
         : isSupply
           ? {
-              color: this.defaultSupplyColor || "#f23645",
+              color: this.defaultSupplyColor || "#B91C1C",
               fillEnabled: true,
-              fillColor: this.defaultSupplyFillColor || "#f23645",
+              fillColor: this.defaultSupplyFillColor || "#B91C1C",
               fillOpacity: this.defaultZoneFillOpacity,
               extendRight: true,
               extendLeft: false,

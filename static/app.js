@@ -100,8 +100,8 @@
     drawFillColor: "rgba(41, 98, 255, 0.14)",
     drawWidth: 2,
     drawLineStyle: "solid",
-    drawDemandColor: "#089981",
-    drawSupplyColor: "#f23645",
+    drawDemandColor: "#0F6B1E",
+    drawSupplyColor: "#B91C1C",
     drawStayMode: false,
     drawMagnetMode: "weak",
     drawMagnetRadius: 24,
@@ -1888,6 +1888,21 @@
     try {
       const raw = window.localStorage.getItem(CHART_SETTINGS_KEY);
       if (raw) state.chartSettings = sanitizeChartSettings(JSON.parse(raw));
+      if (window.localStorage.getItem("zg_zone_colors_v2") !== "1") {
+        const dc = String(state.chartSettings.drawDemandColor || "").toLowerCase();
+        const sc = String(state.chartSettings.drawSupplyColor || "").toLowerCase();
+        let migrated = false;
+        if (!dc || dc === "#089981" || dc.indexOf("rgba(8, 153, 129") === 0) {
+          state.chartSettings.drawDemandColor = "#0F6B1E";
+          migrated = true;
+        }
+        if (!sc || sc === "#f23645" || sc.indexOf("rgba(242, 54, 69") === 0) {
+          state.chartSettings.drawSupplyColor = "#B91C1C";
+          migrated = true;
+        }
+        window.localStorage.setItem("zg_zone_colors_v2", "1");
+        if (migrated) window.localStorage.setItem(CHART_SETTINGS_KEY, JSON.stringify(state.chartSettings));
+      }
     } catch (_) {}
     state.logScale = state.chartSettings.priceMode === "log";
     applyUiScale();
@@ -3344,9 +3359,14 @@
       els.drawToolLabel.classList.toggle("dp-lbl-demand", activeType === "demand_zone");
       els.drawToolLabel.classList.toggle("dp-lbl-supply", activeType === "supply_zone");
 
-      const defaultColForTool = activeType === "demand_zone"
-        ? (state.chartSettings.drawDemandColor || "#089981")
-        : (activeType === "supply_zone" ? (state.chartSettings.drawSupplyColor || "#f23645") : ds.color);
+      const savedToolDef = (activeType && activeDm && typeof activeDm.getToolDefault === "function")
+        ? activeDm.getToolDefault(activeType)
+        : null;
+      const defaultColForTool = (savedToolDef && savedToolDef.color)
+        ? savedToolDef.color
+        : (activeType === "demand_zone"
+          ? (state.chartSettings.drawDemandColor || "#0F6B1E")
+          : (activeType === "supply_zone" ? (state.chartSettings.drawSupplyColor || "#B91C1C") : ds.color));
       const curColor = (ds.selected && ds.selected.color) || defaultColForTool;
       const curOpacity = (ds.selected && typeof ds.selected.opacity === "number") ? ds.selected.opacity : (typeof ds.opacity === "number" ? ds.opacity : 1);
       const curWidth = String((ds.selected && ds.selected.width) || ds.width || 1);
@@ -4578,8 +4598,8 @@
     };
     const strokeP = parseCol(cs.drawColor, "#2962ff", 1);
     const fillP = parseCol(cs.drawFillColor, "#2962ff", 0.14);
-    const demP = parseCol(cs.drawDemandColor, "#089981", 0.18);
-    const supP = parseCol(cs.drawSupplyColor, "#f23645", 0.18);
+    const demP = parseCol(cs.drawDemandColor, "#0F6B1E", 0.18);
+    const supP = parseCol(cs.drawSupplyColor, "#B91C1C", 0.18);
     const cfg = {
       drawDefaultColor: strokeP.hex,
       drawDefaultOpacity: strokeP.alpha,
@@ -9211,6 +9231,29 @@
           const cloned = editDm.getSelected();
           if (cloned) openDrawingSettingsModal(cloned, state.editingDrawingPaneIdx);
         }
+      });
+    }
+    const dsResetToolBtn = document.getElementById("ds-reset-tool-btn");
+    if (dsResetToolBtn) {
+      dsResetToolBtn.addEventListener("click", function () {
+        const editDm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        const cur = getEditingDrawing();
+        if (!editDm || !cur || typeof editDm.resetToolDefault !== "function") return;
+        const resetItem = editDm.resetToolDefault(cur.type, cur.id);
+        if (cur.type === "demand_zone") {
+          state.chartSettings.drawDemandColor = "#0F6B1E";
+          saveChartSettings(false);
+          syncChartSettingsModalUI();
+        } else if (cur.type === "supply_zone") {
+          state.chartSettings.drawSupplyColor = "#B91C1C";
+          saveChartSettings(false);
+          syncChartSettingsModalUI();
+        }
+        for (let i = 0; i < state.layoutCount; i += 1) {
+          const dm = getDrawingManagerByIdx(i);
+          if (dm && typeof dm._reloadToolDefaults === "function") dm._reloadToolDefaults();
+        }
+        if (resetItem) openDrawingSettingsModal(resetItem, state.editingDrawingPaneIdx);
       });
     }
     const dsTabBtns = document.querySelectorAll("button[data-ds-tab]");
