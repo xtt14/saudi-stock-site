@@ -5594,25 +5594,32 @@
     const seq = (pane.renderSeq += 1);
     let candles = [];
     let isIntradayPane = false;
-    if (isLivePane && !MACRO_TF_MONTHS[pane.tf]) {
+    if (isLivePane) {
+      const macroSpan = MACRO_TF_MONTHS[pane.tf] || 0;
+      const fetchTf = macroSpan ? "1mo" : pane.tf;
       try {
-        const res = await paneFeed.fetchKlines(activeSym, pane.tf);
+        const res = await paneFeed.fetchKlines(activeSym, fetchTf);
         candles = res.candles;
-        isIntradayPane = res.isIntraday;
-        if (!isIntradayPane && candles.length && (pane.tf === "1d" || pane.tf === "1wk" || pane.tf === "1mo")) {
+        isIntradayPane = !macroSpan && res.isIntraday;
+        if (!isIntradayPane && candles.length && (fetchTf === "1d" || fetchTf === "1wk" || fetchTf === "1mo")) {
           try {
-            const hist = await fetchCandles(activeSym + "_" + pane.tf);
+            const hist = await fetchCandles(activeSym + "_" + fetchTf);
             if (hist.length) {
               const firstLive = String(candles[0].time);
               const earlier = hist.filter(function (b) { return String(b.time) < firstLive; });
               if (earlier.length) {
                 candles = earlier.concat(candles);
                 if (/^\d{4,6}$/.test(String(activeSym || "")) && window.ZGFormat && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function") {
-                  candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, pane.tf === "1mo");
+                  candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, fetchTf === "1mo");
                 }
               }
             }
           } catch (_) {}
+        }
+        if (macroSpan && candles.length) {
+          candles = window.ZGFormat
+            ? window.ZGFormat.aggregateMonthlyCandles(candles, macroSpan)
+            : aggregateMonthlyCandles(candles, macroSpan);
         }
       } catch (_) {}
     }
@@ -8067,7 +8074,9 @@
       state.chartTf = item.tf || "1d";
     }
     const activeTf = isLiveAsset && item.isFreeAsset ? state.chartTf : item.tf;
-    const useLiveForTf = isLiveAsset && !MACRO_TF_MONTHS[activeTf];
+    const macroSpanMain = MACRO_TF_MONTHS[activeTf] || 0;
+    const useLiveForTf = isLiveAsset;
+    const liveFetchTf = macroSpanMain ? "1mo" : activeTf;
     syncTopTfButtons(activeTf, isLiveAsset);
     updateDetails(Object.assign({}, item, { tf: activeTf }));
     updateShareUrl(Object.assign({}, item, { tf: activeTf }));
@@ -8083,15 +8092,15 @@
 
     if (useLiveForTf) {
       try {
-        const res = await activeLiveFeed.fetchKlines(item.s, activeTf);
+        const res = await activeLiveFeed.fetchKlines(item.s, liveFetchTf);
         candles = res.candles;
-        isIntraday = res.isIntraday;
-        usingBinance = true;
+        isIntraday = !macroSpanMain && res.isIntraday;
+        usingBinance = !macroSpanMain;
         initialMarketOpen = res.marketOpen !== false;
-        // Prepend full static history (since 2014) before Binance's recent 1,000-bar window on 1d/1wk/1mo
-        if (!isIntraday && candles.length && (activeTf === "1d" || activeTf === "1wk" || activeTf === "1mo")) {
+        // Prepend full static history (since 2014) before recent live window on 1d/1wk/1mo/3M/6M/12M
+        if (!isIntraday && candles.length && (liveFetchTf === "1d" || liveFetchTf === "1wk" || liveFetchTf === "1mo")) {
           try {
-            const histKey = item.s + "_" + activeTf;
+            const histKey = item.s + "_" + liveFetchTf;
             const hist = await fetchCandles(histKey);
             if (hist.length) {
               const firstLive = String(candles[0].time);
@@ -8102,14 +8111,19 @@
               if (earlier.length) {
                 candles = earlier.concat(candles);
                 if (/^\d{4,6}$/.test(String(item && item.s || "")) && window.ZGFormat && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function") {
-                  candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, activeTf === "1mo");
+                  candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, liveFetchTf === "1mo");
                 }
               }
             }
           } catch (_) {}
         }
+        if (macroSpanMain && candles.length) {
+          candles = window.ZGFormat
+            ? window.ZGFormat.aggregateMonthlyCandles(candles, macroSpanMain)
+            : aggregateMonthlyCandles(candles, macroSpanMain);
+        }
       } catch (_) {
-        // Fallback to static daily/weekly JSON if Binance REST is unreachable
+        // Fallback to static JSON if live feed is unreachable
       }
     }
 
