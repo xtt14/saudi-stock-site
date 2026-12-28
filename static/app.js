@@ -5605,7 +5605,12 @@
             if (hist.length) {
               const firstLive = String(candles[0].time);
               const earlier = hist.filter(function (b) { return String(b.time) < firstLive; });
-              if (earlier.length) candles = earlier.concat(candles);
+              if (earlier.length) {
+                candles = earlier.concat(candles);
+                if (/^\d{4,6}$/.test(String(activeSym || "")) && window.ZGFormat && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function") {
+                  candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, pane.tf === "1mo");
+                }
+              }
             }
           } catch (_) {}
         }
@@ -6559,8 +6564,15 @@
       });
     }
 
+    const isSaudiChartKey = /^\d{4,6}_/.test(chartKey);
+    const isMonthlyChartKey = /_1mo$/.test(chartKey);
     const parseRaw = function (raw) {
-      if (window.ZGFormat) return window.ZGFormat.parseCompactCandles(raw);
+      let parsed = window.ZGFormat ? window.ZGFormat.parseCompactCandles(raw) : null;
+      if (parsed) {
+        return (isSaudiChartKey && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function")
+          ? window.ZGFormat.repairSaudiCorporateActionJumps(parsed, isMonthlyChartKey)
+          : parsed;
+      }
       const arr = Array.isArray(raw) ? raw : [];
       const out = new Array(arr.length);
       let len = 0;
@@ -8089,6 +8101,9 @@
               }
               if (earlier.length) {
                 candles = earlier.concat(candles);
+                if (/^\d{4,6}$/.test(String(item && item.s || "")) && window.ZGFormat && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function") {
+                  candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, activeTf === "1mo");
+                }
               }
             }
           } catch (_) {}

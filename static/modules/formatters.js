@@ -59,6 +59,31 @@
     return out;
   }
 
+  function repairSaudiCorporateActionJumps(candles, isMonthly) {
+    if (!Array.isArray(candles) || candles.length < 6) return candles;
+    const hi = isMonthly ? 2.1 : 1.55;
+    const lo = isMonthly ? 0.45 : 0.6;
+    let out = null;
+    for (let i = 4; i < candles.length; i += 1) {
+      const prevC = (out ? out[i - 1] : candles[i - 1]).close;
+      const curO = (out ? out[i] : candles[i]).open;
+      if (!(prevC > 0) || !(curO > 0)) continue;
+      const jump = curO / prevC;
+      if (jump >= hi || jump <= lo) {
+        if (!out) out = candles.map(function (b) { return Object.assign({}, b); });
+        for (let j = 0; j < i; j += 1) {
+          const b = out[j];
+          b.open = Number((b.open * jump).toFixed(4));
+          b.high = Number((b.high * jump).toFixed(4));
+          b.low = Number((b.low * jump).toFixed(4));
+          b.close = Number((b.close * jump).toFixed(4));
+          if (b.volume > 0) b.volume = Math.round(b.volume / jump);
+        }
+      }
+    }
+    return out || candles;
+  }
+
   function aggregateMonthlyCandles(monthly, monthsPerBar) {
     if (!Array.isArray(monthly) || !monthly.length) return [];
     const span = Math.max(1, Number(monthsPerBar) || 1);
@@ -102,6 +127,7 @@
     fmtCompactMetric: fmtCompactMetric,
     fmtFinMoney: fmtFinMoney,
     parseCompactCandles: parseCompactCandles,
+    repairSaudiCorporateActionJumps: repairSaudiCorporateActionJumps,
     aggregateMonthlyCandles: aggregateMonthlyCandles,
   };
 })();
