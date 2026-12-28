@@ -16,5 +16,6 @@
     webPushPublicKey: "BFsEgCUTaxiA_uV6hvOMozcNn_7YzcFByb1QoRpg-Z2qBSct7Oau33-Y6ZXmCalb_1T7ifzeRCdZ_A1ycxL08ZA",
     telegramBotUsername: "oFinancial_bot",
     liveUsApiUrl: "https://zerogreed-alerts.zerogreed.workers.dev",
+    dataBaseUrl: "https://zerogreed-alerts.zerogreed.workers.dev/data",
   };
 })();

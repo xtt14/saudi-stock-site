@@ -363,6 +363,194 @@
     }
   }
 
+  const SAUDI_SYM_RE = /^\d{4,6}$/;
+
+  class LiveSaudiFeed {
+    constructor() {
+      this.timer = null;
+      this.abortCtrl = null;
+      this.activeToken = 0;
+      this.lastBar = null;
+    }
+
+    supports(symbol, market) {
+      if (market && market !== "saudi") return false;
+      return SAUDI_SYM_RE.test(String(symbol || "").trim());
+    }
+
+    isIntraday(tf) {
+      return Boolean(US_INTRADAY_SEC[tf]);
+    }
+
+    stop() {
+      this.activeToken += 1;
+      if (this.timer) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+      if (this.abortCtrl) {
+        try { this.abortCtrl.abort(); } catch (_) {}
+        this.abortCtrl = null;
+      }
+      this.lastBar = null;
+    }
+
+    async fetchKlines(symbol, tf) {
+      const sym = String(symbol || "").trim();
+      if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
+      const interval = US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" ? tf : "1d";
+      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval);
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) throw new Error("Saudi Live HTTP " + resp.status);
+      const data = await resp.json();
+      if (!data || !data.ok || !Array.isArray(data.bars) || !data.bars.length) {
+        throw new Error("Empty Saudi bars");
+      }
+      const candles = [];
+      for (let i = 0; i < data.bars.length; i += 1) {
+        const r = data.bars[i];
+        if (!Array.isArray(r) || r.length < 5) continue;
+        const bar = {
+          time: r[0],
+          open: Number(r[1]),
+          high: Number(r[2]),
+          low: Number(r[3]),
+          close: Number(r[4]),
+          volume: Number(r[5]) || 0,
+        };
+        if (!Number.isFinite(bar.close)) continue;
+        candles.push(bar);
+      }
+      if (!candles.length) throw new Error("No valid Saudi bars");
+      this.lastBar = Object.assign({}, candles[candles.length - 1]);
+      return {
+        candles: candles,
+        isIntraday: Boolean(data.intraday),
+        marketOpen: Boolean(data.marketOpen),
+        latest: data.latest || null,
+        interval: interval,
+      };
+    }
+
+    subscribe(symbol, tf, callbacks) {
+      const prevLast = this.lastBar ? Object.assign({}, this.lastBar) : null;
+      this.stop();
+      const sym = String(symbol || "").trim();
+      if (!SAUDI_SYM_RE.test(sym)) return;
+      this.lastBar = prevLast;
+
+      const token = this.activeToken;
+      const bucketSec = US_INTRADAY_SEC[tf] || 0;
+      const isIntra = bucketSec > 0;
+      const self = this;
+
+      const scheduleNext = function (ms) {
+        if (token !== self.activeToken) return;
+        self.timer = setTimeout(pollOnce, ms);
+      };
+
+      const pollOnce = async function () {
+        if (token !== self.activeToken) return;
+        if (document.visibilityState === "hidden") {
+          scheduleNext(20000);
+          return;
+        }
+        try {
+          if (self.abortCtrl) {
+            try { self.abortCtrl.abort(); } catch (_) {}
+          }
+          self.abortCtrl = typeof AbortController === "function" ? new AbortController() : null;
+          const url = getUsApiBase() + "/api/saudi/quote?symbol=" + encodeURIComponent(sym);
+          const resp = await fetch(url, {
+            cache: "no-store",
+            signal: self.abortCtrl ? self.abortCtrl.signal : undefined,
+          });
+          if (token !== self.activeToken) return;
+          if (!resp.ok) {
+            if (callbacks && callbacks.onStatus) callbacks.onStatus("offline");
+            scheduleNext(30000);
+            return;
+          }
+          const q = await resp.json();
+          if (token !== self.activeToken) return;
+          const price = Number(q && q.price);
+          if (!q || !q.ok || !Number.isFinite(price) || price <= 0) {
+            if (callbacks && callbacks.onStatus) callbacks.onStatus("offline");
+            scheduleNext(30000);
+            return;
+          }
+
+          if (callbacks && callbacks.onStatus) {
+            callbacks.onStatus(q.marketOpen ? "live" : "offline");
+          }
+
+          let nextBar = null;
+          if (isIntra) {
+            const rawSec = (q.minuteBar && Number.isFinite(q.minuteBar.time))
+              ? q.minuteBar.time
+              : Math.floor(Date.parse(q.ts || new Date().toISOString()) / 1000);
+            const bucketTime = Math.floor(rawSec / bucketSec) * bucketSec;
+            if (self.lastBar && typeof self.lastBar.time === "number" && bucketTime <= self.lastBar.time) {
+              nextBar = {
+                time: self.lastBar.time,
+                open: self.lastBar.open,
+                high: Math.max(self.lastBar.high, price),
+                low: Math.min(self.lastBar.low, price),
+                close: price,
+                volume: self.lastBar.volume || (q.minuteBar ? q.minuteBar.volume : 0),
+              };
+            } else if (bucketTime > 0) {
+              const mb = q.minuteBar;
+              nextBar = {
+                time: bucketTime,
+                open: (mb && bucketSec === 60 && Number.isFinite(mb.open)) ? mb.open : price,
+                high: (mb && bucketSec === 60 && Number.isFinite(mb.high)) ? Math.max(mb.high, price) : price,
+                low: (mb && bucketSec === 60 && Number.isFinite(mb.low)) ? Math.min(mb.low, price) : price,
+                close: price,
+                volume: (mb && Number.isFinite(mb.volume)) ? mb.volume : 0,
+              };
+            }
+          } else if (tf === "1d" && q.dailyBar && q.dailyBar.time) {
+            const db = q.dailyBar;
+            if (!self.lastBar || String(db.time) >= String(self.lastBar.time)) {
+              nextBar = {
+                time: db.time,
+                open: Number.isFinite(db.open) ? db.open : price,
+                high: Number.isFinite(db.high) ? Math.max(db.high, price) : price,
+                low: Number.isFinite(db.low) ? Math.min(db.low, price) : price,
+                close: price,
+                volume: Number.isFinite(db.volume) ? db.volume : 0,
+              };
+            }
+          } else if (self.lastBar) {
+            nextBar = {
+              time: self.lastBar.time,
+              open: self.lastBar.open,
+              high: Math.max(self.lastBar.high, price),
+              low: Math.min(self.lastBar.low, price),
+              close: price,
+              volume: self.lastBar.volume || 0,
+            };
+          }
+
+          if (nextBar) {
+            self.lastBar = nextBar;
+            if (callbacks && callbacks.onBar) callbacks.onBar(nextBar);
+          }
+
+          scheduleNext(q.marketOpen ? 15000 : 90000);
+        } catch (_) {
+          if (token !== self.activeToken) return;
+          if (callbacks && callbacks.onStatus) callbacks.onStatus("offline");
+          scheduleNext(30000);
+        }
+      };
+
+      scheduleNext(6000);
+    }
+  }
+
   window.LiveCryptoFeed = LiveCryptoFeed;
   window.LiveUsFeed = LiveUsFeed;
+  window.LiveSaudiFeed = LiveSaudiFeed;
 })();

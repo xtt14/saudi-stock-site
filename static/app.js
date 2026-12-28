@@ -463,6 +463,7 @@
     renderSeq: 0,
     liveFeed: typeof window.LiveCryptoFeed === "function" ? new window.LiveCryptoFeed() : null,
     usLiveFeed: typeof window.LiveUsFeed === "function" ? new window.LiveUsFeed() : null,
+    saudiLiveFeed: typeof window.LiveSaudiFeed === "function" ? new window.LiveSaudiFeed() : null,
     pendingTextCallback: null,
     searchTimer: null,
   };
@@ -6248,7 +6249,7 @@
     };
 
     if (window.ZGCache) {
-      const url = "data/charts/" + encodeURIComponent(chartKey) + ".json";
+      const url = getDataUrl("charts/" + encodeURIComponent(chartKey) + ".json");
       return window.ZGCache.fetchJsonSWR(url, "chart:" + chartKey, {
         ttlMs: window.ZGCache.DEFAULT_CHART_TTL_MS,
         transform: parseRaw,
@@ -6263,7 +6264,7 @@
 
     if (state.inflight.has(chartKey)) return state.inflight.get(chartKey);
 
-    const req = fetch("data/charts/" + encodeURIComponent(chartKey) + ".json")
+    const req = fetch(getDataUrl("charts/" + encodeURIComponent(chartKey) + ".json"))
       .then(function (resp) {
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         return resp.json();
@@ -7664,9 +7665,18 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  function getDataUrl(relPath) {
+    const cfg = window.ZEROGREED_CONFIG;
+    const base = cfg && typeof cfg.dataBaseUrl === "string" && cfg.dataBaseUrl.trim()
+      ? cfg.dataBaseUrl.trim().replace(/\/+$/, "")
+      : "https://zerogreed-alerts.zerogreed.workers.dev/data";
+    return base + "/" + String(relPath || "").replace(/^\/+/, "");
+  }
+
   function stopAllLiveFeeds() {
     if (state.liveFeed) state.liveFeed.stop();
     if (state.usLiveFeed) state.usLiveFeed.stop();
+    if (state.saudiLiveFeed) state.saudiLiveFeed.stop();
   }
 
   function getLiveFeedFor(symbol, market) {
@@ -7682,6 +7692,9 @@
     }
     if (mkt === "us" && state.usLiveFeed && state.usLiveFeed.supports(sym, "us")) {
       return state.usLiveFeed;
+    }
+    if ((mkt === "saudi" || (!mkt && /^\d{4,6}$/.test(sym))) && state.saudiLiveFeed && state.saudiLiveFeed.supports(sym, "saudi")) {
+      return state.saudiLiveFeed;
     }
     return null;
   }
@@ -8690,7 +8703,7 @@
     const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
-      const allowCryptoIntra = (symObj.m === "crypto" || symObj.m === "us") && CRYPTO_INTRADAY_TFS.has(tf);
+      const allowCryptoIntra = (symObj.m === "crypto" || symObj.m === "us" || symObj.m === "saudi") && CRYPTO_INTRADAY_TFS.has(tf);
       if (tf === "1d" || tf === "1wk" || tf === "1mo" || MACRO_TF_MONTHS[tf] || allowCryptoIntra) {
         state.chartTf = tf;
       }
@@ -10995,8 +11008,10 @@
     try {
       let latestP = null;
       let latestS = null;
+      const patternsUrl = getDataUrl("patterns.json");
+      const symbolsUrl = getDataUrl("symbols.json");
       const loadPatterns = window.ZGCache
-        ? window.ZGCache.fetchJsonSWR("data/patterns.json", "meta:patterns", {
+        ? window.ZGCache.fetchJsonSWR(patternsUrl, "meta:patterns", {
             ttlMs: window.ZGCache.DEFAULT_META_TTL_MS,
             noCache: true,
             onUpdate: function (freshP) {
@@ -11004,13 +11019,13 @@
               if (latestS) hydrateMarketData(latestP, latestS, true);
             },
           })
-        : fetch("data/patterns.json", { cache: "no-cache" }).then(function (r) {
+        : fetch(patternsUrl, { cache: "no-cache" }).then(function (r) {
             if (!r.ok) throw new Error("patterns HTTP " + r.status);
             return r.json();
           });
 
       const loadSymbols = window.ZGCache
-        ? window.ZGCache.fetchJsonSWR("data/symbols.json", "meta:symbols:v2", {
+        ? window.ZGCache.fetchJsonSWR(symbolsUrl, "meta:symbols:v2", {
             ttlMs: window.ZGCache.DEFAULT_META_TTL_MS,
             noCache: true,
             onUpdate: function (freshS) {
@@ -11018,7 +11033,7 @@
               if (latestP) hydrateMarketData(latestP, latestS, true);
             },
           }).catch(function () { return { items: [] }; })
-        : fetch("data/symbols.json", { cache: "no-cache" })
+        : fetch(symbolsUrl, { cache: "no-cache" })
             .then(function (r) { return r.ok ? r.json() : { items: [] }; })
             .catch(function () { return { items: [] }; });
 
