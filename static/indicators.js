@@ -1,14 +1,27 @@
 (function () {
   "use strict";
 
-  function calcSMA(candles, period) {
+  function getSourceValue(c, source) {
+    if (!c) return NaN;
+    switch (source) {
+      case "open": return c.open;
+      case "high": return c.high;
+      case "low": return c.low;
+      case "hl2": return (c.high + c.low) * 0.5;
+      case "hlc3": return (c.high + c.low + c.close) / 3;
+      case "ohlc4": return (c.open + c.high + c.low + c.close) * 0.25;
+      default: return c.close;
+    }
+  }
+
+  function calcSMA(candles, period, source) {
     const out = [];
     const p = Math.max(2, Math.round(Number(period) || 20));
     if (!candles || candles.length < p) return out;
     let sum = 0;
     for (let i = 0; i < candles.length; i += 1) {
-      sum += candles[i].close;
-      if (i >= p) sum -= candles[i - p].close;
+      sum += getSourceValue(candles[i], source);
+      if (i >= p) sum -= getSourceValue(candles[i - p], source);
       if (i >= p - 1) {
         out.push({ time: candles[i].time, value: sum / p });
       }
@@ -16,20 +29,87 @@
     return out;
   }
 
-  function calcEMA(candles, period) {
+  function calcEMA(candles, period, source) {
     const out = [];
     const p = Math.max(2, Math.round(Number(period) || 20));
     if (!candles || candles.length < p) return out;
     const k = 2 / (p + 1);
     let ema = 0;
-    for (let i = 0; i < p; i += 1) ema += candles[i].close;
+    for (let i = 0; i < p; i += 1) ema += getSourceValue(candles[i], source);
     ema /= p;
     out.push({ time: candles[p - 1].time, value: ema });
     for (let i = p; i < candles.length; i += 1) {
-      ema = candles[i].close * k + ema * (1 - k);
+      ema = getSourceValue(candles[i], source) * k + ema * (1 - k);
       out.push({ time: candles[i].time, value: ema });
     }
     return out;
+  }
+
+  function calcWMA(candles, period, source) {
+    const out = [];
+    const p = Math.max(2, Math.round(Number(period) || 20));
+    if (!candles || candles.length < p) return out;
+    const denom = (p * (p + 1)) / 2;
+    for (let i = p - 1; i < candles.length; i += 1) {
+      let weighted = 0;
+      for (let j = 0; j < p; j += 1) {
+        weighted += getSourceValue(candles[i - p + 1 + j], source) * (j + 1);
+      }
+      out.push({ time: candles[i].time, value: weighted / denom });
+    }
+    return out;
+  }
+
+  function calcSMMA(candles, period, source) {
+    const out = [];
+    const p = Math.max(2, Math.round(Number(period) || 20));
+    if (!candles || candles.length < p) return out;
+    let sum = 0;
+    for (let i = 0; i < p; i += 1) sum += getSourceValue(candles[i], source);
+    let smma = sum / p;
+    out.push({ time: candles[p - 1].time, value: smma });
+    for (let i = p; i < candles.length; i += 1) {
+      smma = (smma * (p - 1) + getSourceValue(candles[i], source)) / p;
+      out.push({ time: candles[i].time, value: smma });
+    }
+    return out;
+  }
+
+  function calcMA(candles, opts) {
+    const cfg = opts || {};
+    const type = String(cfg.maType || cfg.type || "EMA").toUpperCase();
+    const period = Math.max(2, Math.round(Number(cfg.period) || 20));
+    const source = cfg.source || "close";
+    const offset = Math.max(-100, Math.min(100, Math.round(Number(cfg.offset) || 0)));
+    let pts;
+    if (type === "SMA") pts = calcSMA(candles, period, source);
+    else if (type === "WMA") pts = calcWMA(candles, period, source);
+    else if (type === "SMMA" || type === "RMA") pts = calcSMMA(candles, period, source);
+    else pts = calcEMA(candles, period, source);
+
+    const smoothType = String(cfg.smoothType || "none").toUpperCase();
+    const smoothPeriod = Math.max(2, Math.round(Number(cfg.smoothPeriod) || 5));
+    if (pts.length >= smoothPeriod && (smoothType === "SMA" || smoothType === "EMA" || smoothType === "WMA" || smoothType === "SMMA")) {
+      const pseudo = pts.map(function (pt) { return { time: pt.time, close: pt.value }; });
+      if (smoothType === "SMA") pts = calcSMA(pseudo, smoothPeriod, "close");
+      else if (smoothType === "WMA") pts = calcWMA(pseudo, smoothPeriod, "close");
+      else if (smoothType === "SMMA") pts = calcSMMA(pseudo, smoothPeriod, "close");
+      else pts = calcEMA(pseudo, smoothPeriod, "close");
+    }
+
+    if (!offset || !pts.length || !candles || !candles.length) return pts;
+    const idxByTime = new Map();
+    for (let i = 0; i < candles.length; i += 1) idxByTime.set(candles[i].time, i);
+    const shifted = [];
+    for (let i = 0; i < pts.length; i += 1) {
+      const origIdx = idxByTime.get(pts[i].time);
+      if (origIdx === undefined) continue;
+      const targetIdx = origIdx + offset;
+      if (targetIdx >= 0 && targetIdx < candles.length) {
+        shifted.push({ time: candles[targetIdx].time, value: pts[i].value });
+      }
+    }
+    return shifted;
   }
 
   function calcBollinger(candles, period, mult) {
@@ -627,7 +707,16 @@
     const showBear = cfg.showBear !== false;
     const bullCol = cfg.bullColor || "#11b916";
     const bearCol = cfg.bearColor || "#ff0000";
-    const ema = showMa ? calcEMA(candles, maPeriod) : [];
+    const ema = showMa
+      ? calcMA(candles, {
+          maType: cfg.maType || "EMA",
+          period: maPeriod,
+          source: cfg.maSource || "close",
+          offset: cfg.maOffset || 0,
+          smoothType: cfg.maSmoothType || "none",
+          smoothPeriod: cfg.maSmoothPeriod || 5,
+        })
+      : [];
     const barColors = new Map();
     const basePoints = [];
     let bullCount = 0;
@@ -672,6 +761,9 @@
   window.TechnicalIndicators = {
     calcSMA: calcSMA,
     calcEMA: calcEMA,
+    calcWMA: calcWMA,
+    calcSMMA: calcSMMA,
+    calcMA: calcMA,
     calcBollinger: calcBollinger,
     calcRollingVWAP: calcRollingVWAP,
     calcRSI: calcRSI,

@@ -2471,10 +2471,20 @@
             }
             ctx.strokeStyle = maColor;
             ctx.lineWidth = maWidth;
+            if (maStyle === "dotted") {
+              ctx.setLineDash([Math.max(1.5, maWidth * 1.4), Math.max(3, maWidth * 2.8)]);
+            } else if (maStyle === "dashed") {
+              ctx.setLineDash([Math.max(5, maWidth * 4.5), Math.max(3.5, maWidth * 3)]);
+            } else if (maStyle === "large_dashed") {
+              ctx.setLineDash([Math.max(10, maWidth * 8), Math.max(5, maWidth * 4)]);
+            } else {
+              ctx.setLineDash([]);
+            }
             ctx.beginPath();
             ctx.moveTo(screenPts[0].x, screenPts[0].y);
             for (let i = 1; i < screenPts.length; i += 1) ctx.lineTo(screenPts[i].x, screenPts[i].y);
             ctx.stroke();
+            ctx.setLineDash([]);
           }
           ctx.restore();
         }

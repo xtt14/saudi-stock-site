@@ -196,10 +196,15 @@
   const DEFAULT_IND_CFG = {
     sd_nawaf: {
       showMa: true,
+      maType: "EMA",
       maPeriod: 20,
+      maSource: "close",
+      maOffset: 0,
       maStyle: "line",
       maWidth: 1,
       maColor: "#089981",
+      maSmoothType: "none",
+      maSmoothPeriod: 5,
       showBase: true,
       baseStyle: "circles",
       baseSize: 2.5,
@@ -209,10 +214,10 @@
       showBear: true,
       bearColor: "#ff0000",
     },
-    ema20: { period: 20, color: "#f59e0b" },
-    ema50: { period: 50, color: "#2962ff" },
-    ema200: { period: 200, color: "#ab47bc" },
-    sma20: { period: 20, color: "#06b6d4" },
+    ema20: { maType: "EMA", period: 20, source: "close", offset: 0, color: "#f59e0b", lineWidth: 1, lineStyle: "solid", priceLine: false, lastValue: false, smoothType: "none", smoothPeriod: 5 },
+    ema50: { maType: "EMA", period: 50, source: "close", offset: 0, color: "#2962ff", lineWidth: 1, lineStyle: "solid", priceLine: false, lastValue: false, smoothType: "none", smoothPeriod: 5 },
+    ema200: { maType: "EMA", period: 200, source: "close", offset: 0, color: "#ab47bc", lineWidth: 1, lineStyle: "solid", priceLine: false, lastValue: false, smoothType: "none", smoothPeriod: 5 },
+    sma20: { maType: "SMA", period: 20, source: "close", offset: 0, color: "#06b6d4", lineWidth: 1, lineStyle: "solid", priceLine: false, lastValue: false, smoothType: "none", smoothPeriod: 5 },
     bb: { period: 20, mult: 2, color: "#64748b" },
     vwap: { period: 20, color: "#ec4899" },
     ichimoku: { conv: 9, base: 26, spanB: 52 },
@@ -919,14 +924,23 @@
     };
     const pickCol = function (v, fb) { return CSS_COLOR_RE.test(String(v || "")) ? String(v) : fb; };
 
+    const validMaTypes = { EMA: 1, SMA: 1, WMA: 1, SMMA: 1 };
+    const validSmoothTypes = { none: 1, EMA: 1, SMA: 1, WMA: 1, SMMA: 1 };
+    const validSources = { close: 1, open: 1, high: 1, low: 1, hl2: 1, hlc3: 1, ohlc4: 1 };
+    const validMaLineStyles = { solid: 1, dotted: 1, dashed: 1, large_dashed: 1, circles: 1 };
+    const validSdMaStyles = { line: 1, dotted: 1, dashed: 1, large_dashed: 1, circles: 1, area: 1 };
+
     if (src.sd_nawaf && typeof src.sd_nawaf === "object") {
       if (typeof src.sd_nawaf.showMa === "boolean") out.sd_nawaf.showMa = src.sd_nawaf.showMa;
+      if (validMaTypes[src.sd_nawaf.maType]) out.sd_nawaf.maType = src.sd_nawaf.maType;
       out.sd_nawaf.maPeriod = clampP(src.sd_nawaf.maPeriod, 2, 200, out.sd_nawaf.maPeriod);
-      if (src.sd_nawaf.maStyle === "line" || src.sd_nawaf.maStyle === "circles" || src.sd_nawaf.maStyle === "area") {
-        out.sd_nawaf.maStyle = src.sd_nawaf.maStyle;
-      }
-      out.sd_nawaf.maWidth = clampF(src.sd_nawaf.maWidth, 1, 6, out.sd_nawaf.maWidth);
+      if (validSources[src.sd_nawaf.maSource]) out.sd_nawaf.maSource = src.sd_nawaf.maSource;
+      out.sd_nawaf.maOffset = clampP(src.sd_nawaf.maOffset, -100, 100, out.sd_nawaf.maOffset);
+      if (validSdMaStyles[src.sd_nawaf.maStyle]) out.sd_nawaf.maStyle = src.sd_nawaf.maStyle;
+      out.sd_nawaf.maWidth = clampF(src.sd_nawaf.maWidth, 1, 5, out.sd_nawaf.maWidth);
       out.sd_nawaf.maColor = pickCol(src.sd_nawaf.maColor, out.sd_nawaf.maColor);
+      if (validSmoothTypes[src.sd_nawaf.maSmoothType]) out.sd_nawaf.maSmoothType = src.sd_nawaf.maSmoothType;
+      out.sd_nawaf.maSmoothPeriod = clampP(src.sd_nawaf.maSmoothPeriod, 2, 200, out.sd_nawaf.maSmoothPeriod);
       if (typeof src.sd_nawaf.showBase === "boolean") out.sd_nawaf.showBase = src.sd_nawaf.showBase;
       if (src.sd_nawaf.baseStyle === "circles" || src.sd_nawaf.baseStyle === "line") {
         out.sd_nawaf.baseStyle = src.sd_nawaf.baseStyle;
@@ -939,7 +953,22 @@
       out.sd_nawaf.bearColor = pickCol(src.sd_nawaf.bearColor, out.sd_nawaf.bearColor);
     }
 
-    ["ema20", "ema50", "ema200", "sma20", "vwap", "rsi", "atr"].forEach(function (k) {
+    ["ema20", "ema50", "ema200", "sma20"].forEach(function (k) {
+      if (src[k] && typeof src[k] === "object") {
+        if (validMaTypes[src[k].maType]) out[k].maType = src[k].maType;
+        out[k].period = clampP(src[k].period, 2, 400, out[k].period);
+        if (validSources[src[k].source]) out[k].source = src[k].source;
+        out[k].offset = clampP(src[k].offset, -100, 100, out[k].offset);
+        out[k].color = pickCol(src[k].color, out[k].color);
+        out[k].lineWidth = clampF(src[k].lineWidth, 1, 5, out[k].lineWidth);
+        if (validMaLineStyles[src[k].lineStyle]) out[k].lineStyle = src[k].lineStyle;
+        if (typeof src[k].priceLine === "boolean") out[k].priceLine = src[k].priceLine;
+        if (typeof src[k].lastValue === "boolean") out[k].lastValue = src[k].lastValue;
+        if (validSmoothTypes[src[k].smoothType]) out[k].smoothType = src[k].smoothType;
+        out[k].smoothPeriod = clampP(src[k].smoothPeriod, 2, 200, out[k].smoothPeriod);
+      }
+    });
+    ["vwap", "rsi", "atr"].forEach(function (k) {
       if (src[k] && typeof src[k] === "object") {
         out[k].period = clampP(src[k].period, 2, 400, out[k].period);
         out[k].color = pickCol(src[k].color, out[k].color);
@@ -1099,10 +1128,10 @@
     const isAr = state.lang !== "en";
     const labels = {
       sd_nawaf: isAr ? "العرض والطلب | Nawaf" : "Supply & Demand | Nawaf",
-      ema20: (isAr ? "متوسط EMA " : "EMA ") + c.ema20.period,
-      ema50: (isAr ? "متوسط EMA " : "EMA ") + c.ema50.period,
-      ema200: (isAr ? "متوسط EMA " : "EMA ") + c.ema200.period,
-      sma20: (isAr ? "متوسط SMA " : "SMA ") + c.sma20.period,
+      ema20: (isAr ? "متوسط " : "") + (c.ema20.maType || "EMA") + " " + c.ema20.period,
+      ema50: (isAr ? "متوسط " : "") + (c.ema50.maType || "EMA") + " " + c.ema50.period,
+      ema200: (isAr ? "متوسط " : "") + (c.ema200.maType || "EMA") + " " + c.ema200.period,
+      sma20: (isAr ? "متوسط " : "") + (c.sma20.maType || "SMA") + " " + c.sma20.period,
       bb: (isAr ? "بولنجر باند " : "Bollinger ") + "(" + c.bb.period + ", " + c.bb.mult + ")",
       vwap: (isAr ? "متوسط الحجم VWAP " : "VWAP ") + "(" + c.vwap.period + ")",
       ichimoku: (isAr ? "سحابة إيشيموكو " : "Ichimoku ") + "(" + c.ichimoku.conv + "," + c.ichimoku.base + "," + c.ichimoku.spanB + ")",
@@ -1302,15 +1331,47 @@
         stack.appendChild(card);
       };
 
-      // 1) Moving Average (EMA) — independent toggle + period + style + thickness + HEX/opacity
+      const isArMa = state.lang !== "en";
+      const maTypeOpts = [
+        { v: "EMA", l: "EMA" },
+        { v: "SMA", l: "SMA" },
+        { v: "WMA", l: "WMA" },
+        { v: "SMMA", l: "SMMA (RMA)" },
+      ];
+      const maSourceOpts = [
+        { v: "close", l: isArMa ? "الإغلاق" : "Close" },
+        { v: "open", l: isArMa ? "الافتتاح" : "Open" },
+        { v: "high", l: isArMa ? "الأعلى" : "High" },
+        { v: "low", l: isArMa ? "الأدنى" : "Low" },
+        { v: "hl2", l: "HL2" },
+        { v: "hlc3", l: "HLC3" },
+        { v: "ohlc4", l: "OHLC4" },
+      ];
+      const maSmoothOpts = [
+        { v: "none", l: isArMa ? "بدون" : "None" },
+        { v: "SMA", l: "SMA" },
+        { v: "EMA", l: "EMA" },
+        { v: "WMA", l: "WMA" },
+        { v: "SMMA", l: "SMMA" },
+      ];
+
+      // 1) Moving Average — full TradingView settings (method, period, source, offset, dotted/dashed/circles/area, 1px default)
       makeItemCard("showMa", t.sdMaColorLbl || "المتوسط المتحرك", "maColor", function (ctrls) {
-        addNum("maPeriod", t.indPeriodLbl || "الفترة", 2, 200, 1, ctrls);
-        addSelect("maStyle", t.sdMaStyleLbl || "الشكل", [
-          { v: "line", l: t.sdOptLine || "خط" },
-          { v: "circles", l: t.sdOptCircles || "دوائر" },
-          { v: "area", l: t.sdOptArea || "مساحة" },
+        addSelect("maType", isArMa ? "النوع" : "Method", maTypeOpts, ctrls);
+        addNum("maPeriod", t.indPeriodLbl || (isArMa ? "الطول" : "Length"), 2, 200, 1, ctrls);
+        addSelect("maSource", isArMa ? "المصدر" : "Source", maSourceOpts, ctrls);
+        addNum("maOffset", isArMa ? "الإزاحة" : "Offset", -100, 100, 1, ctrls);
+        addSelect("maStyle", t.sdMaStyleLbl || (isArMa ? "الشكل" : "Style"), [
+          { v: "line", l: isArMa ? "خط متصل" : "Line" },
+          { v: "dotted", l: isArMa ? "منقط" : "Dotted" },
+          { v: "dashed", l: isArMa ? "متقطع" : "Dashed" },
+          { v: "large_dashed", l: isArMa ? "متقطع طويل" : "Large Dashed" },
+          { v: "circles", l: t.sdOptCircles || (isArMa ? "دوائر" : "Circles") },
+          { v: "area", l: t.sdOptArea || (isArMa ? "مساحة" : "Area") },
         ], ctrls);
-        addRange("maWidth", t.sdMaWidthLbl || "السمك", 1, 5, 0.5, "px", ctrls);
+        addRange("maWidth", t.sdMaWidthLbl || (isArMa ? "السمك" : "Width"), 1, 5, 0.5, "px", ctrls);
+        addSelect("maSmoothType", isArMa ? "تنعيم" : "Smoothing", maSmoothOpts, ctrls);
+        addNum("maSmoothPeriod", isArMa ? "طول التنعيم" : "Smooth Len", 2, 200, 1, ctrls);
       });
 
       // 2) Base Candle — independent toggle + style + dot size slider + HEX/opacity
@@ -1329,7 +1390,98 @@
       makeItemCard("showBear", t.sdBearColorLbl || "ابتلاع هابط", "bearColor");
 
       panelEl.appendChild(stack);
-    } else if (key === "ema20" || key === "ema50" || key === "ema200" || key === "sma20" || key === "vwap" || key === "rsi" || key === "atr") {
+    } else if (key === "ema20" || key === "ema50" || key === "ema200" || key === "sma20") {
+      const isArMa = state.lang !== "en";
+      const stack = document.createElement("div");
+      stack.className = "sd-cfg-stack";
+
+      const addCheck = function (field, labelText, parentEl) {
+        const lbl = document.createElement("label");
+        lbl.className = "sd-cfg-toggle";
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = Boolean(cfg[field]);
+        chk.addEventListener("change", function () {
+          cfg[field] = Boolean(chk.checked);
+          commitCfg(false);
+        });
+        const sp = document.createElement("span");
+        sp.textContent = labelText;
+        lbl.appendChild(chk);
+        lbl.appendChild(sp);
+        (parentEl || panelEl).appendChild(lbl);
+      };
+
+      // Card 1: Inputs (المدخلات — exact TradingView MA Inputs)
+      const inCard = document.createElement("div");
+      inCard.className = "sd-cfg-card";
+      const inHead = document.createElement("div");
+      inHead.className = "sd-cfg-head";
+      const inTitle = document.createElement("span");
+      inTitle.style.fontWeight = "600";
+      inTitle.style.fontSize = "11px";
+      inTitle.textContent = isArMa ? "المدخلات" : "Inputs";
+      inHead.appendChild(inTitle);
+      inCard.appendChild(inHead);
+      const inCtrls = document.createElement("div");
+      inCtrls.className = "sd-cfg-controls";
+      addSelect("maType", isArMa ? "النوع" : "Method", [
+        { v: "EMA", l: "EMA" },
+        { v: "SMA", l: "SMA" },
+        { v: "WMA", l: "WMA" },
+        { v: "SMMA", l: "SMMA (RMA)" },
+      ], inCtrls);
+      addNum("period", isArMa ? "الطول" : "Length", 2, 400, 1, inCtrls);
+      addSelect("source", isArMa ? "المصدر" : "Source", [
+        { v: "close", l: isArMa ? "الإغلاق" : "Close" },
+        { v: "open", l: isArMa ? "الافتتاح" : "Open" },
+        { v: "high", l: isArMa ? "الأعلى" : "High" },
+        { v: "low", l: isArMa ? "الأدنى" : "Low" },
+        { v: "hl2", l: "HL2" },
+        { v: "hlc3", l: "HLC3" },
+        { v: "ohlc4", l: "OHLC4" },
+      ], inCtrls);
+      addNum("offset", isArMa ? "الإزاحة" : "Offset", -100, 100, 1, inCtrls);
+      addSelect("smoothType", isArMa ? "التنعيم" : "Smoothing", [
+        { v: "none", l: isArMa ? "بدون" : "None" },
+        { v: "SMA", l: "SMA" },
+        { v: "EMA", l: "EMA" },
+        { v: "WMA", l: "WMA" },
+        { v: "SMMA", l: "SMMA" },
+      ], inCtrls);
+      addNum("smoothPeriod", isArMa ? "طول التنعيم" : "Smooth Len", 2, 200, 1, inCtrls);
+      inCard.appendChild(inCtrls);
+      stack.appendChild(inCard);
+
+      // Card 2: Style (النمط — exact TradingView MA Style: Color+Opacity, Dotted/Dashed/Solid/Circles, 1px default width, Price Line, Axis Label)
+      const stCard = document.createElement("div");
+      stCard.className = "sd-cfg-card";
+      const stHead = document.createElement("div");
+      stHead.className = "sd-cfg-head";
+      const stTitle = document.createElement("span");
+      stTitle.style.fontWeight = "600";
+      stTitle.style.fontSize = "11px";
+      stTitle.textContent = isArMa ? "النمط" : "Style";
+      stHead.appendChild(stTitle);
+      stHead.appendChild(makeColorPill("color"));
+      stCard.appendChild(stHead);
+      const stCtrls = document.createElement("div");
+      stCtrls.className = "sd-cfg-controls";
+      addSelect("lineStyle", isArMa ? "شكل الخط" : "Line Style", [
+        { v: "solid", l: isArMa ? "خط متصل" : "Solid" },
+        { v: "dotted", l: isArMa ? "منقط" : "Dotted" },
+        { v: "dashed", l: isArMa ? "متقطع" : "Dashed" },
+        { v: "large_dashed", l: isArMa ? "متقطع طويل" : "Large Dashed" },
+        { v: "circles", l: isArMa ? "دوائر" : "Circles" },
+      ], stCtrls);
+      addRange("lineWidth", isArMa ? "السمك" : "Width", 1, 5, 0.5, "px", stCtrls);
+      addCheck("priceLine", isArMa ? "خط السعر" : "Price Line", stCtrls);
+      addCheck("lastValue", isArMa ? "قيمة المحور" : "Axis Value", stCtrls);
+      stCard.appendChild(stCtrls);
+      stack.appendChild(stCard);
+
+      panelEl.appendChild(stack);
+    } else if (key === "vwap" || key === "rsi" || key === "atr") {
       addNum("period", t.indPeriodLbl || "Period", 2, 400, 1);
       addColor("color");
     } else if (key === "bb") {
@@ -6010,40 +6162,50 @@
       }
     }
 
-    const addOverlayLine = function (data, color, lineWidth, lineStyle) {
+    const maLineStyleToNum = function (st) {
+      if (st === "dotted") return 1;
+      if (st === "dashed") return 2;
+      if (st === "large_dashed") return 3;
+      return 0;
+    };
+
+    const addOverlayLine = function (data, color, lineWidth, lineStyle, extraOpts) {
       if (!data.length) return;
-      const s = window.ZGChart.addSeries(state.chart, "line", {
+      const opts = Object.assign({
         color: color,
-        lineWidth: lineWidth || 1.5,
+        lineWidth: lineWidth || 1,
         lineStyle: lineStyle || 0,
         priceLineVisible: false,
         lastValueVisible: false,
         crosshairMarkerVisible: false,
-      });
+      }, extraOpts || {});
+      const s = window.ZGChart.addSeries(state.chart, "line", opts);
       s.setData(data);
       state.indicatorSeries.push(s);
     };
 
-    if (ind.ema20) {
-      const d = TI.calcEMA(candles, cfg.ema20.period);
-      addOverlayLine(d, cfg.ema20.color || "#f59e0b", 1.5);
-      if (d.length) legendParts.push("EMA" + cfg.ema20.period + " " + fmtNum(d[d.length - 1].value));
-    }
-    if (ind.ema50) {
-      const d = TI.calcEMA(candles, cfg.ema50.period);
-      addOverlayLine(d, cfg.ema50.color || "#2962ff", 1.5);
-      if (d.length) legendParts.push("EMA" + cfg.ema50.period + " " + fmtNum(d[d.length - 1].value));
-    }
-    if (ind.ema200) {
-      const d = TI.calcEMA(candles, cfg.ema200.period);
-      addOverlayLine(d, cfg.ema200.color || "#ab47bc", 1.7);
-      if (d.length) legendParts.push("EMA" + cfg.ema200.period + " " + fmtNum(d[d.length - 1].value));
-    }
-    if (ind.sma20) {
-      const d = TI.calcSMA(candles, cfg.sma20.period);
-      addOverlayLine(d, cfg.sma20.color || "#06b6d4", 1.4);
-      if (d.length) legendParts.push("SMA" + cfg.sma20.period + " " + fmtNum(d[d.length - 1].value));
-    }
+    const addMovingAverage = function (maCfg, fallbackColor, fallbackType) {
+      const mc = maCfg || {};
+      const mType = mc.maType || fallbackType || "EMA";
+      const d = typeof TI.calcMA === "function"
+        ? TI.calcMA(candles, Object.assign({}, mc, { maType: mType }))
+        : (mType === "SMA" ? TI.calcSMA(candles, mc.period) : TI.calcEMA(candles, mc.period));
+      const lw = Math.max(1, Math.min(5, Number(mc.lineWidth) || 1));
+      const isCircles = mc.lineStyle === "circles";
+      addOverlayLine(d, mc.color || fallbackColor, lw, maLineStyleToNum(mc.lineStyle), {
+        priceLineVisible: Boolean(mc.priceLine),
+        lastValueVisible: Boolean(mc.lastValue),
+        lineVisible: !isCircles,
+        pointMarkersVisible: isCircles,
+        pointMarkersRadius: isCircles ? Math.max(2, Math.round(lw * 1.6)) : undefined,
+      });
+      if (d.length) legendParts.push(mType + (mc.period || 20) + " " + fmtNum(d[d.length - 1].value));
+    };
+
+    if (ind.ema20) addMovingAverage(cfg.ema20, "#f59e0b", "EMA");
+    if (ind.ema50) addMovingAverage(cfg.ema50, "#2962ff", "EMA");
+    if (ind.ema200) addMovingAverage(cfg.ema200, "#ab47bc", "EMA");
+    if (ind.sma20) addMovingAverage(cfg.sma20, "#06b6d4", "SMA");
     if (ind.bb) {
       const bb = TI.calcBollinger(candles, cfg.bb.period, cfg.bb.mult);
       const bbCol = cfg.bb.color || "#64748b";
