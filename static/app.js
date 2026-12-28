@@ -5249,47 +5249,69 @@
   }
 
   const STOCK_MTF_LADDER = ["1d", "1wk", "1mo", "3M", "6M", "12M"];
-  const CRYPTO_MTF_LADDER = ["1m", "5m", "15m", "1h", "4h", "1d", "1wk", "1mo"];
+  const CRYPTO_MTF_LADDER = ["1m", "5m", "15m", "1h", "4h", "1d", "1wk", "1mo", "3M", "6M", "12M"];
 
-  function getAutoSplitTimeframe(mainTf, paneIdx, isCrypto) {
-    const ladder = isCrypto ? CRYPTO_MTF_LADDER : STOCK_MTF_LADDER;
+  function getActiveMainTf() {
+    if (state.selectedItem && state.selectedItem.isFreeAsset && state.chartTf) return state.chartTf;
+    return (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
+  }
+
+  function getAutoSplitTimeframe(mainTf, paneIdx, isLive) {
+    const ladder = isLive ? CRYPTO_MTF_LADDER : STOCK_MTF_LADDER;
     let idx = ladder.indexOf(mainTf);
-    if (idx === -1) idx = isCrypto ? ladder.indexOf("1d") : 0;
+    if (idx === -1) idx = ladder.indexOf("1d");
     const candidates = ladder.slice(idx + 1).concat(ladder.slice(0, idx).reverse());
     return candidates[paneIdx - 1] || ladder[Math.min(ladder.length - 1, paneIdx)] || "1wk";
   }
 
-  function rebuildMcPaneTfButtons(pane, isCrypto) {
+  function rebuildMcPaneTfButtons(pane, isLive) {
     if (!pane || !pane.tfGrpEl) return;
-    const baseTfs = isCrypto ? ["5m", "15m", "1h", "4h", "1d"] : ["1d", "1wk", "1mo", "3M"];
-    const tfs = baseTfs.slice();
-    if (pane.tf && tfs.indexOf(pane.tf) === -1) tfs.push(pane.tf);
-    const modeKey = (isCrypto ? "crypto:" : "stock:") + tfs.join(",");
+    const allTfs = isLive ? CRYPTO_MTF_LADDER : STOCK_MTF_LADDER;
+    const quickTfs = ["1d", "1wk", "1mo", "3M"];
+    const modeKey = (isLive ? "live:" : "stock:") + state.lang;
+
+    const applyTfChoice = function (tfCode) {
+      pane.tf = tfCode;
+      pane.manualTf = true;
+      const allB = pane.tfGrpEl.querySelectorAll("button[data-mc-tf]");
+      for (let j = 0; j < allB.length; j += 1) allB[j].classList.toggle("active", allB[j].dataset.mcTf === tfCode);
+      if (pane.tfSelEl) pane.tfSelEl.value = tfCode;
+      renderMcPane(pane);
+    };
+
     if (pane.tfMode !== modeKey || !pane.tfGrpEl.children.length) {
       pane.tfMode = modeKey;
       clearNode(pane.tfGrpEl);
-      for (let i = 0; i < tfs.length; i += 1) {
-        const tfCode = tfs[i];
+      for (let i = 0; i < quickTfs.length; i += 1) {
+        const tfCode = quickTfs[i];
         const b = document.createElement("button");
         b.type = "button";
         b.className = "mc-tf-btn" + (pane.tf === tfCode ? " active" : "");
         b.dataset.mcTf = tfCode;
         b.textContent = tfLabel(tfCode);
-        b.addEventListener("click", function () {
-          pane.tf = tfCode;
-          pane.manualTf = true;
-          const allB = pane.tfGrpEl.querySelectorAll("button[data-mc-tf]");
-          for (let j = 0; j < allB.length; j += 1) allB[j].classList.toggle("active", allB[j].dataset.mcTf === tfCode);
-          renderMcPane(pane);
-        });
+        b.addEventListener("click", function () { applyTfChoice(tfCode); });
         pane.tfGrpEl.appendChild(b);
       }
+      const sel = document.createElement("select");
+      sel.className = "mc-tf-select";
+      sel.title = state.lang !== "en" ? "كل الأطر الزمنية" : "All timeframes";
+      for (let i = 0; i < allTfs.length; i += 1) {
+        const opt = document.createElement("option");
+        opt.value = allTfs[i];
+        opt.textContent = tfLabel(allTfs[i]);
+        if (pane.tf === allTfs[i]) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener("change", function () { applyTfChoice(sel.value); });
+      pane.tfSelEl = sel;
+      pane.tfGrpEl.appendChild(sel);
     } else {
       const btns = pane.tfGrpEl.querySelectorAll("button[data-mc-tf]");
       for (let i = 0; i < btns.length; i += 1) {
         btns[i].textContent = tfLabel(btns[i].dataset.mcTf);
         btns[i].classList.toggle("active", btns[i].dataset.mcTf === pane.tf);
       }
+      if (pane.tfSelEl && pane.tf) pane.tfSelEl.value = pane.tf;
     }
   }
 
@@ -5510,16 +5532,16 @@
 
     const paneFeed = getLiveFeedFor(activeSym);
     const isLivePane = Boolean(paneFeed);
-    const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
-    // Reset incompatible intraday TF if user switched to a symbol without live intraday support (e.g. TASI)
+    const mainTf = getActiveMainTf();
+    // Reset incompatible intraday TF if user switched to a symbol without live intraday support
     if (!isLivePane && CRYPTO_INTRADAY_TFS.has(pane.tf)) {
       pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, false);
       pane.manualTf = false;
     }
 
-    // Automatically cascade higher timeframes (e.g. 1D->1W->1M, or 1W->1M->3M) unless user changed pane manually
+    // Automatically cascade higher timeframes (e.g. 1D->1W->1M, 1W->1M->3M, 1H->4H->1D) unless user changed pane manually
     if (state.layoutSyncSymbol && !pane.manualTf && state.selectedItem) {
-      pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, isLivePane && CRYPTO_INTRADAY_TFS.has(mainTf));
+      pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, isLivePane);
     }
 
     rebuildMcPaneTfButtons(pane, isLivePane);
@@ -5720,7 +5742,7 @@
     }
 
     const paneEls = [null, els.mcPane1, els.mcPane2, els.mcPane3];
-    const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
+    const mainTf = getActiveMainTf();
     const isLiveMain = Boolean(state.selectedItem && getLiveFeedFor(state.selectedItem.s, state.selectedItem.m));
     for (let i = 1; i <= 3; i += 1) {
       const pane = state.mcPanes[i];
@@ -5730,7 +5752,7 @@
       pane.el.classList.toggle("hidden", !visible);
       if (visible) {
         pane.manualTf = false;
-        pane.tf = getAutoSplitTimeframe(mainTf, i, isLiveMain && CRYPTO_INTRADAY_TFS.has(mainTf));
+        pane.tf = getAutoSplitTimeframe(mainTf, i, isLiveMain);
         if (!pane.symbol && state.selectedItem) pane.symbol = state.selectedItem.s;
       }
     }
