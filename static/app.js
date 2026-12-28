@@ -7890,62 +7890,213 @@
   function exportChartPNG() {
     if (!state.chart || !state.selectedItem) return;
     const mainShot = state.chart.takeScreenshot();
+    if (!mainShot || !mainShot.width || !mainShot.height) return;
+
     const rsiShot = state.indicators.rsi && state.rsiChart ? state.rsiChart.takeScreenshot() : null;
     const macdShot = state.indicators.macd && state.macdChart ? state.macdChart.takeScreenshot() : null;
     const stochShot = state.indicators.stoch && state.stochChart ? state.stochChart.takeScreenshot() : null;
     const atrShot = state.indicators.atr && state.atrChart ? state.atrChart.takeScreenshot() : null;
-    const drawCanvas = state.drawingManager ? state.drawingManager.getCanvas() : null;
 
-    const headerH = 34;
-    const totalW = mainShot.width;
-    const totalH = headerH + mainShot.height + (rsiShot ? rsiShot.height : 0) + (macdShot ? macdShot.height : 0) + (stochShot ? stochShot.height : 0) + (atrShot ? atrShot.height : 0);
+    const dark = state.theme === "dark";
+    const bgCol = state.chartSettings.useCustomBg ? state.chartSettings.bgColor : (dark ? "#0b1019" : "#ffffff");
+    const headBg = dark ? "#131722" : "#f7f8fa";
+    const borderCol = dark ? "#222b3e" : "#dbe2ec";
+    const textStrong = dark ? "#eef0f4" : "#0d1015";
+    const textMuted = dark ? "#868c9a" : "#606975";
+    const fontBase = '"IBM Plex Sans Arabic", "Inter", Tahoma, "Segoe UI", Arial, sans-serif';
+
+    const gridEl = els.multiChartGrid;
+    const mainBoxRect = els.chartBox ? els.chartBox.getBoundingClientRect() : null;
+    const scale = (mainBoxRect && mainBoxRect.width > 0)
+      ? Math.max(1, Math.min(3, mainShot.width / mainBoxRect.width))
+      : (window.devicePixelRatio || 1);
+
+    const visiblePanes = [];
+    for (let i = 1; i <= 3; i += 1) {
+      const p = state.mcPanes[i];
+      if (p && p.el && !p.el.classList.contains("hidden") && p.chart && p.bodyEl) {
+        try {
+          const shot = p.chart.takeScreenshot();
+          if (shot && shot.width > 0 && shot.height > 0) {
+            visiblePanes.push({ pane: p, shot: shot });
+          }
+        } catch (_) {}
+      }
+    }
+
+    const isSplit = state.layoutCount > 1 && visiblePanes.length > 0 && gridEl && mainBoxRect;
+    const gridRect = isSplit ? gridEl.getBoundingClientRect() : null;
+    const headerH = Math.round(36 * scale);
+
+    const gridW = isSplit ? Math.round(gridRect.width * scale) : mainShot.width;
+    const gridH = isSplit ? Math.round(gridRect.height * scale) : mainShot.height;
+    const subShots = [
+      rsiShot ? { shot: rsiShot, tag: els.rsiPaneTag ? els.rsiPaneTag.textContent : "RSI" } : null,
+      macdShot ? { shot: macdShot, tag: els.macdPaneTag ? els.macdPaneTag.textContent : "MACD" } : null,
+      stochShot ? { shot: stochShot, tag: els.stochPaneTag ? els.stochPaneTag.textContent : "Stoch" } : null,
+      atrShot ? { shot: atrShot, tag: els.atrPaneTag ? els.atrPaneTag.textContent : "ATR" } : null,
+    ].filter(Boolean);
+
+    let subTotalH = 0;
+    for (let i = 0; i < subShots.length; i += 1) subTotalH += subShots[i].shot.height;
+
+    const totalW = Math.max(gridW, mainShot.width);
+    const totalH = headerH + gridH + subTotalH;
 
     const out = document.createElement("canvas");
     out.width = totalW;
     out.height = totalH;
     const ctx = out.getContext("2d");
-    const dark = state.theme === "dark";
 
-    ctx.fillStyle = dark ? "#0c0e12" : "#ffffff";
+    ctx.fillStyle = bgCol;
     ctx.fillRect(0, 0, totalW, totalH);
 
-    ctx.fillStyle = dark ? "#131722" : "#f7f8fa";
+    // Top banner bar
+    ctx.fillStyle = headBg;
     ctx.fillRect(0, 0, totalW, headerH);
-    ctx.fillStyle = dark ? "#eef0f4" : "#0d1015";
-    ctx.font = 'bold 14px Tahoma, "Segoe UI", Arial, sans-serif';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = Math.max(1, scale);
+    ctx.beginPath();
+    ctx.moveTo(0, headerH - 0.5);
+    ctx.lineTo(totalW, headerH - 0.5);
+    ctx.stroke();
+
+    ctx.fillStyle = textStrong;
+    ctx.font = "700 " + Math.round(13.5 * scale) + "px " + fontBase;
     ctx.textBaseline = "middle";
     ctx.direction = "ltr";
     ctx.textAlign = "left";
-    ctx.fillText(els.chartHeadline.textContent || state.selectedItem.s, 14, headerH / 2);
+    const headlineTxt = (els.chartHeadline && els.chartHeadline.textContent) || state.selectedItem.s;
+    ctx.fillText(headlineTxt, Math.round(14 * scale), headerH / 2);
 
-    ctx.fillStyle = dark ? "#868c9a" : "#606975";
-    ctx.font = '12px Tahoma, "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = textMuted;
+    ctx.font = "600 " + Math.round(12 * scale) + "px " + fontBase;
     ctx.textAlign = "right";
-    ctx.fillText(tr().brand, totalW - 14, headerH / 2);
+    ctx.fillText(tr().brand, totalW - Math.round(14 * scale), headerH / 2);
 
-    let y = headerH;
-    ctx.drawImage(mainShot, 0, y);
-    if (drawCanvas && (!state.drawingManager.hidden || state.drawingManager.hasAutoZones())) {
-      ctx.drawImage(drawCanvas, 0, y, mainShot.width, mainShot.height);
-    }
-    y += mainShot.height;
-    if (rsiShot) {
-      ctx.drawImage(rsiShot, 0, y);
-      y += rsiShot.height;
-    }
-    if (macdShot) {
-      ctx.drawImage(macdShot, 0, y);
-      y += macdShot.height;
-    }
-    if (stochShot) {
-      ctx.drawImage(stochShot, 0, y);
-      y += stochShot.height;
-    }
-    if (atrShot) {
-      ctx.drawImage(atrShot, 0, y);
+    // Helper to paint drawing/strategy canvas overlay cleanly on top of a chart pane
+    const drawOverlayCanvas = function (dm, dx, dy, dw, dh) {
+      if (!dm) return;
+      const dc = dm.getCanvas();
+      if (!dc || !dc.width || !dc.height) return;
+      ctx.drawImage(dc, dx, dy, dw, dh);
+    };
+
+    if (!isSplit) {
+      ctx.drawImage(mainShot, 0, headerH);
+      drawOverlayCanvas(state.drawingManager, 0, headerH, mainShot.width, mainShot.height);
+    } else {
+      // 1) Main chart pane (pane 0) at exact on-screen coordinates
+      const mainPaneRect = els.mainChartPane ? els.mainChartPane.getBoundingClientRect() : mainBoxRect;
+      const mx = Math.round((mainBoxRect.left - gridRect.left) * scale);
+      const my = headerH + Math.round((mainBoxRect.top - gridRect.top) * scale);
+      const mw = Math.round(mainBoxRect.width * scale);
+      const mh = Math.round(mainBoxRect.height * scale);
+      ctx.drawImage(mainShot, mx, my, mw, mh);
+      drawOverlayCanvas(state.drawingManager, mx, my, mw, mh);
+
+      // Draw crisp pane border + timeframe/OHLC label on main pane
+      const mpx = Math.round((mainPaneRect.left - gridRect.left) * scale);
+      const mpy = headerH + Math.round((mainPaneRect.top - gridRect.top) * scale);
+      const mpw = Math.round(mainPaneRect.width * scale);
+      const mph = Math.round(mainPaneRect.height * scale);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.strokeRect(mpx + 0.5, mpy + 0.5, mpw - 1, mph - 1);
+
+      const mainTfTxt = tfLabel(state.selectedItem.tf || state.chartTf || "1d");
+      const padX = Math.round(10 * scale);
+      const padY = Math.round(14 * scale);
+      ctx.font = "700 " + Math.round(11.5 * scale) + "px " + fontBase;
+      ctx.textAlign = "left";
+      ctx.fillStyle = dark ? "#60a5fa" : "#2563eb";
+      ctx.fillText(mainTfTxt, mpx + padX, mpy + padY);
+      if (els.chartOhlc && els.chartOhlc.textContent) {
+        const tfW = ctx.measureText(mainTfTxt).width;
+        ctx.font = "500 " + Math.round(10.5 * scale) + "px " + fontBase;
+        ctx.fillStyle = textMuted;
+        ctx.fillText(els.chartOhlc.textContent, mpx + padX + tfW + Math.round(10 * scale), mpy + padY);
+      }
+
+      // 2) Secondary split panes (1..3) at their exact on-screen coordinates
+      for (let i = 0; i < visiblePanes.length; i += 1) {
+        const p = visiblePanes[i].pane;
+        const shot = visiblePanes[i].shot;
+        const pRect = p.el.getBoundingClientRect();
+        const bRect = p.bodyEl.getBoundingClientRect();
+        const px = Math.round((pRect.left - gridRect.left) * scale);
+        const py = headerH + Math.round((pRect.top - gridRect.top) * scale);
+        const pw = Math.round(pRect.width * scale);
+        const ph = Math.round(pRect.height * scale);
+        const bx = Math.round((bRect.left - gridRect.left) * scale);
+        const by = headerH + Math.round((bRect.top - gridRect.top) * scale);
+        const bw = Math.round(bRect.width * scale);
+        const bh = Math.round(bRect.height * scale);
+
+        // Secondary pane header bar
+        const paneHeadH = Math.max(0, by - py);
+        if (paneHeadH > 0) {
+          ctx.fillStyle = headBg;
+          ctx.fillRect(px, py, pw, paneHeadH);
+          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = Math.max(1, scale);
+          ctx.beginPath();
+          ctx.moveTo(px, by - 0.5);
+          ctx.lineTo(px + pw, by - 0.5);
+          ctx.stroke();
+
+          const tfTxt = (p.symEl && p.symEl.textContent) || tfLabel(p.tf);
+          const symDiff = p.symbol && state.selectedItem && p.symbol !== state.selectedItem.s ? (" · " + p.symbol) : "";
+          ctx.font = "700 " + Math.round(11.5 * scale) + "px " + fontBase;
+          ctx.textBaseline = "middle";
+          ctx.textAlign = "left";
+          ctx.fillStyle = dark ? "#60a5fa" : "#2563eb";
+          ctx.fillText(tfTxt + symDiff, px + padX, py + paneHeadH / 2);
+
+          if (p.priceEl && p.priceEl.textContent) {
+            const isUp = p.priceEl.classList.contains("c-up");
+            const isDn = p.priceEl.classList.contains("c-down");
+            ctx.font = "600 " + Math.round(11 * scale) + "px " + fontBase;
+            ctx.textAlign = "right";
+            ctx.fillStyle = isUp ? (dark ? "#22d3aa" : "#0f7b55") : (isDn ? (dark ? "#f05454" : "#c92a2a") : textMuted);
+            ctx.fillText(p.priceEl.textContent, px + pw - padX, py + paneHeadH / 2);
+          }
+        }
+
+        // Secondary pane chart + its drawings/strategy overlay
+        ctx.drawImage(shot, bx, by, bw, bh);
+        drawOverlayCanvas(p.drawingManager, bx, by, bw, bh);
+
+        // Crisp pane border
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+      }
     }
 
-    const filename = state.selectedItem.s + "_" + state.selectedItem.tf + "_chart.png";
+    // 3) Sub-indicator panes (RSI, MACD, Stochastic, ATR) across full width
+    let y = headerH + gridH;
+    for (let i = 0; i < subShots.length; i += 1) {
+      const sh = subShots[i].shot;
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(totalW, y + 0.5);
+      ctx.stroke();
+      ctx.drawImage(sh, 0, y, totalW, sh.height);
+      if (subShots[i].tag) {
+        ctx.font = "600 " + Math.round(10.5 * scale) + "px " + fontBase;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = textMuted;
+        ctx.fillText(subShots[i].tag, Math.round(10 * scale), y + Math.round(6 * scale));
+      }
+      y += sh.height;
+    }
+
+    const suffix = isSplit ? ("split" + (visiblePanes.length + 1)) : state.selectedItem.tf;
+    const filename = state.selectedItem.s + "_" + suffix + "_chart.png";
     out.toBlob(function (blob) {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
