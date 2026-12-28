@@ -223,10 +223,10 @@
     ichimoku: { conv: 9, base: 26, spanB: 52 },
     supertrend: { period: 10, mult: 3 },
     vpvr: { rows: 28 },
-    rsi: { period: 14, color: "#ab47bc" },
-    macd: { fast: 12, slow: 26, signal: 9 },
-    stoch: { k: 14, smoothK: 3, d: 3 },
-    atr: { period: 14, color: "#f59e0b" },
+    rsi: { period: 14, color: "#ab47bc", lineWidth: 1.5, lineStyle: "solid", ob: 70, os: 30, obColor: "#ef5350", osColor: "#26a69a" },
+    macd: { fast: 12, slow: 26, signal: 9, macdColor: "#2962ff", macdWidth: 1.5, macdStyle: "solid", signalColor: "#f59e0b", signalWidth: 1.5, signalStyle: "solid", histUpColor: "rgba(38, 166, 154, 0.72)", histDownColor: "rgba(239, 83, 80, 0.72)" },
+    stoch: { k: 14, smoothK: 3, d: 3, kColor: "#2962ff", dColor: "#f59e0b", lineWidth: 1.5, lineStyle: "solid", ob: 80, os: 20 },
+    atr: { period: 14, color: "#f59e0b", lineWidth: 1.5, lineStyle: "solid" },
   };
 
   function cloneDefaultIndCfg() {
@@ -431,12 +431,16 @@
     priceLines: [],
     rsiChart: null,
     rsiSeries: null,
+    rsiPriceLines: [],
     macdChart: null,
     macdSeries: [],
     stochChart: null,
     stochSeries: [],
+    stochPriceLines: [],
     atrChart: null,
     atrSeries: null,
+    hiddenIndicators: {},
+    indPopoverKey: "",
     layoutCount: 1,
     layoutSyncSymbol: true,
     layoutSyncCrosshair: true,
@@ -968,10 +972,21 @@
         out[k].smoothPeriod = clampP(src[k].smoothPeriod, 2, 200, out[k].smoothPeriod);
       }
     });
+    const validSubLineStyles = { solid: 1, dotted: 1, dashed: 1, large_dashed: 1 };
     ["vwap", "rsi", "atr"].forEach(function (k) {
       if (src[k] && typeof src[k] === "object") {
         out[k].period = clampP(src[k].period, 2, 400, out[k].period);
         out[k].color = pickCol(src[k].color, out[k].color);
+        if (k === "rsi" || k === "atr") {
+          out[k].lineWidth = clampF(src[k].lineWidth, 1, 5, out[k].lineWidth);
+          if (validSubLineStyles[src[k].lineStyle]) out[k].lineStyle = src[k].lineStyle;
+        }
+        if (k === "rsi") {
+          out.rsi.ob = clampP(src.rsi.ob, 50, 95, out.rsi.ob);
+          out.rsi.os = clampP(src.rsi.os, 5, 50, out.rsi.os);
+          out.rsi.obColor = pickCol(src.rsi.obColor, out.rsi.obColor);
+          out.rsi.osColor = pickCol(src.rsi.osColor, out.rsi.osColor);
+        }
       }
     });
     if (src.bb && typeof src.bb === "object") {
@@ -995,11 +1010,25 @@
       out.macd.fast = clampP(src.macd.fast, 2, 100, out.macd.fast);
       out.macd.slow = clampP(src.macd.slow, out.macd.fast + 1, 200, out.macd.slow);
       out.macd.signal = clampP(src.macd.signal, 2, 100, out.macd.signal);
+      out.macd.macdColor = pickCol(src.macd.macdColor, out.macd.macdColor);
+      out.macd.macdWidth = clampF(src.macd.macdWidth, 1, 5, out.macd.macdWidth);
+      if (validSubLineStyles[src.macd.macdStyle]) out.macd.macdStyle = src.macd.macdStyle;
+      out.macd.signalColor = pickCol(src.macd.signalColor, out.macd.signalColor);
+      out.macd.signalWidth = clampF(src.macd.signalWidth, 1, 5, out.macd.signalWidth);
+      if (validSubLineStyles[src.macd.signalStyle]) out.macd.signalStyle = src.macd.signalStyle;
+      out.macd.histUpColor = pickCol(src.macd.histUpColor, out.macd.histUpColor);
+      out.macd.histDownColor = pickCol(src.macd.histDownColor, out.macd.histDownColor);
     }
     if (src.stoch && typeof src.stoch === "object") {
       out.stoch.k = clampP(src.stoch.k, 2, 100, out.stoch.k);
       out.stoch.smoothK = clampP(src.stoch.smoothK, 1, 30, out.stoch.smoothK);
       out.stoch.d = clampP(src.stoch.d, 1, 30, out.stoch.d);
+      out.stoch.kColor = pickCol(src.stoch.kColor, out.stoch.kColor);
+      out.stoch.dColor = pickCol(src.stoch.dColor, out.stoch.dColor);
+      out.stoch.lineWidth = clampF(src.stoch.lineWidth, 1, 5, out.stoch.lineWidth);
+      if (validSubLineStyles[src.stoch.lineStyle]) out.stoch.lineStyle = src.stoch.lineStyle;
+      out.stoch.ob = clampP(src.stoch.ob, 50, 95, out.stoch.ob);
+      out.stoch.os = clampP(src.stoch.os, 5, 50, out.stoch.os);
     }
     return out;
   }
@@ -1147,10 +1176,10 @@
       const node = els.indicatorsMenu ? els.indicatorsMenu.querySelector('[data-ind-label="' + keys[i] + '"]') : null;
       if (node) node.textContent = labels[keys[i]];
     }
-    if (els.rsiPaneTag) els.rsiPaneTag.textContent = "RSI (" + c.rsi.period + ")";
-    if (els.macdPaneTag) els.macdPaneTag.textContent = "MACD (" + c.macd.fast + ", " + c.macd.slow + ", " + c.macd.signal + ")";
-    if (els.stochPaneTag) els.stochPaneTag.textContent = "Stoch (" + c.stoch.k + ", " + c.stoch.smoothK + ", " + c.stoch.d + ")";
-    if (els.atrPaneTag) els.atrPaneTag.textContent = "ATR (" + c.atr.period + ")";
+    if (els.rsiPaneTag && !els.rsiPaneTag.querySelector(".ind-legend-pill")) els.rsiPaneTag.textContent = "RSI (" + c.rsi.period + ")";
+    if (els.macdPaneTag && !els.macdPaneTag.querySelector(".ind-legend-pill")) els.macdPaneTag.textContent = "MACD (" + c.macd.fast + ", " + c.macd.slow + ", " + c.macd.signal + ")";
+    if (els.stochPaneTag && !els.stochPaneTag.querySelector(".ind-legend-pill")) els.stochPaneTag.textContent = "Stoch (" + c.stoch.k + ", " + c.stoch.smoothK + ", " + c.stoch.d + ")";
+    if (els.atrPaneTag && !els.atrPaneTag.querySelector(".ind-legend-pill")) els.atrPaneTag.textContent = "ATR (" + c.atr.period + ")";
   }
 
   function renderIndCfgPanel(key, panelEl) {
@@ -1481,9 +1510,44 @@
       stack.appendChild(stCard);
 
       panelEl.appendChild(stack);
-    } else if (key === "vwap" || key === "rsi" || key === "atr") {
+    } else if (key === "vwap") {
       addNum("period", t.indPeriodLbl || "Period", 2, 400, 1);
       addColor("color");
+    } else if (key === "rsi" || key === "atr") {
+      const isArSub = state.lang !== "en";
+      const stack = document.createElement("div");
+      stack.className = "sd-cfg-stack";
+      const lineOpts = [
+        { v: "solid", l: isArSub ? "خط متصل" : "Solid" },
+        { v: "dotted", l: isArSub ? "منقط" : "Dotted" },
+        { v: "dashed", l: isArSub ? "متقطع" : "Dashed" },
+        { v: "large_dashed", l: isArSub ? "متقطع طويل" : "Large Dashed" },
+      ];
+      const card = document.createElement("div");
+      card.className = "sd-cfg-card";
+      const head = document.createElement("div");
+      head.className = "sd-cfg-head";
+      const ttl = document.createElement("span");
+      ttl.style.fontWeight = "600";
+      ttl.style.fontSize = "11px";
+      ttl.textContent = key === "rsi" ? (isArSub ? "إعدادات RSI" : "RSI Style & Inputs") : (isArSub ? "إعدادات ATR" : "ATR Style & Inputs");
+      head.appendChild(ttl);
+      head.appendChild(makeColorPill("color"));
+      card.appendChild(head);
+      const ctrls = document.createElement("div");
+      ctrls.className = "sd-cfg-controls";
+      addNum("period", isArSub ? "الطول" : "Length", 2, 400, 1, ctrls);
+      addSelect("lineStyle", isArSub ? "شكل الخط" : "Line Style", lineOpts, ctrls);
+      addRange("lineWidth", isArSub ? "السمك" : "Width", 1, 5, 0.5, "px", ctrls);
+      if (key === "rsi") {
+        addNum("ob", isArSub ? "تشبع شرائي" : "Upper", 50, 95, 1, ctrls);
+        addColor("obColor", isArSub ? "لون العلوي" : "Upper Col", ctrls);
+        addNum("os", isArSub ? "تشبع بيعي" : "Lower", 5, 50, 1, ctrls);
+        addColor("osColor", isArSub ? "لون السفلي" : "Lower Col", ctrls);
+      }
+      card.appendChild(ctrls);
+      stack.appendChild(card);
+      panelEl.appendChild(stack);
     } else if (key === "bb") {
       addNum("period", t.indPeriodLbl || "Period", 2, 200, 1);
       addNum("mult", t.indMultLbl || "Mult", 0.5, 5, 0.1);
@@ -1498,13 +1562,65 @@
     } else if (key === "vpvr") {
       addNum("rows", t.indRowsLbl || "Rows", 10, 60, 2);
     } else if (key === "macd") {
-      addNum("fast", t.indFastLbl || "Fast", 2, 100, 1);
-      addNum("slow", t.indSlowLbl || "Slow", 3, 200, 1);
-      addNum("signal", t.indSigLbl || "Sig", 2, 100, 1);
+      const isArSub = state.lang !== "en";
+      const stack = document.createElement("div");
+      stack.className = "sd-cfg-stack";
+      const lineOpts = [
+        { v: "solid", l: isArSub ? "خط متصل" : "Solid" },
+        { v: "dotted", l: isArSub ? "منقط" : "Dotted" },
+        { v: "dashed", l: isArSub ? "متقطع" : "Dashed" },
+        { v: "large_dashed", l: isArSub ? "متقطع طويل" : "Large Dashed" },
+      ];
+      const inCard = document.createElement("div");
+      inCard.className = "sd-cfg-card";
+      const inCtrls = document.createElement("div");
+      inCtrls.className = "sd-cfg-controls";
+      addNum("fast", isArSub ? "سريع" : "Fast", 2, 100, 1, inCtrls);
+      addNum("slow", isArSub ? "بطيء" : "Slow", 3, 200, 1, inCtrls);
+      addNum("signal", isArSub ? "الإشارة" : "Signal", 2, 100, 1, inCtrls);
+      inCard.appendChild(inCtrls);
+      stack.appendChild(inCard);
+
+      const stCard = document.createElement("div");
+      stCard.className = "sd-cfg-card";
+      const stCtrls = document.createElement("div");
+      stCtrls.className = "sd-cfg-controls";
+      addColor("macdColor", "MACD", stCtrls);
+      addSelect("macdStyle", isArSub ? "الشكل" : "Style", lineOpts, stCtrls);
+      addRange("macdWidth", isArSub ? "سمك MACD" : "MACD Width", 1, 5, 0.5, "px", stCtrls);
+      addColor("signalColor", isArSub ? "الإشارة" : "Signal", stCtrls);
+      addSelect("signalStyle", isArSub ? "الشكل" : "Style", lineOpts, stCtrls);
+      addRange("signalWidth", isArSub ? "سمك الإشارة" : "Sig Width", 1, 5, 0.5, "px", stCtrls);
+      addColor("histUpColor", isArSub ? "أعمدة صاعدة" : "Hist Up", stCtrls);
+      addColor("histDownColor", isArSub ? "أعمدة هابطة" : "Hist Down", stCtrls);
+      stCard.appendChild(stCtrls);
+      stack.appendChild(stCard);
+      panelEl.appendChild(stack);
     } else if (key === "stoch") {
-      addNum("k", "%K", 2, 100, 1);
-      addNum("smoothK", "Smooth", 1, 30, 1);
-      addNum("d", "%D", 1, 30, 1);
+      const isArSub = state.lang !== "en";
+      const stack = document.createElement("div");
+      stack.className = "sd-cfg-stack";
+      const lineOpts = [
+        { v: "solid", l: isArSub ? "خط متصل" : "Solid" },
+        { v: "dotted", l: isArSub ? "منقط" : "Dotted" },
+        { v: "dashed", l: isArSub ? "متقطع" : "Dashed" },
+      ];
+      const card = document.createElement("div");
+      card.className = "sd-cfg-card";
+      const ctrls = document.createElement("div");
+      ctrls.className = "sd-cfg-controls";
+      addNum("k", "%K", 2, 100, 1, ctrls);
+      addNum("smoothK", isArSub ? "تنعيم" : "Smooth", 1, 30, 1, ctrls);
+      addNum("d", "%D", 1, 30, 1, ctrls);
+      addColor("kColor", "%K", ctrls);
+      addColor("dColor", "%D", ctrls);
+      addSelect("lineStyle", isArSub ? "الشكل" : "Style", lineOpts, ctrls);
+      addRange("lineWidth", isArSub ? "السمك" : "Width", 1, 5, 0.5, "px", ctrls);
+      addNum("ob", isArSub ? "علوي" : "Upper", 50, 95, 1, ctrls);
+      addNum("os", isArSub ? "سفلي" : "Lower", 5, 50, 1, ctrls);
+      card.appendChild(ctrls);
+      stack.appendChild(card);
+      panelEl.appendChild(stack);
     }
   }
 
@@ -3190,6 +3306,9 @@
       const dm = getActiveDrawingManager();
       if (dm && typeof dm.getStateSnapshot === "function") {
         syncDrawingUI(dm.getStateSnapshot());
+      }
+      if (state.layoutCount > 1 && (state.indicators.rsi || state.indicators.macd || state.indicators.stoch || state.indicators.atr)) {
+        renderSubChartsForActiveSource();
       }
     }
   }
@@ -4923,17 +5042,64 @@
     syncSegGroup("cs-theme-pills", "data-cs-theme", next);
   }
 
+  function getSubChartSource() {
+    if (state.layoutCount > 1 && state.activeDrawPaneIdx >= 1 && state.activeDrawPaneIdx < state.layoutCount) {
+      const p = state.mcPanes[state.activeDrawPaneIdx];
+      if (p && p.chart && Array.isArray(p.candles) && p.candles.length) {
+        return { idx: p.idx, chart: p.chart, candles: p.candles, tf: p.renderedTf || p.tf || "1wk" };
+      }
+    }
+    return { idx: 0, chart: state.chart, candles: state.currentCandles || [], tf: getActiveMainTf() };
+  }
+
+  function padSubSeriesToCandles(candles, seriesData) {
+    if (!Array.isArray(candles) || !candles.length) return [];
+    const byTime = new Map();
+    if (Array.isArray(seriesData)) {
+      for (let i = 0; i < seriesData.length; i += 1) {
+        byTime.set(String(seriesData[i].time), seriesData[i]);
+      }
+    }
+    const out = new Array(candles.length);
+    for (let i = 0; i < candles.length; i += 1) {
+      const t = candles[i].time;
+      out[i] = byTime.get(String(t)) || { time: t };
+    }
+    return out;
+  }
+
   function syncSubChartsRange(sourceChart, range) {
     if (state.syncingRange || !range) return;
+    const src = getSubChartSource();
+    const isSubChart = sourceChart === state.rsiChart || sourceChart === state.macdChart || sourceChart === state.stochChart || sourceChart === state.atrChart;
+    if (!isSubChart && src.chart && sourceChart !== src.chart) return;
     state.syncingRange = true;
     try {
-      if (state.chart && state.chart !== sourceChart) state.chart.timeScale().setVisibleLogicalRange(range);
+      if (src.chart && src.chart !== sourceChart) src.chart.timeScale().setVisibleLogicalRange(range);
       if (state.rsiChart && state.rsiChart !== sourceChart && state.indicators.rsi) state.rsiChart.timeScale().setVisibleLogicalRange(range);
       if (state.macdChart && state.macdChart !== sourceChart && state.indicators.macd) state.macdChart.timeScale().setVisibleLogicalRange(range);
       if (state.stochChart && state.stochChart !== sourceChart && state.indicators.stoch) state.stochChart.timeScale().setVisibleLogicalRange(range);
       if (state.atrChart && state.atrChart !== sourceChart && state.indicators.atr) state.atrChart.timeScale().setVisibleLogicalRange(range);
     } catch (_) {}
     state.syncingRange = false;
+  }
+
+  function syncSubChartsCrosshair(sourceIdx, param) {
+    const src = getSubChartSource();
+    if (src.idx !== sourceIdx) return;
+    const subs = [];
+    if (state.rsiChart && state.rsiSeries && state.indicators.rsi) subs.push({ c: state.rsiChart, s: state.rsiSeries });
+    if (state.macdChart && state.macdSeries[1] && state.indicators.macd) subs.push({ c: state.macdChart, s: state.macdSeries[1] });
+    if (state.stochChart && state.stochSeries[0] && state.indicators.stoch) subs.push({ c: state.stochChart, s: state.stochSeries[0] });
+    if (state.atrChart && state.atrSeries && state.indicators.atr) subs.push({ c: state.atrChart, s: state.atrSeries });
+    if (!subs.length) return;
+    const hasPoint = Boolean(param && param.time !== undefined && param.time !== null && param.point && param.point.x >= 0 && param.point.y >= 0);
+    for (let i = 0; i < subs.length; i += 1) {
+      try {
+        if (!hasPoint) subs[i].c.clearCrosshairPosition();
+        else subs[i].c.setCrosshairPosition(0, param.time, subs[i].s);
+      } catch (_) {}
+    }
   }
 
   function ensureChart() {
@@ -4952,6 +5118,7 @@
 
     state.chart.subscribeCrosshairMove(function (param) {
       syncCrosshairFrom(0, param);
+      syncSubChartsCrosshair(0, param);
       if (!param || !param.time || !state.candleSeries) return;
       const bar = param.seriesData.get(state.candleSeries);
       if (!bar) return;
@@ -5067,13 +5234,12 @@
       height: Math.max(80, els.rsiBox.clientHeight || 118),
       layout: opts.layout,
       grid: opts.grid,
-      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true },
-      timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true, minimumWidth: 64 },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false, rightOffset: state.chartSettings.rightOffset },
       crosshair: { mode: 0 },
     });
-    state.rsiSeries = window.ZGChart.addSeries(state.rsiChart, "line", { color: "#ab47bc", lineWidth: 2, priceLineVisible: false });
-    state.rsiSeries.createPriceLine({ price: 70, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
-    state.rsiSeries.createPriceLine({ price: 30, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+    state.rsiSeries = window.ZGChart.addSeries(state.rsiChart, "line", { color: "#ab47bc", lineWidth: 1.5, priceLineVisible: false });
+    state.rsiPriceLines = [];
     state.rsiChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
       syncSubChartsRange(state.rsiChart, range);
     });
@@ -5087,12 +5253,12 @@
       height: Math.max(80, els.macdBox.clientHeight || 118),
       layout: opts.layout,
       grid: opts.grid,
-      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true },
-      timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true, minimumWidth: 64 },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false, rightOffset: state.chartSettings.rightOffset },
       crosshair: { mode: 0 },
     });
     const histSeries = window.ZGChart.addSeries(state.macdChart, "histogram", { priceLineVisible: false });
-    const macdLine = window.ZGChart.addSeries(state.macdChart, "line", { color: "#2962ff", lineWidth: 2, priceLineVisible: false });
+    const macdLine = window.ZGChart.addSeries(state.macdChart, "line", { color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
     const sigLine = window.ZGChart.addSeries(state.macdChart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
     state.macdSeries = [histSeries, macdLine, sigLine];
     state.macdChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
@@ -5108,14 +5274,13 @@
       height: Math.max(80, els.stochBox.clientHeight || 116),
       layout: opts.layout,
       grid: opts.grid,
-      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true },
-      timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true, minimumWidth: 64 },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false, rightOffset: state.chartSettings.rightOffset },
       crosshair: { mode: 0 },
     });
-    const kLine = window.ZGChart.addSeries(state.stochChart, "line", { color: "#2962ff", lineWidth: 2, priceLineVisible: false });
+    const kLine = window.ZGChart.addSeries(state.stochChart, "line", { color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
     const dLine = window.ZGChart.addSeries(state.stochChart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
-    kLine.createPriceLine({ price: 80, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
-    kLine.createPriceLine({ price: 20, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+    state.stochPriceLines = [];
     state.stochSeries = [kLine, dLine];
     state.stochChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
       syncSubChartsRange(state.stochChart, range);
@@ -5130,11 +5295,11 @@
       height: Math.max(80, els.atrBox.clientHeight || 116),
       layout: opts.layout,
       grid: opts.grid,
-      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true },
-      timeScale: { borderColor: opts.timeScale.borderColor, visible: false },
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true, minimumWidth: 64 },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false, rightOffset: state.chartSettings.rightOffset },
       crosshair: { mode: 0 },
     });
-    state.atrSeries = window.ZGChart.addSeries(state.atrChart, "line", { color: state.indCfg.atr.color || "#f59e0b", lineWidth: 2, priceLineVisible: false });
+    state.atrSeries = window.ZGChart.addSeries(state.atrChart, "line", { color: state.indCfg.atr.color || "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
     state.atrChart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
       syncSubChartsRange(state.atrChart, range);
     });
@@ -5474,6 +5639,10 @@
       buildMcSeries(pane);
       pane.chart.subscribeCrosshairMove(function (param) {
         syncCrosshairFrom(pane.idx, param);
+        syncSubChartsCrosshair(pane.idx, param);
+      });
+      pane.chart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+        syncSubChartsRange(pane.chart, range);
       });
       pane.el.addEventListener("pointerdown", function () {
         setActiveDrawingPane(pane.idx);
@@ -5755,6 +5924,9 @@
     applyPreferredScale(pane.chart, candles.length, symbolOrTfChanged);
     if (pane.drawingManager) {
       pane.drawingManager.setContext(activeSym + "_" + pane.tf, candles);
+    }
+    if (pane.idx === state.activeDrawPaneIdx && (state.indicators.rsi || state.indicators.macd || state.indicators.stoch || state.indicators.atr)) {
+      renderSubChartsForActiveSource();
     }
   }
 
@@ -6444,26 +6616,243 @@
       }
     }
 
+    renderSubChartsForActiveSource();
+    updateIndicatorLabels();
+    renderMainLegendPills(candles);
+
+    window.requestAnimationFrame(function () {
+      const src = getSubChartSource();
+      if (state.chart) {
+        const cw = els.chartBox.clientWidth;
+        const ch = els.chartBox.clientHeight;
+        if (cw > 100 && ch > 100) state.chart.resize(cw, ch);
+      }
+      if (src.chart) {
+        const range = src.chart.timeScale().getVisibleLogicalRange();
+        syncSubChartsRange(src.chart, range);
+      }
+      if (state.drawingManager) state.drawingManager.resize();
+    });
+  }
+
+  function closeIndicatorPopover() {
+    const pop = document.getElementById("ind-quick-popover");
+    if (pop) pop.classList.add("hidden");
+    state.indPopoverKey = "";
+    const openPills = document.querySelectorAll(".ind-legend-pill.is-open");
+    for (let i = 0; i < openPills.length; i += 1) openPills[i].classList.remove("is-open");
+  }
+
+  function openIndicatorPopover(indKey, anchorEl, titleText) {
+    const pop = document.getElementById("ind-quick-popover");
+    const ttl = document.getElementById("ind-qp-title");
+    const body = document.getElementById("ind-qp-body");
+    if (!pop || !body || !state.indCfg[indKey]) return;
+    if (state.indPopoverKey === indKey && !pop.classList.contains("hidden")) {
+      closeIndicatorPopover();
+      return;
+    }
+    closeIndicatorPopover();
+    state.indPopoverKey = indKey;
+    if (ttl) ttl.textContent = titleText || indKey.toUpperCase();
+    renderIndCfgPanel(indKey, body);
+    pop.classList.remove("hidden");
+    const pill = anchorEl && anchorEl.closest ? anchorEl.closest(".ind-legend-pill") : null;
+    if (pill) pill.classList.add("is-open");
+    if (anchorEl && anchorEl.getBoundingClientRect) {
+      const rect = anchorEl.getBoundingClientRect();
+      const pw = pop.offsetWidth || 315;
+      const ph = pop.offsetHeight || 280;
+      let left = Math.min(window.innerWidth - pw - 10, Math.max(10, rect.left));
+      let top = rect.bottom + 6;
+      if (top + ph > window.innerHeight - 10) {
+        top = Math.max(10, rect.top - ph - 6);
+      }
+      pop.style.left = Math.round(left) + "px";
+      pop.style.top = Math.round(top) + "px";
+    }
+  }
+
+  function buildIndLegendPill(indKey, labelText, valText, dotColor, allowHide) {
+    const isAr = state.lang !== "en";
+    const isHidden = Boolean(state.hiddenIndicators[indKey]);
+    const pill = document.createElement("span");
+    pill.className = "ind-legend-pill" + (isHidden ? " is-hidden-ind" : "") + (state.indPopoverKey === indKey ? " is-open" : "");
+    pill.dataset.indPill = indKey;
+
+    if (dotColor) {
+      const dot = document.createElement("span");
+      dot.className = "ind-pill-dot";
+      dot.style.background = dotColor;
+      pill.appendChild(dot);
+    }
+    const txt = document.createElement("span");
+    txt.className = "ind-pill-text";
+    txt.textContent = labelText;
+    pill.appendChild(txt);
+
+    if (valText) {
+      const vEl = document.createElement("span");
+      vEl.className = "ind-pill-val";
+      vEl.textContent = valText;
+      pill.appendChild(vEl);
+    }
+
+    const acts = document.createElement("span");
+    acts.className = "ind-pill-actions";
+
+    const mkBtn = function (title, cls, svgPath, onClick) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ind-pill-act" + (cls ? " " + cls : "");
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + svgPath + "</svg>";
+      b.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        onClick(b);
+      });
+      return b;
+    };
+
+    if (allowHide) {
+      const eyeSvg = isHidden
+        ? '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 1.98-3.88 3.6-5.28M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.8 11.8 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/>'
+        : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+      acts.appendChild(mkBtn(isHidden ? (isAr ? "إظهار" : "Show") : (isAr ? "إخفاء" : "Hide"), "", eyeSvg, function () {
+        state.hiddenIndicators[indKey] = !state.hiddenIndicators[indKey];
+        renderSubChartsForActiveSource();
+      }));
+    }
+
+    if (state.indCfg[indKey]) {
+      const gearSvg = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>';
+      acts.appendChild(mkBtn(isAr ? "الإعدادات وتغيير الشكل" : "Settings & Style", "", gearSvg, function (btn) {
+        openIndicatorPopover(indKey, btn, labelText);
+      }));
+    }
+
+    const closeSvg = '<path d="M18 6L6 18M6 6l12 12"/>';
+    acts.appendChild(mkBtn(isAr ? "إزالة المؤشر" : "Remove", "danger", closeSvg, function () {
+      state.indicators[indKey] = false;
+      delete state.hiddenIndicators[indKey];
+      if (state.indPopoverKey === indKey) closeIndicatorPopover();
+      saveIndicators();
+      syncIndicatorCheckboxes();
+      if (indKey === "sd_nawaf") {
+        applyMainSeriesOptions();
+        refreshMultiCharts(false);
+      }
+      renderIndicators(state.currentCandles);
+    }));
+
+    pill.appendChild(acts);
+    return pill;
+  }
+
+  function renderMainLegendPills(candles) {
+    if (!els.chartIndLegend) return;
+    clearNode(els.chartIndLegend);
+    const ind = state.indicators;
+    const cfg = state.indCfg;
+    const TI = window.TechnicalIndicators;
+    if (!TI || !Array.isArray(candles) || !candles.length) return;
+
+    const addPill = function (key, label, val, col) {
+      els.chartIndLegend.appendChild(buildIndLegendPill(key, label, val, col, false));
+    };
+
+    if (ind.sd_nawaf) {
+      const sc = cfg.sd_nawaf || {};
+      const lbl = (state.lang !== "en" ? "العرض والطلب | Nawaf" : "S&D | Nawaf") + (sc.showMa !== false ? " (" + (sc.maType || "EMA") + " " + (sc.maPeriod || 20) + ")" : "");
+      addPill("sd_nawaf", lbl, "", sc.maColor || "#089981");
+    }
+    ["ema20", "ema50", "ema200", "sma20"].forEach(function (k) {
+      if (!ind[k]) return;
+      const c = cfg[k] || {};
+      const mType = c.maType || (k === "sma20" ? "SMA" : "EMA");
+      const d = typeof TI.calcMA === "function" ? TI.calcMA(candles, Object.assign({}, c, { maType: mType })) : [];
+      addPill(k, mType + " " + (c.period || 20), d.length ? fmtNum(d[d.length - 1].value) : "", c.color);
+    });
+    if (ind.bb) addPill("bb", "BB(" + cfg.bb.period + "," + cfg.bb.mult + ")", "", cfg.bb.color || "#64748b");
+    if (ind.vwap) addPill("vwap", "VWAP(" + cfg.vwap.period + ")", "", cfg.vwap.color || "#ec4899");
+    if (ind.ichimoku) addPill("ichimoku", "Ichimoku(" + cfg.ichimoku.conv + "," + cfg.ichimoku.base + "," + cfg.ichimoku.spanB + ")", "", "#2962ff");
+    if (ind.supertrend) addPill("supertrend", "SuperTrend(" + cfg.supertrend.period + "," + cfg.supertrend.mult + ")", "", "#26a69a");
+    if (ind.vpvr) addPill("vpvr", "VPVR(" + cfg.vpvr.rows + ")", "", "#3b82f6");
+  }
+
+  function renderSubChartsForActiveSource() {
+    const ind = state.indicators;
+    const cfg = state.indCfg;
+    const TI = window.TechnicalIndicators;
+    const src = getSubChartSource();
+    const candles = src.candles;
+    const tfSuffix = state.layoutCount > 1 && src.tf ? (" · " + tfLabel(src.tf)) : "";
+
+    const setTagPill = function (tagEl, key, label, val, col) {
+      if (!tagEl) return;
+      clearNode(tagEl);
+      tagEl.appendChild(buildIndLegendPill(key, label + tfSuffix, val, col, true));
+    };
+
     els.rsiPane.classList.toggle("hidden", !ind.rsi);
-    if (ind.rsi) {
+    if (ind.rsi && TI && candles.length) {
       ensureRsiChart();
-      state.rsiSeries.applyOptions({ color: cfg.rsi.color || "#ab47bc" });
-      const rsiData = TI.calcRSI(candles, cfg.rsi.period);
-      state.rsiSeries.setData(rsiData);
-      if (rsiData.length) legendParts.push("RSI(" + cfg.rsi.period + ") " + rsiData[rsiData.length - 1].value.toFixed(1));
+      const rc = cfg.rsi || {};
+      const hidden = Boolean(state.hiddenIndicators.rsi);
+      state.rsiSeries.applyOptions({
+        color: rc.color || "#ab47bc",
+        lineWidth: Math.max(1, Math.min(5, Number(rc.lineWidth) || 1.5)),
+        lineStyle: maLineStyleToNum(rc.lineStyle),
+        visible: !hidden,
+      });
+      if (Array.isArray(state.rsiPriceLines)) {
+        for (let i = 0; i < state.rsiPriceLines.length; i += 1) {
+          try { state.rsiSeries.removePriceLine(state.rsiPriceLines[i]); } catch (_) {}
+        }
+      }
+      state.rsiPriceLines = hidden ? [] : [
+        state.rsiSeries.createPriceLine({ price: Number(rc.ob) || 70, color: rc.obColor || "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+        state.rsiSeries.createPriceLine({ price: Number(rc.os) || 30, color: rc.osColor || "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+      ];
+      const rsiRaw = TI.calcRSI(candles, rc.period);
+      state.rsiSeries.setData(padSubSeriesToCandles(candles, rsiRaw));
+      const lastRsi = rsiRaw.length ? rsiRaw[rsiRaw.length - 1].value.toFixed(1) : "";
+      setTagPill(els.rsiPaneTag, "rsi", "RSI (" + (rc.period || 14) + ")", lastRsi, rc.color || "#ab47bc");
       const rw = els.rsiBox.clientWidth;
       const rh = els.rsiBox.clientHeight;
       if (rw > 100 && rh > 40) state.rsiChart.resize(rw, rh);
     }
 
     els.macdPane.classList.toggle("hidden", !ind.macd);
-    if (ind.macd) {
+    if (ind.macd && TI && candles.length) {
       ensureMacdChart();
-      const m = TI.calcMACD(candles, cfg.macd.fast, cfg.macd.slow, cfg.macd.signal);
-      state.macdSeries[0].setData(m.hist);
-      state.macdSeries[1].setData(m.macd);
-      state.macdSeries[2].setData(m.signal);
-      if (m.macd.length) legendParts.push("MACD " + fmtNum(m.macd[m.macd.length - 1].value));
+      const mc = cfg.macd || {};
+      const hidden = Boolean(state.hiddenIndicators.macd);
+      const upCol = mc.histUpColor || "rgba(38, 166, 154, 0.72)";
+      const dnCol = mc.histDownColor || "rgba(239, 83, 80, 0.72)";
+      const m = TI.calcMACD(candles, mc.fast, mc.slow, mc.signal);
+      const coloredHist = m.hist.map(function (pt) {
+        return { time: pt.time, value: pt.value, color: pt.value >= 0 ? upCol : dnCol };
+      });
+      state.macdSeries[0].applyOptions({ visible: !hidden });
+      state.macdSeries[1].applyOptions({
+        color: mc.macdColor || "#2962ff",
+        lineWidth: Math.max(1, Math.min(5, Number(mc.macdWidth) || 1.5)),
+        lineStyle: maLineStyleToNum(mc.macdStyle),
+        visible: !hidden,
+      });
+      state.macdSeries[2].applyOptions({
+        color: mc.signalColor || "#f59e0b",
+        lineWidth: Math.max(1, Math.min(5, Number(mc.signalWidth) || 1.5)),
+        lineStyle: maLineStyleToNum(mc.signalStyle),
+        visible: !hidden,
+      });
+      state.macdSeries[0].setData(padSubSeriesToCandles(candles, coloredHist));
+      state.macdSeries[1].setData(padSubSeriesToCandles(candles, m.macd));
+      state.macdSeries[2].setData(padSubSeriesToCandles(candles, m.signal));
+      const lastM = m.macd.length ? fmtNum(m.macd[m.macd.length - 1].value) : "";
+      setTagPill(els.macdPaneTag, "macd", "MACD (" + mc.fast + ", " + mc.slow + ", " + mc.signal + ")", lastM, mc.macdColor || "#2962ff");
       const mw = els.macdBox.clientWidth;
       const mh = els.macdBox.clientHeight;
       if (mw > 100 && mh > 40) state.macdChart.resize(mw, mh);
@@ -6471,12 +6860,28 @@
 
     if (els.stochPane) {
       els.stochPane.classList.toggle("hidden", !ind.stoch);
-      if (ind.stoch && typeof TI.calcStochastic === "function") {
+      if (ind.stoch && TI && typeof TI.calcStochastic === "function" && candles.length) {
         ensureStochChart();
-        const stc = TI.calcStochastic(candles, cfg.stoch.k, cfg.stoch.smoothK, cfg.stoch.d);
-        state.stochSeries[0].setData(stc.k);
-        state.stochSeries[1].setData(stc.d);
-        if (stc.k.length) legendParts.push("Stoch " + stc.k[stc.k.length - 1].value.toFixed(1));
+        const sc = cfg.stoch || {};
+        const hidden = Boolean(state.hiddenIndicators.stoch);
+        const lw = Math.max(1, Math.min(5, Number(sc.lineWidth) || 1.5));
+        const ls = maLineStyleToNum(sc.lineStyle);
+        state.stochSeries[0].applyOptions({ color: sc.kColor || "#2962ff", lineWidth: lw, lineStyle: ls, visible: !hidden });
+        state.stochSeries[1].applyOptions({ color: sc.dColor || "#f59e0b", lineWidth: lw, lineStyle: ls, visible: !hidden });
+        if (Array.isArray(state.stochPriceLines)) {
+          for (let i = 0; i < state.stochPriceLines.length; i += 1) {
+            try { state.stochSeries[0].removePriceLine(state.stochPriceLines[i]); } catch (_) {}
+          }
+        }
+        state.stochPriceLines = hidden ? [] : [
+          state.stochSeries[0].createPriceLine({ price: Number(sc.ob) || 80, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+          state.stochSeries[0].createPriceLine({ price: Number(sc.os) || 20, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+        ];
+        const stc = TI.calcStochastic(candles, sc.k, sc.smoothK, sc.d);
+        state.stochSeries[0].setData(padSubSeriesToCandles(candles, stc.k));
+        state.stochSeries[1].setData(padSubSeriesToCandles(candles, stc.d));
+        const lastK = stc.k.length ? stc.k[stc.k.length - 1].value.toFixed(1) : "";
+        setTagPill(els.stochPaneTag, "stoch", "Stoch (" + sc.k + ", " + sc.smoothK + ", " + sc.d + ")", lastK, sc.kColor || "#2962ff");
         const sw = els.stochBox.clientWidth;
         const sh = els.stochBox.clientHeight;
         if (sw > 100 && sh > 40) state.stochChart.resize(sw, sh);
@@ -6485,31 +6890,30 @@
 
     if (els.atrPane) {
       els.atrPane.classList.toggle("hidden", !ind.atr);
-      if (ind.atr && typeof TI.calcATR === "function") {
+      if (ind.atr && TI && typeof TI.calcATR === "function" && candles.length) {
         ensureAtrChart();
-        state.atrSeries.applyOptions({ color: cfg.atr.color || "#f59e0b" });
-        const atrData = TI.calcATR(candles, cfg.atr.period);
-        state.atrSeries.setData(atrData);
-        if (atrData.length) legendParts.push("ATR(" + cfg.atr.period + ") " + fmtNum(atrData[atrData.length - 1].value));
+        const ac = cfg.atr || {};
+        const hidden = Boolean(state.hiddenIndicators.atr);
+        state.atrSeries.applyOptions({
+          color: ac.color || "#f59e0b",
+          lineWidth: Math.max(1, Math.min(5, Number(ac.lineWidth) || 1.5)),
+          lineStyle: maLineStyleToNum(ac.lineStyle),
+          visible: !hidden,
+        });
+        const atrRaw = TI.calcATR(candles, ac.period);
+        state.atrSeries.setData(padSubSeriesToCandles(candles, atrRaw));
+        const lastAtr = atrRaw.length ? fmtNum(atrRaw[atrRaw.length - 1].value) : "";
+        setTagPill(els.atrPaneTag, "atr", "ATR (" + (ac.period || 14) + ")", lastAtr, ac.color || "#f59e0b");
         const aw = els.atrBox.clientWidth;
         const ah = els.atrBox.clientHeight;
         if (aw > 100 && ah > 40) state.atrChart.resize(aw, ah);
       }
     }
 
-    updateIndicatorLabels();
-    els.chartIndLegend.textContent = legendParts.join("  ·  ");
-
-    window.requestAnimationFrame(function () {
-      if (state.chart) {
-        const cw = els.chartBox.clientWidth;
-        const ch = els.chartBox.clientHeight;
-        if (cw > 100 && ch > 100) state.chart.resize(cw, ch);
-        const range = state.chart.timeScale().getVisibleLogicalRange();
-        syncSubChartsRange(state.chart, range);
-      }
-      if (state.drawingManager) state.drawingManager.resize();
-    });
+    if (src.chart) {
+      const range = src.chart.timeScale().getVisibleLogicalRange();
+      syncSubChartsRange(src.chart, range);
+    }
   }
 
   function lineStyle(kind) {
@@ -9749,6 +10153,7 @@
     // Bar Replay Controls
     if (els.replayBtn) {
       els.replayBtn.addEventListener("click", function () {
+        closeIndicatorPopover();
         closeAllDropdowns(null);
         if (state.replay.active) exitReplayMode(false);
         else startReplayMode();
@@ -11207,6 +11612,15 @@
     applyTheme(readSavedTheme());
     applyLang(readInitialLang(), false);
     bindEvents();
+    const indQpClose = document.getElementById("ind-qp-close");
+    if (indQpClose) indQpClose.addEventListener("click", closeIndicatorPopover);
+    document.addEventListener("pointerdown", function (ev) {
+      const pop = document.getElementById("ind-quick-popover");
+      if (!pop || pop.classList.contains("hidden")) return;
+      if (pop.contains(ev.target)) return;
+      if (ev.target && ev.target.closest && (ev.target.closest(".ind-legend-pill") || ev.target.closest("#zg-color-popover"))) return;
+      closeIndicatorPopover();
+    });
     bindPanelResizers();
     bindDrawPropsDrag();
     bindFavBarDrag();
