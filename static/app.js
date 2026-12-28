@@ -462,6 +462,7 @@
     activeChartKey: "",
     renderSeq: 0,
     liveFeed: typeof window.LiveCryptoFeed === "function" ? new window.LiveCryptoFeed() : null,
+    usLiveFeed: typeof window.LiveUsFeed === "function" ? new window.LiveUsFeed() : null,
     pendingTextCallback: null,
     searchTimer: null,
   };
@@ -5272,20 +5273,21 @@
     const prevTf = pane.renderedTf || "";
     pane.symbol = activeSym;
 
-    const isCryptoPane = Boolean(state.liveFeed && state.liveFeed.supports(activeSym));
+    const paneFeed = getLiveFeedFor(activeSym);
+    const isLivePane = Boolean(paneFeed);
     const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
-    // Reset incompatible intraday TF if user switched from crypto to a stock
-    if (!isCryptoPane && CRYPTO_INTRADAY_TFS.has(pane.tf)) {
+    // Reset incompatible intraday TF if user switched to a symbol without live intraday support (e.g. TASI)
+    if (!isLivePane && CRYPTO_INTRADAY_TFS.has(pane.tf)) {
       pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, false);
       pane.manualTf = false;
     }
 
     // Automatically cascade higher timeframes (e.g. 1D->1W->1M, or 1W->1M->3M) unless user changed pane manually
     if (state.layoutSyncSymbol && !pane.manualTf && state.selectedItem) {
-      pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, isCryptoPane && CRYPTO_INTRADAY_TFS.has(mainTf));
+      pane.tf = getAutoSplitTimeframe(mainTf, pane.idx, isLivePane && CRYPTO_INTRADAY_TFS.has(mainTf));
     }
 
-    rebuildMcPaneTfButtons(pane, isCryptoPane);
+    rebuildMcPaneTfButtons(pane, isLivePane);
     pane.symEl.textContent = tfLabel(pane.tf);
     pane.symEl.className = "mc-sym mc-tf-badge";
     populateMcSymSelect(pane, activeSym);
@@ -5299,9 +5301,9 @@
     const seq = (pane.renderSeq += 1);
     let candles = [];
     let isIntradayPane = false;
-    if (isCryptoPane) {
+    if (isLivePane && !MACRO_TF_MONTHS[pane.tf]) {
       try {
-        const res = await state.liveFeed.fetchKlines(activeSym, pane.tf);
+        const res = await paneFeed.fetchKlines(activeSym, pane.tf);
         candles = res.candles;
         isIntradayPane = res.isIntraday;
         if (!isIntradayPane && candles.length && (pane.tf === "1d" || pane.tf === "1wk" || pane.tf === "1mo")) {
@@ -5477,7 +5479,7 @@
 
     const paneEls = [null, els.mcPane1, els.mcPane2, els.mcPane3];
     const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
-    const isCryptoMain = Boolean(state.selectedItem && state.liveFeed && state.liveFeed.supports(state.selectedItem.s));
+    const isLiveMain = Boolean(state.selectedItem && getLiveFeedFor(state.selectedItem.s, state.selectedItem.m));
     for (let i = 1; i <= 3; i += 1) {
       const pane = state.mcPanes[i];
       pane.el = paneEls[i];
@@ -5486,7 +5488,7 @@
       pane.el.classList.toggle("hidden", !visible);
       if (visible) {
         pane.manualTf = false;
-        pane.tf = getAutoSplitTimeframe(mainTf, i, isCryptoMain && CRYPTO_INTRADAY_TFS.has(mainTf));
+        pane.tf = getAutoSplitTimeframe(mainTf, i, isLiveMain && CRYPTO_INTRADAY_TFS.has(mainTf));
         if (!pane.symbol && state.selectedItem) pane.symbol = state.selectedItem.s;
       }
     }
@@ -6606,7 +6608,7 @@
 
   function startReplayMode() {
     if (!state.chart || !state.currentCandles || state.currentCandles.length < 15) return;
-    if (state.liveFeed) state.liveFeed.stop();
+    stopAllLiveFeeds();
     if (els.liveBadge) els.liveBadge.classList.add("hidden");
     stopReplayTimer();
     resetReplayPaper();
@@ -7603,20 +7605,43 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  function stopAllLiveFeeds() {
+    if (state.liveFeed) state.liveFeed.stop();
+    if (state.usLiveFeed) state.usLiveFeed.stop();
+  }
+
+  function getLiveFeedFor(symbol, market) {
+    const sym = String(symbol || "").trim().toUpperCase();
+    if (!sym) return null;
+    if (state.liveFeed && (!market || market === "crypto") && state.liveFeed.supports(sym)) {
+      return state.liveFeed;
+    }
+    let mkt = market || "";
+    if (!mkt) {
+      const found = state.allSymbolItems.find(function (it) { return it.s === sym; });
+      if (found) mkt = found.m;
+    }
+    if (mkt === "us" && state.usLiveFeed && state.usLiveFeed.supports(sym, "us")) {
+      return state.usLiveFeed;
+    }
+    return null;
+  }
+
   async function renderChart(item) {
     if (!item) return;
     exitReplayMode(true);
     const renderToken = (state.renderSeq += 1);
-    if (state.liveFeed) state.liveFeed.stop();
+    stopAllLiveFeeds();
     if (els.liveBadge) els.liveBadge.classList.add("hidden");
 
-    const isLiveCrypto = Boolean(state.liveFeed && item.m === "crypto" && state.liveFeed.supports(item.s));
-    if (!isLiveCrypto && CRYPTO_INTRADAY_TFS.has(state.chartTf)) {
+    const activeLiveFeed = getLiveFeedFor(item.s, item.m);
+    const isLiveAsset = Boolean(activeLiveFeed);
+    if (!isLiveAsset && CRYPTO_INTRADAY_TFS.has(state.chartTf)) {
       state.chartTf = item.tf || "1d";
     }
-    const activeTf = isLiveCrypto && item.isFreeAsset ? state.chartTf : item.tf;
-    const useBinanceForTf = isLiveCrypto && !MACRO_TF_MONTHS[activeTf];
-    syncTopTfButtons(activeTf, isLiveCrypto);
+    const activeTf = isLiveAsset && item.isFreeAsset ? state.chartTf : item.tf;
+    const useLiveForTf = isLiveAsset && !MACRO_TF_MONTHS[activeTf];
+    syncTopTfButtons(activeTf, isLiveAsset);
     updateDetails(Object.assign({}, item, { tf: activeTf }));
     updateShareUrl(Object.assign({}, item, { tf: activeTf }));
     ensureChart();
@@ -7627,13 +7652,15 @@
     let candles = [];
     let isIntraday = false;
     let usingBinance = false;
+    let initialMarketOpen = false;
 
-    if (useBinanceForTf) {
+    if (useLiveForTf) {
       try {
-        const res = await state.liveFeed.fetchKlines(item.s, activeTf);
+        const res = await activeLiveFeed.fetchKlines(item.s, activeTf);
         candles = res.candles;
         isIntraday = res.isIntraday;
         usingBinance = true;
+        initialMarketOpen = res.marketOpen !== false;
         // Prepend full static history (since 2014) before Binance's recent 1,000-bar window on 1d/1wk/1mo
         if (!isIntraday && candles.length && (activeTf === "1d" || activeTf === "1wk" || activeTf === "1mo")) {
           try {
@@ -7835,13 +7862,14 @@
     }
     refreshMultiCharts(false);
 
-    if (isLiveCrypto && usingBinance) {
+    if (isLiveAsset && usingBinance) {
       const liveItemId = item.id;
       const dark = state.theme === "dark";
       const upVolCol = dark ? "rgba(38, 166, 154, 0.34)" : "rgba(15, 123, 85, 0.28)";
       const dnVolCol = dark ? "rgba(239, 83, 80, 0.34)" : "rgba(201, 42, 42, 0.28)";
+      if (els.liveBadge && initialMarketOpen) els.liveBadge.classList.remove("hidden");
 
-      state.liveFeed.subscribe(item.s, activeTf, {
+      activeLiveFeed.subscribe(item.s, activeTf, {
         onStatus: function (st) {
           if (state.selectedId !== liveItemId || !els.liveBadge) return;
           els.liveBadge.classList.toggle("hidden", st !== "live");
@@ -8603,7 +8631,7 @@
     const symObj = state.allSymbolItems.find(function (it) { return it.s === sym; });
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
-      const allowCryptoIntra = symObj.m === "crypto" && CRYPTO_INTRADAY_TFS.has(tf);
+      const allowCryptoIntra = (symObj.m === "crypto" || symObj.m === "us") && CRYPTO_INTRADAY_TFS.has(tf);
       if (tf === "1d" || tf === "1wk" || tf === "1mo" || MACRO_TF_MONTHS[tf] || allowCryptoIntra) {
         state.chartTf = tf;
       }
@@ -10051,10 +10079,10 @@
     for (let i = 0; i < tfBtns.length; i += 1) {
       tfBtns[i].addEventListener("click", function (ev) {
         const val = ev.currentTarget.dataset.tf;
-        const isCrypto = Boolean(state.selectedItem && state.selectedItem.m === "crypto");
+        const isLiveSym = Boolean(state.selectedItem && getLiveFeedFor(state.selectedItem.s, state.selectedItem.m));
         closeAllDropdowns(null);
         state.chartTf = val;
-        if (isCrypto && state.selectedItem) {
+        if (isLiveSym && state.selectedItem) {
           const updated = Object.assign({}, state.selectedItem, { tf: val, isFreeAsset: true });
           state.selectedItem = updated;
           renderChart(updated);
