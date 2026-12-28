@@ -4186,6 +4186,61 @@
     return "dark";
   }
 
+  function parseChartTimeParts(time) {
+    if (typeof time === "number" && Number.isFinite(time)) {
+      const d = new Date(time * 1000);
+      return {
+        isIntraday: true,
+        year: d.getFullYear(),
+        month: d.getMonth() + 1,
+        day: d.getDate(),
+        hour: d.getHours(),
+        min: d.getMinutes(),
+      };
+    }
+    if (typeof time === "string") {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(time);
+      if (m) {
+        return { isIntraday: false, year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: 0, min: 0 };
+      }
+    }
+    if (time && typeof time === "object" && Number.isFinite(time.year)) {
+      return { isIntraday: false, year: time.year, month: time.month, day: time.day, hour: 0, min: 0 };
+    }
+    return null;
+  }
+
+  function formatChartClock12(hour, min) {
+    const isEn = state.lang === "en";
+    const suffix = hour >= 12 ? (isEn ? "PM" : "م") : (isEn ? "AM" : "ص");
+    const h12 = (hour % 12) || 12;
+    return h12 + ":" + String(min).padStart(2, "0") + " " + suffix;
+  }
+
+  function formatChartTimeTooltip(time) {
+    const p = parseChartTimeParts(time);
+    if (!p) return String(time || "");
+    const mm = String(p.month).padStart(2, "0");
+    const dd = String(p.day).padStart(2, "0");
+    const dateStr = p.year + "/" + mm + "/" + dd;
+    if (p.isIntraday) {
+      return dateStr + "  " + formatChartClock12(p.hour, p.min);
+    }
+    return dateStr;
+  }
+
+  function formatChartTickMark(time, tickMarkType) {
+    const p = parseChartTimeParts(time);
+    if (!p) return "";
+    const mm = String(p.month).padStart(2, "0");
+    const dd = String(p.day).padStart(2, "0");
+    if (tickMarkType === 0) return String(p.year);
+    if (tickMarkType === 1) return p.year + "/" + mm;
+    if (tickMarkType === 2) return dd + "/" + mm;
+    if (p.isIntraday) return formatChartClock12(p.hour, p.min);
+    return dd + "/" + mm;
+  }
+
   function chartThemeOptions() {
     const dark = state.theme === "dark";
     const cs = state.chartSettings;
@@ -4224,6 +4279,9 @@
         fontSize: axisFontSize,
         attributionLogo: false,
       },
+      localization: {
+        timeFormatter: formatChartTimeTooltip,
+      },
       grid: {
         vertLines: { visible: cs.vertGrid, color: gridCol, style: gridStyleNum },
         horzLines: { visible: cs.horzGrid, color: gridCol, style: gridStyleNum },
@@ -4237,6 +4295,7 @@
         barSpacing: cs.barSpacing,
         minBarSpacing: 0.03,
         timeVisible: false,
+        tickMarkFormatter: formatChartTickMark,
       },
       handleScale: {
         mouseWheel: cs.wheelZoom !== false,
