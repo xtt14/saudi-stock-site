@@ -5126,7 +5126,7 @@
     return null;
   }
 
-  function findCandleByEpoch(candles, ep) {
+  function findCandleByEpoch(candles, ep, targetTf) {
     if (!Array.isArray(candles) || !candles.length || ep === null) return null;
     let lo = 0;
     let hi = candles.length - 1;
@@ -5142,6 +5142,14 @@
         hi = mid - 1;
       }
     }
+    const bestEp = timeToEpochSec(candles[best].time);
+    const isFineTf = targetTf === "1d" || CRYPTO_INTRADAY_TFS.has(targetTf);
+    if (isFineTf && bestEp !== null && bestEp < ep && best + 1 < candles.length) {
+      const nextEp = timeToEpochSec(candles[best + 1].time);
+      if (nextEp !== null && (nextEp - ep) <= 5 * 86400) {
+        best = best + 1;
+      }
+    }
     return candles[best] || null;
   }
 
@@ -5149,15 +5157,21 @@
     if (state.syncingCrosshair || !state.layoutSyncCrosshair || state.layoutCount <= 1) return;
     state.syncingCrosshair = true;
     try {
+      const mainSym = state.selectedItem ? state.selectedItem.s : "";
+      const mainTf = (state.selectedItem && state.selectedItem.tf) || state.chartTf || "1d";
+      const srcPane = sourceIdx === 0 ? null : state.mcPanes[sourceIdx];
+      const sourceSeries = sourceIdx === 0 ? state.candleSeries : (srcPane ? srcPane.series : null);
+      const sourceSym = sourceIdx === 0 ? mainSym : (srcPane ? (srcPane.renderedSymbol || srcPane.symbol || mainSym) : mainSym);
+
       const targets = [];
       if (sourceIdx !== 0 && state.chart && state.candleSeries && state.currentCandles.length) {
-        targets.push({ chart: state.chart, series: state.candleSeries, candles: state.currentCandles });
+        targets.push({ chart: state.chart, series: state.candleSeries, candles: state.currentCandles, sym: mainSym, tf: mainTf });
       }
       for (let i = 1; i < state.layoutCount; i += 1) {
         if (i === sourceIdx) continue;
         const p = state.mcPanes[i];
         if (p && p.chart && p.series && p.el && !p.el.classList.contains("hidden") && Array.isArray(p.candles) && p.candles.length) {
-          targets.push({ chart: p.chart, series: p.series, candles: p.candles });
+          targets.push({ chart: p.chart, series: p.series, candles: p.candles, sym: p.renderedSymbol || p.symbol || mainSym, tf: p.renderedTf || p.tf || "1wk" });
         }
       }
       if (!targets.length) return;
@@ -5172,11 +5186,20 @@
 
       const ep = timeToEpochSec(param.time);
       if (ep === null) return;
-      for (let i = 0; i < targets.length; i += 1) {
-        const matched = findCandleByEpoch(targets[i].candles, ep);
-        if (!matched) continue;
+      let hoverPrice = null;
+      if (sourceSeries && typeof sourceSeries.coordinateToPrice === "function") {
         try {
-          targets[i].chart.setCrosshairPosition(matched.close, matched.time, targets[i].series);
+          const pr = sourceSeries.coordinateToPrice(param.point.y);
+          if (Number.isFinite(pr) && pr > 0) hoverPrice = pr;
+        } catch (_) {}
+      }
+      for (let i = 0; i < targets.length; i += 1) {
+        const tg = targets[i];
+        const matched = findCandleByEpoch(tg.candles, ep, tg.tf);
+        if (!matched) continue;
+        const syncPrice = (hoverPrice !== null && tg.sym && tg.sym === sourceSym) ? hoverPrice : matched.close;
+        try {
+          tg.chart.setCrosshairPosition(syncPrice, matched.time, tg.series);
         } catch (_) {}
       }
     } finally {
@@ -5504,11 +5527,17 @@
     pane.symEl.className = "mc-sym mc-tf-badge";
     populateMcSymSelect(pane, activeSym);
 
-    // Clear stale overlays immediately before async fetch so previous symbol's lines never stretch the Y-axis
+    // Clear stale overlays & MA series immediately before async fetch so previous symbol's lines never stretch the Y-axis
     for (let i = 0; i < pane.overlaySeries.length; i += 1) {
       try { pane.chart.removeSeries(pane.overlaySeries[i]); } catch (_) {}
     }
     pane.overlaySeries = [];
+    if (Array.isArray(pane.maSeries)) {
+      for (let i = 0; i < pane.maSeries.length; i += 1) {
+        try { pane.chart.removeSeries(pane.maSeries[i]); } catch (_) {}
+      }
+    }
+    pane.maSeries = [];
 
     const seq = (pane.renderSeq += 1);
     let candles = [];
@@ -5573,6 +5602,7 @@
       data = applyStrategyBarColors(candles, candles);
     }
     pane.series.setData(data);
+    applyMcPaneIndicators(pane);
     if (pane.drawingManager && typeof pane.drawingManager.setStrategyOverlay === "function") {
       if (state.indicators.sd_nawaf && window.TechnicalIndicators && typeof window.TechnicalIndicators.calcSupplyDemandNawaf === "function") {
         const sc = state.indCfg.sd_nawaf || {};
@@ -6113,6 +6143,104 @@
     }
   }
 
+  function maLineStyleToNum(st) {
+    if (st === "dotted") return 1;
+    if (st === "dashed") return 2;
+    if (st === "large_dashed") return 3;
+    return 0;
+  }
+
+  function applyMcPaneIndicators(pane) {
+    if (!pane || !pane.chart) return;
+    if (Array.isArray(pane.maSeries)) {
+      for (let i = 0; i < pane.maSeries.length; i += 1) {
+        try { pane.chart.removeSeries(pane.maSeries[i]); } catch (_) {}
+      }
+    }
+    pane.maSeries = [];
+    const candles = pane.candles;
+    const TI = window.TechnicalIndicators;
+    if (!TI || !Array.isArray(candles) || !candles.length) return;
+    const ind = state.indicators;
+    const cfg = state.indCfg;
+
+    const addPaneLine = function (data, color, lineWidth, lineStyle, extraOpts) {
+      if (!data || !data.length) return;
+      const opts = Object.assign({
+        color: color,
+        lineWidth: lineWidth || 1,
+        lineStyle: lineStyle || 0,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }, extraOpts || {});
+      const sr = window.ZGChart.addSeries(pane.chart, "line", opts);
+      sr.setData(data);
+      pane.maSeries.push(sr);
+    };
+
+    const addPaneMa = function (maCfg, fallbackColor, fallbackType) {
+      const mc = maCfg || {};
+      const mType = mc.maType || fallbackType || "EMA";
+      const d = typeof TI.calcMA === "function"
+        ? TI.calcMA(candles, Object.assign({}, mc, { maType: mType }))
+        : (mType === "SMA" ? TI.calcSMA(candles, mc.period) : TI.calcEMA(candles, mc.period));
+      const lw = Math.max(1, Math.min(5, Number(mc.lineWidth) || 1));
+      const isCircles = mc.lineStyle === "circles";
+      addPaneLine(d, mc.color || fallbackColor, lw, maLineStyleToNum(mc.lineStyle), {
+        priceLineVisible: Boolean(mc.priceLine),
+        lastValueVisible: Boolean(mc.lastValue),
+        lineVisible: !isCircles,
+        pointMarkersVisible: isCircles,
+        pointMarkersRadius: isCircles ? Math.max(2, Math.round(lw * 1.6)) : undefined,
+      });
+    };
+
+    if (ind.ema20) addPaneMa(cfg.ema20, "#f59e0b", "EMA");
+    if (ind.ema50) addPaneMa(cfg.ema50, "#2962ff", "EMA");
+    if (ind.ema200) addPaneMa(cfg.ema200, "#ab47bc", "EMA");
+    if (ind.sma20) addPaneMa(cfg.sma20, "#06b6d4", "SMA");
+    if (ind.bb) {
+      const bb = TI.calcBollinger(candles, cfg.bb.period, cfg.bb.mult);
+      const bbCol = cfg.bb.color || "#64748b";
+      addPaneLine(bb.upper, bbCol, 1, 2);
+      addPaneLine(bb.middle, "#94a3b8", 1, 0);
+      addPaneLine(bb.lower, bbCol, 1, 2);
+    }
+    if (ind.vwap) {
+      addPaneLine(TI.calcRollingVWAP(candles, cfg.vwap.period), cfg.vwap.color || "#ec4899", 1, 0);
+    }
+  }
+
+  function refreshMcPaneIndicators() {
+    if (state.layoutCount <= 1) return;
+    for (let i = 1; i < state.layoutCount; i += 1) {
+      const pane = state.mcPanes[i];
+      if (!pane || !pane.chart || !pane.el || pane.el.classList.contains("hidden") || !Array.isArray(pane.candles) || !pane.candles.length) continue;
+      applyMcPaneIndicators(pane);
+      if (pane.drawingManager && typeof pane.drawingManager.setStrategyOverlay === "function") {
+        if (state.indicators.sd_nawaf && window.TechnicalIndicators && typeof window.TechnicalIndicators.calcSupplyDemandNawaf === "function") {
+          const sc = state.indCfg.sd_nawaf || {};
+          const sd = window.TechnicalIndicators.calcSupplyDemandNawaf(pane.candles, sc);
+          pane.drawingManager.setStrategyOverlay({
+            showMa: sc.showMa !== false,
+            ema: sd.ema,
+            maStyle: sc.maStyle || "line",
+            maWidth: sc.maWidth || 1,
+            maColor: sc.maColor || "#089981",
+            showBase: sc.showBase !== false,
+            basePoints: sd.basePoints,
+            baseStyle: sc.baseStyle || "circles",
+            baseSize: sc.baseSize || 2.5,
+            baseColor: sc.baseColor || "#ff0000",
+          });
+        } else {
+          pane.drawingManager.setStrategyOverlay(null);
+        }
+      }
+    }
+  }
+
   function clearIndicatorOverlays() {
     if (!state.chart) return;
     if (state.volumeSeries) {
@@ -6162,12 +6290,7 @@
       }
     }
 
-    const maLineStyleToNum = function (st) {
-      if (st === "dotted") return 1;
-      if (st === "dashed") return 2;
-      if (st === "large_dashed") return 3;
-      return 0;
-    };
+    refreshMcPaneIndicators();
 
     const addOverlayLine = function (data, color, lineWidth, lineStyle, extraOpts) {
       if (!data.length) return;
@@ -7478,29 +7601,39 @@
     state.filters.search = "";
     if (els.filterSearch) els.filterSearch.value = "";
     syncWlTabs();
-    const tfUse = (MACRO_TF_MONTHS[state.chartTf] || symObj.tfs.indexOf(state.chartTf) !== -1) ? state.chartTf : symObj.tfs[0];
+    const keepIntra = CRYPTO_INTRADAY_TFS.has(state.chartTf) && Boolean(getLiveFeedFor(symObj.s, symObj.m));
+    const tfUse = keepIntra ? "1d" : ((MACRO_TF_MONTHS[state.chartTf] || symObj.tfs.indexOf(state.chartTf) !== -1) ? state.chartTf : symObj.tfs[0]);
     state.selectedId = "free_" + symObj.s + "_" + tfUse;
     applyFilters();
   }
 
+  function normalizeQuickDigits(str) {
+    return String(str || "").replace(/[٠-٩۰-۹]/g, function (ch) {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+    });
+  }
+
   function renderQuickSearchResults() {
     if (!els.qsList || !els.qsInput) return;
-    const q = els.qsInput.value.trim().toLowerCase();
-    const out = [];
-    for (let i = 0; i < state.allSymbolItems.length; i += 1) {
-      const it = state.allSymbolItems[i];
-      if (!q || it._q.indexOf(q) !== -1) {
-        out.push(it);
-        if (out.length >= 25) break;
+    const q = normalizeQuickDigits(els.qsInput.value).trim().toLowerCase();
+    let out = [];
+    if (!q) {
+      out = state.allSymbolItems.slice(0, 25);
+    } else {
+      const scored = [];
+      for (let i = 0; i < state.allSymbolItems.length; i += 1) {
+        const it = state.allSymbolItems[i];
+        if (it._q.indexOf(q) === -1) continue;
+        const symL = it.s.toLowerCase();
+        let rank = 3;
+        if (symL === q) rank = 0;
+        else if (symL.indexOf(q) === 0) rank = 1;
+        else if (symL.indexOf(q) !== -1) rank = 2;
+        scored.push({ it: it, rank: rank });
       }
-    }
-    // Prioritize exact symbol prefix matches
-    if (q) {
-      out.sort(function (a, b) {
-        const aStarts = a.s.toLowerCase().indexOf(q) === 0 ? 0 : 1;
-        const bStarts = b.s.toLowerCase().indexOf(q) === 0 ? 0 : 1;
-        return aStarts - bStarts;
-      });
+      scored.sort(function (a, b) { return a.rank - b.rank; });
+      out = scored.slice(0, 25).map(function (x) { return x.it; });
     }
     state.qsResults = out;
     state.qsActiveIdx = Math.max(0, Math.min(state.qsActiveIdx, Math.max(0, out.length - 1)));
@@ -7558,10 +7691,12 @@
     if (!els.quickSearchBackdrop || !els.qsInput) return;
     closeAllDropdowns(null);
     state.qsActiveIdx = 0;
-    els.qsInput.value = typeof initialText === "string" ? initialText : "";
+    const val = typeof initialText === "string" ? normalizeQuickDigits(initialText) : "";
+    els.qsInput.value = val;
     els.quickSearchBackdrop.classList.remove("hidden");
     renderQuickSearchResults();
     els.qsInput.focus();
+    try { els.qsInput.setSelectionRange(val.length, val.length); } catch (_) {}
   }
 
   function closeQuickSearch() {
@@ -10920,7 +11055,7 @@
         openQuickSearch("");
         return;
       }
-      if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.length === 1 && /[A-Za-z0-9\u0600-\u06FF]/.test(ev.key)) {
+      if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.length === 1 && /[A-Za-z0-9\u0600-\u06FF\u0660-\u0669\u06F0-\u06F9]/.test(ev.key)) {
         ev.preventDefault();
         openQuickSearch(ev.key);
         return;
