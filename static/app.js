@@ -5765,12 +5765,13 @@
     let isIntradayPane = false;
     if (isLivePane) {
       const macroSpan = MACRO_TF_MONTHS[pane.tf] || 0;
-      const fetchTf = macroSpan ? "1mo" : pane.tf;
+      const isSaudiPaneFeed = paneFeed === saudiFeed;
+      const fetchTf = macroSpan && !isSaudiPaneFeed ? "1mo" : pane.tf;
       try {
         const res = await paneFeed.fetchKlines(activeSym, fetchTf);
         candles = res.candles;
         isIntradayPane = !macroSpan && res.isIntraday;
-        if (!isIntradayPane && candles.length && (fetchTf === "1d" || fetchTf === "1wk" || fetchTf === "1mo")) {
+        if (!isIntradayPane && !res.fullHistory && candles.length && (fetchTf === "1d" || fetchTf === "1wk" || fetchTf === "1mo")) {
           try {
             const hist = await fetchCandles(activeSym + "_" + fetchTf);
             if (hist.length) {
@@ -5802,7 +5803,7 @@
             }
           } catch (_) {}
         }
-        if (macroSpan && candles.length) {
+        if (macroSpan && (fetchTf === "1mo" || !res.fullHistory) && candles.length) {
           candles = window.ZGFormat
             ? window.ZGFormat.aggregateMonthlyCandles(candles, macroSpan)
             : aggregateMonthlyCandles(candles, macroSpan);
@@ -8497,7 +8498,8 @@
     const activeTf = isLiveAsset && item.isFreeAsset ? state.chartTf : item.tf;
     const macroSpanMain = MACRO_TF_MONTHS[activeTf] || 0;
     const useLiveForTf = isLiveAsset;
-    const liveFetchTf = macroSpanMain ? "1mo" : activeTf;
+    const isSaudiLiveMain = activeLiveFeed === saudiFeed;
+    const liveFetchTf = macroSpanMain && !isSaudiLiveMain ? "1mo" : activeTf;
     syncTopTfButtons(activeTf, isLiveAsset);
     updateDetails(Object.assign({}, item, { tf: activeTf }));
     updateShareUrl(Object.assign({}, item, { tf: activeTf }));
@@ -8518,8 +8520,8 @@
         isIntraday = !macroSpanMain && res.isIntraday;
         usingBinance = !macroSpanMain;
         initialMarketOpen = res.marketOpen !== false;
-        // Prepend full static history (since 2014) before recent live window on 1d/1wk/1mo/3M/6M/12M
-        if (!isIntraday && candles.length && (liveFetchTf === "1d" || liveFetchTf === "1wk" || liveFetchTf === "1mo")) {
+        // Prepend static history ONLY when the live feed didn't already return full history (e.g. Yahoo/Alpaca fallback)
+        if (!isIntraday && !res.fullHistory && candles.length && (liveFetchTf === "1d" || liveFetchTf === "1wk" || liveFetchTf === "1mo")) {
           try {
             const histKey = item.s + "_" + liveFetchTf;
             const hist = await fetchCandles(histKey);
@@ -8555,7 +8557,7 @@
             }
           } catch (_) {}
         }
-        if (macroSpanMain && candles.length) {
+        if (macroSpanMain && (liveFetchTf === "1mo" || !res.fullHistory) && candles.length) {
           candles = window.ZGFormat
             ? window.ZGFormat.aggregateMonthlyCandles(candles, macroSpanMain)
             : aggregateMonthlyCandles(candles, macroSpanMain);

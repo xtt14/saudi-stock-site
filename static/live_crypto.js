@@ -399,8 +399,8 @@
     async fetchKlines(symbol, tf) {
       const sym = String(symbol || "").trim();
       if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
-      const interval = US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" ? tf : "1d";
-      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=6";
+      const interval = (US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" || tf === "3M" || tf === "6M" || tf === "12M") ? tf : "1d";
+      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=8";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("Saudi Live HTTP " + resp.status);
       const data = await resp.json();
@@ -427,6 +427,8 @@
       this.lastBar = Object.assign({}, candles[candles.length - 1]);
       return {
         candles: candles,
+        source: data.source || "yahoo",
+        fullHistory: Boolean(data.fullHistory),
         isIntraday: Boolean(data.intraday),
         marketOpen: Boolean(data.marketOpen),
         preFactor: Number(data.preFactor) || 1,
@@ -463,7 +465,7 @@
             try { self.abortCtrl.abort(); } catch (_) {}
           }
           self.abortCtrl = typeof AbortController === "function" ? new AbortController() : null;
-          const url = getUsApiBase() + "/api/saudi/quote?symbol=" + encodeURIComponent(sym);
+          const url = getUsApiBase() + "/api/saudi/quote?symbol=" + encodeURIComponent(sym) + "&v=3";
           const resp = await fetch(url, {
             cache: "no-store",
             signal: self.abortCtrl ? self.abortCtrl.signal : undefined,
