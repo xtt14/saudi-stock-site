@@ -231,7 +231,8 @@
           close: Number(r[4]),
           volume: Number(r[5]) || 0,
         };
-        if (!Number.isFinite(bar.close)) continue;
+        if (!(bar.open > 0) || !(bar.high > 0) || !(bar.low > 0) || !(bar.close > 0) || bar.high < bar.low) continue;
+        if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.marketOpen && data.intraday && i === data.bars.length - 1)) continue;
         candles.push(bar);
       }
       if (!candles.length) throw new Error("No valid US bars");
@@ -418,7 +419,8 @@
           close: Number(r[4]),
           volume: Number(r[5]) || 0,
         };
-        if (!Number.isFinite(bar.close)) continue;
+        if (!(bar.open > 0) || !(bar.high > 0) || !(bar.low > 0) || !(bar.close > 0) || bar.high < bar.low) continue;
+        if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.marketOpen && data.intraday && i === data.bars.length - 1)) continue;
         candles.push(bar);
       }
       if (!candles.length) throw new Error("No valid Saudi bars");

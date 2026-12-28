@@ -49,8 +49,10 @@
       const l = Number(r[3]);
       const c = Number(r[4]);
       const v = r.length >= 6 ? Number(r[5]) : 0;
-      if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
-      out[len] = { time: String(r[0]), open: o, high: h, low: l, close: c, volume: Number.isFinite(v) ? v : 0 };
+      const vol = Number.isFinite(v) ? v : 0;
+      if (!(o > 0) || !(h > 0) || !(l > 0) || !(c > 0) || h < l) continue;
+      if (Math.abs(h - l) <= 1e-6 && !(vol > 0)) continue;
+      out[len] = { time: String(r[0]), open: o, high: h, low: l, close: c, volume: vol };
       len += 1;
     }
     out.length = len;
