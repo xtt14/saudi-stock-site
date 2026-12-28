@@ -4247,7 +4247,7 @@
           ["Alt + V", (t.tools && t.tools.vline) || "Vertical Line"],
           ["Alt + J", (t.tools && t.tools.hray) || "Horizontal Ray"],
           ["Alt + C", (t.tools && t.tools.channel) || "Parallel Channel"],
-          ["Alt + R", (t.tools && t.tools.rect) || "Rectangle / Zone"],
+          ["Alt + R", state.lang !== "en" ? "تحجيم تلقائي وإعادة ضبط الشارت" : "Auto-Scale & Reset Chart View"],
           ["Alt + F", (t.tools && t.tools.fib) || "Fibonacci Retracement"],
           ["Alt + E", (t.tools && t.tools.fib_ext) || "Fibonacci Extension"],
           ["Alt + L", (t.tools && t.tools.long_pos) || "Long Position"],
@@ -4705,28 +4705,37 @@
     });
   }
 
+  function applyPreferredScale(chartInst, candlesCount, forceAutoScale) {
+    if (!chartInst) return;
+    const cs = state.chartSettings;
+    const ro = clampInt(cs.rightOffset, 0, 60, 8);
+    const bs = clampInt(cs.barSpacing, 2, 28, 8);
+    try {
+      chartInst.priceScale("right").applyOptions({ autoScale: true });
+      chartInst.timeScale().applyOptions({ rightOffset: ro, barSpacing: bs });
+      if (candlesCount > 10) {
+        chartInst.timeScale().scrollToRealTime();
+      } else {
+        chartInst.timeScale().fitContent();
+      }
+    } catch (_) {}
+    fitChartPriceScale(chartInst, !forceAutoScale);
+  }
+
   function resetChartView() {
     state.chartSettings.autoScale = true;
     applyChartSettings(false);
     if (state.chart) {
-      state.chart.priceScale("right").applyOptions({ autoScale: true });
-      state.chart.timeScale().applyOptions({ rightOffset: state.chartSettings.rightOffset, barSpacing: state.chartSettings.barSpacing });
-      const total = state.currentCandles.length;
-      if (total > 10) {
-        state.chart.timeScale().setVisibleLogicalRange({
-          from: Math.max(-2, total - Math.min(total, 130)),
-          to: total - 1 + state.chartSettings.rightOffset,
-        });
-      } else {
-        state.chart.timeScale().fitContent();
-      }
-      fitChartPriceScale(state.chart, false);
+      applyPreferredScale(state.chart, state.currentCandles.length, true);
       const range = state.chart.timeScale().getVisibleLogicalRange();
       syncSubChartsRange(state.chart, range);
     }
     for (let i = 1; i < state.layoutCount; i += 1) {
       const pane = state.mcPanes[i];
-      if (pane && pane.chart) fitChartPriceScale(pane.chart, false);
+      if (pane && pane.chart && pane.el && !pane.el.classList.contains("hidden")) {
+        applyPreferredScale(pane.chart, Array.isArray(pane.candles) ? pane.candles.length : 0, true);
+        if (pane.drawingManager) pane.drawingManager.requestRender();
+      }
     }
     if (state.drawingManager) state.drawingManager.requestRender();
   }
@@ -4811,7 +4820,7 @@
       addSep();
     }
 
-    addItem(t.ctxResetChart, null, resetChartView, false);
+    addItem(t.ctxResetChart, "Alt+R", resetChartView, false);
     addItem(t.ctxLogScale, cs.priceMode === "log", function () {
       state.chartSettings.priceMode = state.chartSettings.priceMode === "log" ? "normal" : "log";
       applyChartSettings(false);
@@ -5710,15 +5719,7 @@
       pane.drawingManager.setAutoZones(paneAutoZones);
     }
 
-    const total = candles.length;
-    const ro = state.chartSettings.rightOffset;
-    if (total > 10) {
-      const span = pane.tf === "1mo" || pane.tf === "3M" ? 100 : (pane.tf === "1wk" ? 110 : 100);
-      pane.chart.timeScale().setVisibleLogicalRange({ from: Math.max(-2, total - Math.min(total, span)), to: total - 1 + ro });
-    } else {
-      pane.chart.timeScale().fitContent();
-    }
-    fitChartPriceScale(pane.chart, !symbolOrTfChanged);
+    applyPreferredScale(pane.chart, candles.length, symbolOrTfChanged);
     if (pane.drawingManager) {
       pane.drawingManager.setContext(activeSym + "_" + pane.tf, candles);
     }
@@ -8218,26 +8219,24 @@
 
     renderIndicators(candles);
     renderCompareOverlays(candles, activeTf);
-    const ro = state.chartSettings.rightOffset;
-    if (candles.length > 10) {
+    if (!item.isFreeAsset && item.sd && candles.length > 10) {
+      const ro = state.chartSettings.rightOffset;
       const defaultSpan = activeTf === "1mo" ? 160 : (activeTf === "1wk" ? 160 : 140);
       let startIdx = Math.max(0, candles.length - Math.min(candles.length, defaultSpan));
-      if (!item.isFreeAsset && item.sd) {
-        for (let i = 0; i < candles.length; i += 1) {
-          if (String(candles[i].time) >= String(item.sd)) {
-            startIdx = Math.min(startIdx, Math.max(0, i - 14));
-            break;
-          }
+      for (let i = 0; i < candles.length; i += 1) {
+        if (String(candles[i].time) >= String(item.sd)) {
+          startIdx = Math.min(startIdx, Math.max(0, i - 14));
+          break;
         }
       }
       state.chart.timeScale().setVisibleLogicalRange({
         from: Math.max(-2, startIdx),
         to: candles.length - 1 + ro,
       });
+      fitChartPriceScale(state.chart, true);
     } else {
-      state.chart.timeScale().fitContent();
+      applyPreferredScale(state.chart, candles.length, false);
     }
-    fitChartPriceScale(state.chart, true);
     const range = state.chart.timeScale().getVisibleLogicalRange();
     syncSubChartsRange(state.chart, range);
 
@@ -11022,6 +11021,12 @@
           return;
         }
       }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === "KeyR") {
+        ev.preventDefault();
+        closeAllDropdowns(null);
+        resetChartView();
+        return;
+      }
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && activeDm) {
         const altTools = {
           KeyT: "trendline",
@@ -11029,7 +11034,6 @@
           KeyV: "vline",
           KeyJ: "hray",
           KeyC: "channel",
-          KeyR: "rect",
           KeyF: "fib",
           KeyE: "fib_ext",
           KeyL: "long_pos",
