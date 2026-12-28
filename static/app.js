@@ -3359,8 +3359,9 @@
       els.drawToolLabel.classList.toggle("dp-lbl-demand", activeType === "demand_zone");
       els.drawToolLabel.classList.toggle("dp-lbl-supply", activeType === "supply_zone");
 
-      const savedToolDef = (activeType && activeDm && typeof activeDm.getToolDefault === "function")
-        ? activeDm.getToolDefault(activeType)
+      const dmCur = getActiveDrawingManager();
+      const savedToolDef = (activeType && dmCur && typeof dmCur.getToolDefault === "function")
+        ? dmCur.getToolDefault(activeType)
         : null;
       const defaultColForTool = (savedToolDef && savedToolDef.color)
         ? savedToolDef.color
