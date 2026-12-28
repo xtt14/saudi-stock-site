@@ -400,7 +400,7 @@
       const sym = String(symbol || "").trim();
       if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
       const interval = US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" ? tf : "1d";
-      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval);
+      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=6";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("Saudi Live HTTP " + resp.status);
       const data = await resp.json();
@@ -429,6 +429,7 @@
         candles: candles,
         isIntraday: Boolean(data.intraday),
         marketOpen: Boolean(data.marketOpen),
+        preFactor: Number(data.preFactor) || 1,
         latest: data.latest || null,
         interval: interval,
       };

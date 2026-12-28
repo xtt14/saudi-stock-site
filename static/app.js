@@ -5777,6 +5777,23 @@
               const firstLive = String(candles[0].time);
               const earlier = hist.filter(function (b) { return String(b.time) < firstLive; });
               if (earlier.length) {
+                const pf = Number(res.preFactor) || 1;
+                if (pf > 0 && Math.abs(Math.log(pf)) > 0.02) {
+                  const seam = candles[0].open / earlier[earlier.length - 1].close;
+                  if (seam > 0 && Math.abs(Math.log(seam / pf)) < Math.abs(Math.log(seam)) * 0.6) {
+                    for (let k = 0; k < earlier.length; k += 1) {
+                      const b = earlier[k];
+                      earlier[k] = {
+                        time: b.time,
+                        open: Number((b.open * pf).toFixed(4)),
+                        high: Number((b.high * pf).toFixed(4)),
+                        low: Number((b.low * pf).toFixed(4)),
+                        close: Number((b.close * pf).toFixed(4)),
+                        volume: b.volume > 0 ? Math.round(b.volume / pf) : 0,
+                      };
+                    }
+                  }
+                }
                 candles = earlier.concat(candles);
                 if (/^\d{4,6}$/.test(String(activeSym || "")) && window.ZGFormat && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function") {
                   candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, fetchTf === "1mo");
@@ -8513,6 +8530,23 @@
                 if (String(hist[i].time) < firstLive) earlier.push(hist[i]);
               }
               if (earlier.length) {
+                const pf = Number(res.preFactor) || 1;
+                if (pf > 0 && Math.abs(Math.log(pf)) > 0.02) {
+                  const seam = candles[0].open / earlier[earlier.length - 1].close;
+                  if (seam > 0 && Math.abs(Math.log(seam / pf)) < Math.abs(Math.log(seam)) * 0.6) {
+                    for (let k = 0; k < earlier.length; k += 1) {
+                      const b = earlier[k];
+                      earlier[k] = {
+                        time: b.time,
+                        open: Number((b.open * pf).toFixed(4)),
+                        high: Number((b.high * pf).toFixed(4)),
+                        low: Number((b.low * pf).toFixed(4)),
+                        close: Number((b.close * pf).toFixed(4)),
+                        volume: b.volume > 0 ? Math.round(b.volume / pf) : 0,
+                      };
+                    }
+                  }
+                }
                 candles = earlier.concat(candles);
                 if (/^\d{4,6}$/.test(String(item && item.s || "")) && window.ZGFormat && typeof window.ZGFormat.repairSaudiCorporateActionJumps === "function") {
                   candles = window.ZGFormat.repairSaudiCorporateActionJumps(candles, liveFetchTf === "1mo");
