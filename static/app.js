@@ -5765,7 +5765,7 @@
     let isIntradayPane = false;
     if (isLivePane) {
       const macroSpan = MACRO_TF_MONTHS[pane.tf] || 0;
-      const isSaudiPaneFeed = paneFeed === saudiFeed;
+      const isSaudiPaneFeed = paneFeed === state.saudiLiveFeed;
       const fetchTf = macroSpan && !isSaudiPaneFeed ? "1mo" : pane.tf;
       try {
         const res = await paneFeed.fetchKlines(activeSym, fetchTf);
@@ -8498,7 +8498,7 @@
     const activeTf = isLiveAsset && item.isFreeAsset ? state.chartTf : item.tf;
     const macroSpanMain = MACRO_TF_MONTHS[activeTf] || 0;
     const useLiveForTf = isLiveAsset;
-    const isSaudiLiveMain = activeLiveFeed === saudiFeed;
+    const isSaudiLiveMain = activeLiveFeed === state.saudiLiveFeed;
     const liveFetchTf = macroSpanMain && !isSaudiLiveMain ? "1mo" : activeTf;
     syncTopTfButtons(activeTf, isLiveAsset);
     updateDetails(Object.assign({}, item, { tf: activeTf }));
