@@ -5,7 +5,7 @@
   "use strict";
 
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const FIN_CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2h SWR browser cache
+  const FIN_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12h SWR browser cache (live price overlaid real-time)
 
   function clear(node) {
     if (!node) return;
@@ -933,7 +933,8 @@
           if (cell.turnedNegative) { td.textContent = L("تحول للخسارة", "Loss"); td.classList.add("c-down"); return td; }
           if (cell.pct === null) { td.textContent = "—"; return td; }
           td.textContent = (cell.pct > 0 ? "+" : "") + cell.pct.toFixed(1) + "%";
-          td.classList.add(cell.pct > 0 ? "c-up" : cell.pct < 0 ? "c-down" : "");
+          if (cell.pct > 0) td.classList.add("c-up");
+          else if (cell.pct < 0) td.classList.add("c-down");
           return td;
         };
         for (let i = 0; i < analysis.growth.length; i += 1) {
@@ -1003,7 +1004,7 @@
       );
       if (val.buyZones) {
         addBox(
-          L("مناطق الشراء بهامش أمان", "Margin of Safety Buy Zones"),
+          L("نطاقات القيمة بهامش أمان", "Margin of Safety Valuation Zones"),
           fmtPrice(val.buyZones.mos25, cur),
           "",
           "15%: " + val.buyZones.mos15 + " · 25%: " + val.buyZones.mos25 + " · 35%: " + val.buyZones.mos35,
@@ -2115,6 +2116,15 @@
       }
 
       page.appendChild(content);
+
+      // Persistent Bottom-Right Disclaimer Bar
+      const footer = el("footer", "fin-footer-disclaimer");
+      footer.appendChild(el("span", "", L(
+        "إخلاء مسؤولية: البيانات والنماذج التقييمية المعروضة (DCF وغيرها) حسابات رياضية آلية لأغراض تعليمية وبحثية فقط، ولا تُعد توصية استثمارية أو مشورة مالية مرخّصة.",
+        "Disclaimer: Financial data and valuation models (DCF, etc.) are automated mathematical calculations for educational and informational purposes only — not licensed investment advice."
+      )));
+      page.appendChild(footer);
+
       box.appendChild(page);
     }
 
