@@ -201,6 +201,7 @@
 
       this.drawings = [];
       this.autoZones = [];
+      this.autoTouchpoints = [];
       this.priceAlerts = [];
       this.ichimokuCloud = [];
       this.strategyOverlay = null;
@@ -276,7 +277,7 @@
       this.chart.subscribeCrosshairMove(schedule);
       this.container.addEventListener("wheel", schedule, { passive: true });
       this.container.addEventListener("pointermove", function () {
-        if (self.drawings.length || self.draft || self.autoZones.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length || self.highLowLines) {
+        if (self.drawings.length || self.draft || self.autoZones.length || self.autoTouchpoints.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length || self.highLowLines) {
           self.requestRender();
         }
       }, { passive: true });
@@ -344,6 +345,7 @@
       this.selectedId = null;
       this.undoStack = [];
       this.autoZones = [];
+      this.autoTouchpoints = [];
       this._loadCombinedDrawings();
       this._emitState();
       this.requestRender();
@@ -403,8 +405,13 @@
       this.requestRender();
     }
 
+    setAutoTouchpoints(tps) {
+      this.autoTouchpoints = Array.isArray(tps) ? tps.slice(0, 24) : [];
+      this.requestRender();
+    }
+
     hasAutoZones() {
-      return this.autoZones.length > 0 || this.vpvrEnabled || this.ichimokuCloud.length > 0 || this.priceAlerts.length > 0;
+      return this.autoZones.length > 0 || this.autoTouchpoints.length > 0 || this.vpvrEnabled || this.ichimokuCloud.length > 0 || this.priceAlerts.length > 0;
     }
 
     setRiskConfig(cfg, silent) {
@@ -2174,6 +2181,10 @@
         this._drawAutoZones(ctx, bounds);
       }
 
+      if (this.autoTouchpoints.length) {
+        this._drawAutoTouchpoints(ctx, bounds);
+      }
+
       if (!this.hidden) {
         for (let i = 0; i < this.drawings.length; i += 1) {
           this._drawItem(ctx, this.drawings[i], this.drawings[i].id === this.selectedId, bounds, false);
@@ -2509,6 +2520,47 @@
         ctx.setLineDash([]);
         const tagY = rectH >= 20 ? (rectY + 11) : (isDemand ? Math.max(13, rectY - 11) : Math.min(bounds.plotH - 13, rectY + rectH + 11));
         this._drawTag(ctx, Math.min(bounds.plotW - 140, x1 + 4), tagY, label, z.mtf ? "#b45309" : col, "#ffffff");
+      }
+      ctx.restore();
+    }
+
+    _drawAutoTouchpoints(ctx, bounds) {
+      if (!this.autoTouchpoints.length || !this.candles.length) return;
+      const dark = this.getTheme() === "dark";
+      const ringCol = dark ? "#0f172a" : "#ffffff";
+      ctx.save();
+      ctx.setLineDash([]);
+      for (let i = 0; i < this.autoTouchpoints.length; i += 1) {
+        const tp = this.autoTouchpoints[i];
+        if (!Array.isArray(tp) || tp.length < 3) continue;
+        const dt = String(tp[0] || "");
+        const price = Number(tp[1]);
+        const kind = String(tp[2] || "");
+        if (!dt || !Number.isFinite(price)) continue;
+        const logical = this._resolveLogical({ time: dt, barOffset: 0 });
+        const x = this._logicalToX(logical);
+        const y = this.series.priceToCoordinate(price);
+        if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (x < -12 || x > bounds.plotW + 12 || y < -12 || y > bounds.plotH + 12) continue;
+
+        const isHigh = kind === "H";
+        const col = isHigh ? (dark ? "#ef5350" : "#c92a2a") : (dark ? "#26a69a" : "#0f7b55");
+        const halo = isHigh ? "rgba(239, 83, 80, 0.24)" : "rgba(38, 166, 154, 0.24)";
+
+        // Soft outer halo
+        ctx.beginPath();
+        ctx.arc(x, y, 7.2, 0, Math.PI * 2);
+        ctx.fillStyle = halo;
+        ctx.fill();
+
+        // Crisp pivot anchor dot with contrasting ring
+        ctx.beginPath();
+        ctx.arc(x, y, 4.1, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = ringCol;
+        ctx.stroke();
       }
       ctx.restore();
     }

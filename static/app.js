@@ -6194,6 +6194,7 @@
 
     // Draw pattern / S&D lines on secondary pane ONLY when viewing Patterns (الأنماط)
     let paneAutoZones = [];
+    let paneAutoTouchpoints = [];
     if (state.showAutoLines && state.wlTab === "patterns" && candles.length) {
       const wantPat = (state.filters.pattern && state.filters.pattern !== "all")
         ? state.filters.pattern
@@ -6208,22 +6209,15 @@
       } else if (pat && Array.isArray(pat.ln)) {
         const validDates = new Set();
         for (let i = 0; i < candles.length; i += 1) validDates.add(candles[i].time);
-        const firstD = candles[0].time;
-        const lastD = candles[candles.length - 1].time;
         for (let i = 0; i < pat.ln.length; i += 1) {
           const pair = pat.ln[i];
           if (!Array.isArray(pair) || pair.length < 2) continue;
           const pts = [];
           const rawPts = Array.isArray(pair[1]) ? pair[1] : [];
           for (let j = 0; j < rawPts.length; j += 1) {
-            let dt = String(rawPts[j][0]);
+            const dt = resolvePatternDate(rawPts[j][0], candles, validDates, pane.tf);
             const v = Number(rawPts[j][1]);
-            if (!Number.isFinite(v)) continue;
-            if (!validDates.has(dt)) {
-              if (dt < firstD) dt = firstD;
-              else if (dt > lastD) dt = lastD;
-              else continue;
-            }
+            if (!dt || !Number.isFinite(v)) continue;
             if (pts.length && pts[pts.length - 1].time === dt) continue;
             pts.push({ time: dt, value: v });
           }
@@ -6241,16 +6235,27 @@
             pane.overlaySeries.push(ls);
           }
         }
+        if (Array.isArray(pat.tp) && pat.tp.length) {
+          for (let i = 0; i < pat.tp.length; i += 1) {
+            const tp = pat.tp[i];
+            if (!Array.isArray(tp) || tp.length < 3) continue;
+            const dt = resolvePatternDate(tp[0], candles, validDates, pane.tf);
+            const v = Number(tp[1]);
+            if (dt && Number.isFinite(v)) paneAutoTouchpoints.push([dt, v, String(tp[2])]);
+          }
+        }
       }
-    }
-
-    if (pane.drawingManager && typeof pane.drawingManager.setAutoZones === "function") {
-      pane.drawingManager.setAutoZones(paneAutoZones);
     }
 
     applyPreferredScale(pane.chart, candles.length, symbolOrTfChanged);
     if (pane.drawingManager) {
       pane.drawingManager.setContext(activeSym + "_" + pane.tf, candles);
+      if (typeof pane.drawingManager.setAutoZones === "function") {
+        pane.drawingManager.setAutoZones(paneAutoZones);
+      }
+      if (typeof pane.drawingManager.setAutoTouchpoints === "function") {
+        pane.drawingManager.setAutoTouchpoints(paneAutoTouchpoints);
+      }
     }
     renderMcPaneSubCharts(pane);
   }
@@ -6699,6 +6704,9 @@
         try { state.candleSeries.removePriceLine(state.priceLines[i]); } catch (_) {}
       }
       state.priceLines = [];
+    }
+    if (state.drawingManager && typeof state.drawingManager.setAutoTouchpoints === "function") {
+      state.drawingManager.setAutoTouchpoints([]);
     }
   }
 
@@ -7264,6 +7272,38 @@
     if (kind === "neckline") return { color: dark ? "#f59e0b" : "#b45309", lineWidth: 2, lineStyle: 2 };
     if (kind === "pole") return { color: dark ? "#4c8bf5" : "#1d4ed8", lineWidth: 2, lineStyle: 0 };
     return { color: dark ? "#60a5fa" : "#2563eb", lineWidth: 2, lineStyle: 0 };
+  }
+
+  function resolvePatternDate(dtStr, candles, validDates, tf) {
+    const s = String(dtStr || "").slice(0, 10);
+    if (!s || !Array.isArray(candles) || !candles.length) return null;
+    if (validDates && validDates.has(s)) return s;
+    const isMonthly = tf === "1mo" || tf === "1M";
+    if (isMonthly) {
+      const ym = s.slice(0, 7);
+      for (let i = 0; i < candles.length; i += 1) {
+        const ct = String(candles[i].time || "");
+        if (ct.slice(0, 7) === ym) return ct;
+      }
+    }
+    const targetMs = Date.parse(s + "T00:00:00Z");
+    if (!Number.isFinite(targetMs)) return null;
+    const maxDiffDays = (tf === "1wk" || tf === "1w") ? 6 : (isMonthly ? 20 : 4);
+    const maxDiffMs = maxDiffDays * 86400000;
+    let bestTime = null;
+    let bestDiff = Infinity;
+    for (let i = 0; i < candles.length; i += 1) {
+      const ct = String(candles[i].time || "");
+      const cm = Date.parse(ct.slice(0, 10) + "T00:00:00Z");
+      if (!Number.isFinite(cm)) continue;
+      const diff = Math.abs(cm - targetMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestTime = ct;
+      }
+      if (cm > targetMs + maxDiffMs) break;
+    }
+    return bestDiff <= maxDiffMs ? bestTime : null;
   }
 
   function aggregateMonthlyCandles(monthly, monthsPerBar) {
@@ -9105,8 +9145,14 @@
 
     const allowPatternDraw = state.showAutoLines && state.wlTab === "patterns" && !item.isFreeAsset && !isIntraday;
     const autoZones = (allowPatternDraw && Array.isArray(item.zn) && item.zn.length)
-      ? item.zn
+      ? item.zn.map(function (z) {
+          if (!z || typeof z !== "object") return z;
+          const sd = resolvePatternDate(z.sd, candles, validDates, activeTf) || z.sd;
+          const ed = resolvePatternDate(z.ed, candles, validDates, activeTf) || z.ed;
+          return Object.assign({}, z, { sd: sd, ed: ed });
+        })
       : [];
+    const autoTouchpoints = [];
 
     if (allowPatternDraw) {
       const lines = (!autoZones.length && Array.isArray(item.ln)) ? item.ln : [];
@@ -9119,14 +9165,9 @@
         for (let j = 0; j < pts.length; j += 1) {
           const pt = pts[j];
           if (!Array.isArray(pt) || pt.length < 2) continue;
-          let dt = String(pt[0]);
+          const dt = resolvePatternDate(pt[0], candles, validDates, activeTf);
           const v = Number(pt[1]);
-          if (!Number.isFinite(v)) continue;
-          if (!validDates.has(dt)) {
-            if (dt < firstDate) dt = firstDate;
-            else if (dt > lastDate) dt = lastDate;
-            else continue;
-          }
+          if (!dt || !Number.isFinite(v)) continue;
           if (seriesPts.length && seriesPts[seriesPts.length - 1].time === dt) continue;
           seriesPts.push({ time: dt, value: v });
         }
@@ -9142,6 +9183,16 @@
         });
         ls.setData(seriesPts);
         state.overlaySeries.push(ls);
+      }
+
+      if (!autoZones.length && Array.isArray(item.tp) && item.tp.length) {
+        for (let i = 0; i < item.tp.length; i += 1) {
+          const tp = item.tp[i];
+          if (!Array.isArray(tp) || tp.length < 3) continue;
+          const dt = resolvePatternDate(tp[0], candles, validDates, activeTf);
+          const v = Number(tp[1]);
+          if (dt && Number.isFinite(v)) autoTouchpoints.push([dt, v, String(tp[2])]);
+        }
       }
 
       const dark = state.theme === "dark";
@@ -9199,6 +9250,9 @@
     if (state.drawingManager) {
       state.drawingManager.setContext(activeKey, candles);
       state.drawingManager.setAutoZones(autoZones);
+      if (typeof state.drawingManager.setAutoTouchpoints === "function") {
+        state.drawingManager.setAutoTouchpoints(autoTouchpoints);
+      }
       syncChartPriceAlerts();
     }
     if (state.authUI) {
