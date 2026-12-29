@@ -20,6 +20,7 @@ const JS_ORDER = [
   "static/modules/chart_engine.js",
   "static/modules/formatters.js",
   "static/modules/financial_engine.js",
+  "static/modules/fundamental_screener.js",
   "static/modules/financials_ui.js",
   "static/modules/color_picker.js",
   "static/indicators.js",

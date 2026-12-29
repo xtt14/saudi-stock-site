@@ -98,6 +98,13 @@
       peerRaw: null,
       peerAnalysis: null,
       peerLoading: false,
+      compareMode: "sector",
+      sectorSortBy: "score",
+      sectorSortDir: "desc",
+      sectorMarket: "",
+      sectorRows: null,
+      sectorLoading: false,
+      sectorError: "",
       loading: false,
       error: "",
     };
@@ -1848,13 +1855,406 @@
       return root;
     }
 
+    async function ensureSectorMatrixData(market, forceRefresh) {
+      const mkt = market === "us" ? "us" : "saudi";
+      if (!forceRefresh && ui.sectorMarket === mkt && Array.isArray(ui.sectorRows) && ui.sectorRows.length) {
+        return;
+      }
+      if (ui.sectorLoading && ui.sectorMarket === mkt) return;
+      ui.sectorMarket = mkt;
+      ui.sectorLoading = true;
+      ui.sectorError = "";
+      if (ui.tab === "compare") render();
+      try {
+        if (!window.ZGMarketFundamentals || typeof window.ZGMarketFundamentals.fetch !== "function") {
+          throw new Error("Market fundamentals module unavailable");
+        }
+        const res = await window.ZGMarketFundamentals.fetch(mkt, Boolean(forceRefresh));
+        const syms = ctx.getSymbols ? ctx.getSymbols() : [];
+        ui.sectorRows = window.ZGMarketFundamentals.enrichRows(res.rows || [], syms, mkt);
+        ui.sectorLoading = false;
+      } catch (err) {
+        ui.sectorLoading = false;
+        ui.sectorError = String((err && err.message) || err || "Error");
+      }
+      if (ui.tab === "compare") render();
+    }
+
+    function quartileBounds(values) {
+      const clean = values.filter(function (v) { return typeof v === "number" && Number.isFinite(v); }).sort(function (a, b) { return a - b; });
+      if (clean.length < 3) return null;
+      const q25 = clean[Math.floor((clean.length - 1) * 0.25)];
+      const q50 = clean.length % 2 ? clean[Math.floor(clean.length / 2)] : (clean[clean.length / 2 - 1] + clean[clean.length / 2]) / 2;
+      const q75 = clean[Math.floor((clean.length - 1) * 0.75)];
+      return { q25: q25, q50: q50, q75: q75 };
+    }
+
+    function heatClassFor(val, q, higherBetter, positiveOnly) {
+      if (!q || val === null || val === undefined || !Number.isFinite(val)) return "";
+      if (positiveOnly && val <= 0) return "";
+      if (higherBetter) {
+        if (val >= q.q75) return "fin-hm-good";
+        if (val <= q.q25) return "fin-hm-bad";
+      } else {
+        if (val <= q.q25) return "fin-hm-good";
+        if (val >= q.q75) return "fin-hm-bad";
+      }
+      return "";
+    }
+
     function renderCompareTab(analysis) {
       const root = el("div", "fin-tab-body");
       const data = analysis.data;
       const syms = ctx.getSymbols ? ctx.getSymbols() : [];
       const curRec = syms.find(function (x) { return x.s === data.symbol; });
-      const curSec = curRec && (curRec.sec || curRec.sece);
+      const curSecAr = (curRec && curRec.sec) || "";
+      const curSecEn = (curRec && curRec.sece) || (data.profile && data.profile.sector) || "";
+      const curInd = (data.profile && data.profile.industry) || "";
+      const curSecDisplay = getSectorDisplay(data.symbol, data) || L("القطاع", "Sector");
 
+      // Mode Switcher Bar: Full Sector Matrix vs Head-to-Head Peer Compare
+      const modeCard = el("section", "fin-card fin-cmp-mode-card");
+      const modeBar = el("div", "fin-card-head-row");
+      const modeSeg = el("div", "seg-group");
+      const bSec = el("button", "seg-btn" + (ui.compareMode === "sector" ? " active" : ""), L("مصفوفة القطاع كامل (" + curSecDisplay + ")", "Full Sector Matrix (" + curSecDisplay + ")"));
+      bSec.type = "button";
+      bSec.addEventListener("click", function () {
+        ui.compareMode = "sector";
+        ensureSectorMatrixData(data.market, false);
+        render();
+      });
+      const bPeer = el("button", "seg-btn" + (ui.compareMode === "peer" ? " active" : ""), L("مقارنة ثنائية مفصّلة (سهم مقابل سهم)", "Deep Head-to-Head Compare"));
+      bPeer.type = "button";
+      bPeer.addEventListener("click", function () { ui.compareMode = "peer"; render(); });
+      modeSeg.appendChild(bSec);
+      modeSeg.appendChild(bPeer);
+      modeBar.appendChild(modeSeg);
+
+      if (ctx.onOpenScreener) {
+        const scrBtn = el("button", "icon-text-btn compact-btn", L("الماسح المالي لكل السوق ↗", "Full Market Screener ↗"));
+        scrBtn.type = "button";
+        scrBtn.addEventListener("click", function () { ctx.onOpenScreener(); });
+        modeBar.appendChild(scrBtn);
+      }
+      modeCard.appendChild(modeBar);
+      root.appendChild(modeCard);
+
+      // =====================================================================
+      // MODE A: FULL SECTOR MATRIX (مقارنة بالقطاع كامل)
+      // =====================================================================
+      if (ui.compareMode === "sector") {
+        if (ui.sectorMarket !== data.market || (!ui.sectorRows && !ui.sectorLoading && !ui.sectorError)) {
+          ensureSectorMatrixData(data.market, false);
+        }
+
+        if (ui.sectorLoading) {
+          const sk = el("div", "fin-loading-box");
+          sk.appendChild(el("div", "fin-spinner"));
+          sk.appendChild(el("strong", "", L("جارٍ بناء مصفوفة القطاع الحرارية لـ ", "Building full sector valuation matrix for ") + curSecDisplay + "..."));
+          root.appendChild(sk);
+          return root;
+        }
+
+        if (ui.sectorError) {
+          const eb = el("div", "fin-empty-state");
+          eb.appendChild(el("h3", "", L("تعذّر تحميل بيانات مصفوفة القطاع حالياً", "Unable to load sector matrix right now")));
+          eb.appendChild(el("p", "fin-muted", ui.sectorError));
+          const retry = el("button", "primary-btn compact-btn", L("إعادة المحاولة", "Retry"));
+          retry.type = "button";
+          retry.addEventListener("click", function () { ensureSectorMatrixData(data.market, true); });
+          eb.appendChild(retry);
+          root.appendChild(eb);
+          return root;
+        }
+
+        const allMktRows = Array.isArray(ui.sectorRows) ? ui.sectorRows : [];
+        const selfMktRow = allMktRows.find(function (r) { return r.s === data.symbol; }) || null;
+        const targetSecAr = (selfMktRow && selfMktRow.secAr) || curSecAr;
+        const targetSecEn = (selfMktRow && selfMktRow.secEn) || curSecEn;
+        const targetInd = (selfMktRow && selfMktRow.ind) || curInd;
+
+        // Match companies belonging to the same sector (Saudi uses exact TASI catalog sector; US uses industry then sector)
+        let peersList = [];
+        if (data.market === "saudi" && targetSecAr) {
+          peersList = allMktRows.filter(function (r) {
+            return (r.inCatalog || r.s === data.symbol) && (r.secAr === targetSecAr || (targetSecEn && r.secEn === targetSecEn));
+          });
+        } else if (targetInd) {
+          peersList = allMktRows.filter(function (r) { return r.ind === targetInd; });
+        }
+        if (peersList.length < 2 && targetSecEn) {
+          peersList = allMktRows.filter(function (r) { return r.secEn === targetSecEn || r.sec === targetSecEn; });
+        }
+        if (peersList.length < 2) {
+          peersList = allMktRows.filter(function (r) { return r.type === data.companyType; }).slice(0, 20);
+        }
+        if (selfMktRow && !peersList.some(function (r) { return r.s === data.symbol; })) {
+          peersList = [selfMktRow].concat(peersList);
+        }
+
+        // Compute Sector Quartiles & Medians
+        const qPe = quartileBounds(peersList.map(function (r) { return r.pe > 0 && r.pe < 120 ? r.pe : null; }));
+        const qPb = quartileBounds(peersList.map(function (r) { return r.pb > 0 && r.pb < 50 ? r.pb : null; }));
+        const qRoe = quartileBounds(peersList.map(function (r) { return r.roe; }));
+        const qRoic = quartileBounds(peersList.map(function (r) { return r.roic; }));
+        const qNm = quartileBounds(peersList.map(function (r) { return r.nm; }));
+        const qDy = quartileBounds(peersList.map(function (r) { return r.dy > 0 ? r.dy : null; }));
+        const qNi5 = quartileBounds(peersList.map(function (r) { return r.ni5y; }));
+        const qDm = quartileBounds(peersList.map(function (r) { return (r.type !== "bank" && r.type !== "insurance") ? r.debtToMcap : null; }));
+
+        // Rank by score for benchmark hero
+        const byScore = peersList.slice().sort(function (a, b) {
+          if (b.score !== a.score) return b.score - a.score;
+          return (b.mcap || 0) - (a.mcap || 0);
+        });
+        const myRank = byScore.findIndex(function (r) { return r.s === data.symbol; }) + 1;
+        const mySnap = data.snapshot || {};
+        const myPe = (selfMktRow && selfMktRow.pe) || mySnap.pe;
+        const myPb = (selfMktRow && selfMktRow.pb) || mySnap.pb;
+        const myRoe = (selfMktRow && selfMktRow.roe) || mySnap.roe;
+        const myDy = (selfMktRow && selfMktRow.dy) || mySnap.dividendYield;
+
+        // 1) Sector Position Hero KPIs
+        const benchCard = el("section", "fin-card");
+        const benchHead = el("div", "fin-card-head-row");
+        benchHead.appendChild(el("h3", "fin-card-title", L("موقع السهم وسط قطاع «" + curSecDisplay + "»", "Sector Benchmark Position — " + curSecDisplay)));
+        benchHead.appendChild(el("span", "fin-status-pill tone-accent num", peersList.length + " " + L("شركة في القطاع", "Sector Peers")));
+        benchCard.appendChild(benchHead);
+
+        const bGrid = el("div", "fin-sec-bench-grid");
+        const addBench = function (lbl, valStr, subLbl, subVal, tone) {
+          const box = el("div", "fin-kpi-box");
+          box.appendChild(el("span", "fin-kpi-lbl", lbl));
+          const vEl = el("strong", "fin-kpi-val" + (tone ? " " + tone : ""));
+          vEl.appendChild(ltr(valStr));
+          box.appendChild(vEl);
+          if (subLbl || subVal) {
+            const sm = el("small", "fin-kpi-sub");
+            if (subLbl) sm.appendChild(document.createTextNode(subLbl));
+            if (subVal) sm.appendChild(ltr(subVal));
+            box.appendChild(sm);
+          }
+          bGrid.appendChild(box);
+        };
+
+        addBench(
+          L("الترتيب بالقوة المالية", "Sector Strength Rank"),
+          myRank > 0 ? ("#" + myRank + " / " + peersList.length) : "—",
+          selfMktRow ? L("الدرجة: ", "Score: ") : "",
+          selfMktRow ? (selfMktRow.score + "/100") : "",
+          myRank > 0 && myRank <= Math.max(2, Math.ceil(peersList.length * 0.3)) ? "c-up" : ""
+        );
+        addBench(
+          L("مكرر الربحية مقابل القطاع", "P/E vs Sector Median"),
+          myPe > 0 ? (Number(myPe).toFixed(1) + "x") : "—",
+          qPe ? L("وسيط القطاع: ", "Sector Med: ") : "",
+          qPe ? (qPe.q50.toFixed(1) + "x") : "",
+          myPe > 0 && qPe ? (myPe <= qPe.q50 ? "c-up" : "c-down") : ""
+        );
+        addBench(
+          L("السعر للدفترية مقابل القطاع", "P/B vs Sector Median"),
+          myPb > 0 ? (Number(myPb).toFixed(2) + "x") : "—",
+          qPb ? L("وسيط القطاع: ", "Sector Med: ") : "",
+          qPb ? (qPb.q50.toFixed(2) + "x") : "",
+          myPb > 0 && qPb ? (myPb <= qPb.q50 ? "c-up" : "") : ""
+        );
+        addBench(
+          L("العائد على الحقوق ROE", "ROE vs Sector Median"),
+          myRoe !== null && myRoe !== undefined ? (Number(myRoe).toFixed(1) + "%") : "—",
+          qRoe ? L("وسيط القطاع: ", "Sector Med: ") : "",
+          qRoe ? (qRoe.q50.toFixed(1) + "%") : "",
+          myRoe !== null && qRoe ? (myRoe >= qRoe.q50 ? "c-up" : "c-down") : ""
+        );
+        addBench(
+          L("عائد التوزيعات النقدية", "Yield vs Sector Median"),
+          myDy > 0 ? (Number(myDy).toFixed(2) + "%") : "—",
+          qDy ? L("وسيط القطاع: ", "Sector Med: ") : "",
+          qDy ? (qDy.q50.toFixed(2) + "%") : "",
+          myDy > 0 && qDy ? (myDy >= qDy.q50 ? "c-up" : "") : ""
+        );
+        benchCard.appendChild(bGrid);
+        root.appendChild(benchCard);
+
+        // 2) Full Interactive Sector Heatmap Matrix Table
+        const matCard = el("section", "fin-card");
+        const matHead = el("div", "fin-card-head-row");
+        matHead.appendChild(el("h3", "fin-card-title", L("جدول المقارنة الحراري لجميع شركات القطاع", "Full Sector Multiples & Quality Heatmap")));
+        const leg = el("div", "fin-sec-legend");
+        leg.appendChild(el("span", "fin-hm-pill is-good", L("الأفضل في القطاع (الربع الأعلى)", "Top Quartile")));
+        leg.appendChild(el("span", "fin-hm-pill is-bad", L("الأضعف / الأعلى مضاعفاً", "Bottom Quartile")));
+        matHead.appendChild(leg);
+        matCard.appendChild(matHead);
+
+        // Sort peersList according to ui.sectorSortBy / ui.sectorSortDir
+        const sKey = ui.sectorSortBy || "score";
+        const sMult = ui.sectorSortDir === "asc" ? 1 : -1;
+        const sortedPeers = peersList.slice().sort(function (a, b) {
+          const av = a[sKey];
+          const bv = b[sKey];
+          const aOk = typeof av === "number" && Number.isFinite(av);
+          const bOk = typeof bv === "number" && Number.isFinite(bv);
+          if (aOk && bOk && av !== bv) return (av - bv) * sMult;
+          if (aOk && !bOk) return -1;
+          if (!aOk && bOk) return 1;
+          return (b.mcap || 0) - (a.mcap || 0);
+        });
+
+        const cur = data.currency;
+        const fmtMcap = window.ZGMarketFundamentals && window.ZGMarketFundamentals.fmtCompactMoney
+          ? function (v) { return window.ZGMarketFundamentals.fmtCompactMoney(v, cur, isAr()); }
+          : function (v) { return fmtCompact(v, cur); };
+
+        const COLS = [
+          { key: null, ar: "#", en: "#", num: true },
+          { key: null, ar: "الشركة", en: "Company", num: false },
+          { key: "score", ar: "القوة", en: "Score", num: true },
+          { key: "mcap", ar: "القيمة السوقية", en: "Market Cap", num: true },
+          { key: "p", ar: "السعر", en: "Price", num: true },
+          { key: "pe", ar: "P/E", en: "P/E", num: true, ascDefault: true },
+          { key: "pb", ar: "P/B", en: "P/B", num: true, ascDefault: true },
+          { key: "roe", ar: "ROE %", en: "ROE %", num: true },
+          { key: "roic", ar: "ROIC %", en: "ROIC %", num: true },
+          { key: "nm", ar: "هامش صافي", en: "Net Margin", num: true },
+          { key: "dy", ar: "التوزيعات", en: "Yield", num: true },
+          { key: "ni5y", ar: "نمو 5س", en: "5Y NI", num: true },
+          { key: "debtToMcap", ar: "الديون/السوقية", en: "Debt/Mcap", num: true, ascDefault: true },
+          { key: null, ar: "مقارنة", en: "Compare", num: false },
+        ];
+
+        const tw = el("div", "fin-table-wrap");
+        const tbl = el("table", "fin-table fin-sec-table");
+        const thead = el("thead");
+        const hr = el("tr");
+        for (let i = 0; i < COLS.length; i += 1) {
+          const c = COLS[i];
+          const th = el("th", (c.num ? "num " : "") + (c.key ? "fscr-sortable" : "") + (sKey === c.key ? " is-sorted" : ""));
+          th.textContent = (isAr() ? c.ar : c.en) + (sKey === c.key ? (ui.sectorSortDir === "asc" ? " ▲" : " ▼") : "");
+          if (c.key) {
+            th.addEventListener("click", function () {
+              if (ui.sectorSortBy === c.key) ui.sectorSortDir = ui.sectorSortDir === "desc" ? "asc" : "desc";
+              else { ui.sectorSortBy = c.key; ui.sectorSortDir = c.ascDefault ? "asc" : "desc"; }
+              render();
+            });
+          }
+          hr.appendChild(th);
+        }
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+
+        const tbody = el("tbody");
+        for (let i = 0; i < sortedPeers.length; i += 1) {
+          const r = sortedPeers[i];
+          const isCur = r.s === data.symbol;
+          const tr = el("tr", "fin-sec-row" + (isCur ? " is-current" : ""));
+
+          // Rank
+          const tdRk = el("td", "num fin-muted-val");
+          tdRk.appendChild(ltr(String(i + 1)));
+          tr.appendChild(tdRk);
+
+          // Company cell (click opens that company's full financials)
+          const tdCo = el("td", "fin-sticky-col fin-sec-co-cell");
+          const coBtn = el("button", "fin-sec-co-btn");
+          coBtn.type = "button";
+          coBtn.appendChild(el("strong", "num", r.s));
+          coBtn.appendChild(el("span", "", isAr() ? r.n : r.ne));
+          if (isCur) coBtn.appendChild(el("span", "fin-sec-cur-tag", L("الحالي", "Current")));
+          coBtn.addEventListener("click", function () {
+            if (!isCur && ctx.onSelectSymbol) ctx.onSelectSymbol(r.s, r.m);
+          });
+          tdCo.appendChild(coBtn);
+          tr.appendChild(tdCo);
+
+          // Score
+          const sg = window.ZGMarketFundamentals ? window.ZGMarketFundamentals.scoreGrade(r.score) : { grade: "", cls: "" };
+          const tdSc = el("td", "num");
+          const scP = el("span", "fin-status-pill fscr-score-pill " + sg.cls);
+          scP.appendChild(ltr(r.score + " " + sg.grade));
+          tdSc.appendChild(scP);
+          tr.appendChild(tdSc);
+
+          // Market Cap
+          const tdMc = el("td", "num");
+          tdMc.appendChild(ltr(fmtMcap(r.mcap)));
+          tr.appendChild(tdMc);
+
+          // Price
+          const tdPr = el("td", "num");
+          tdPr.appendChild(ltr(r.p !== null ? Number(r.p).toFixed(2) : "—"));
+          tr.appendChild(tdPr);
+
+          // Heatmap cells helper
+          const addHmCell = function (val, txt, q, higherBetter, positiveOnly) {
+            const hc = heatClassFor(val, q, higherBetter, positiveOnly);
+            const td = el("td", "num" + (hc ? " " + hc : ""));
+            if (txt === "—") td.textContent = "—";
+            else td.appendChild(ltr(txt));
+            tr.appendChild(td);
+          };
+
+          addHmCell(r.pe, r.pe > 0 ? (r.pe.toFixed(1) + "x") : "—", qPe, false, true);
+          addHmCell(r.pb, r.pb > 0 ? (r.pb.toFixed(2) + "x") : "—", qPb, false, true);
+          addHmCell(r.roe, r.roe !== null ? (r.roe.toFixed(1) + "%") : "—", qRoe, true, false);
+          addHmCell(r.roic, r.roic !== null ? (r.roic.toFixed(1) + "%") : "—", qRoic, true, false);
+          addHmCell(r.nm, r.nm !== null ? (r.nm.toFixed(1) + "%") : "—", qNm, true, false);
+          addHmCell(r.dy, r.dy > 0 ? (r.dy.toFixed(2) + "%") : "—", qDy, true, true);
+          addHmCell(r.ni5y, r.ni5y !== null ? ((r.ni5y > 0 ? "+" : "") + r.ni5y.toFixed(1) + "%") : "—", qNi5, true, false);
+          if (r.type === "bank" || r.type === "insurance") {
+            const tdFin = el("td", "num fin-muted-val", L("مالي", "Fin."));
+            tr.appendChild(tdFin);
+          } else {
+            addHmCell(r.debtToMcap, r.debtToMcap !== null ? (r.debtToMcap.toFixed(1) + "%") : "—", qDm, false, false);
+          }
+
+          // Compare Head-to-Head button
+          const tdAct = el("td", "fscr-act-cell");
+          if (!isCur) {
+            const cmpB = el("button", "fscr-act-btn is-primary", L("قارن ⇄", "Compare ⇄"));
+            cmpB.type = "button";
+            cmpB.addEventListener("click", function () {
+              ui.compareMode = "peer";
+              loadPeer({ s: r.s, m: r.m });
+            });
+            tdAct.appendChild(cmpB);
+          } else {
+            tdAct.appendChild(el("span", "fin-muted-val", "—"));
+          }
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+
+        // Sector Median Footer Row
+        const tfoot = el("tfoot");
+        const fr = el("tr", "fin-sec-median-row");
+        fr.appendChild(el("td", "num", "—"));
+        fr.appendChild(el("td", "fin-sticky-col", L("وسيط القطاع (Median)", "Sector Median")));
+        const medSc = quartileBounds(peersList.map(function (r) { return r.score; }));
+        fr.appendChild(el("td", "num", medSc ? Math.round(medSc.q50) + "/100" : "—"));
+        fr.appendChild(el("td", "num", "—"));
+        fr.appendChild(el("td", "num", "—"));
+        fr.appendChild(el("td", "num", qPe ? qPe.q50.toFixed(1) + "x" : "—"));
+        fr.appendChild(el("td", "num", qPb ? qPb.q50.toFixed(2) + "x" : "—"));
+        fr.appendChild(el("td", "num", qRoe ? qRoe.q50.toFixed(1) + "%" : "—"));
+        fr.appendChild(el("td", "num", qRoic ? qRoic.q50.toFixed(1) + "%" : "—"));
+        fr.appendChild(el("td", "num", qNm ? qNm.q50.toFixed(1) + "%" : "—"));
+        fr.appendChild(el("td", "num", qDy ? qDy.q50.toFixed(2) + "%" : "—"));
+        fr.appendChild(el("td", "num", qNi5 ? (qNi5.q50 > 0 ? "+" : "") + qNi5.q50.toFixed(1) + "%" : "—"));
+        fr.appendChild(el("td", "num", qDm ? qDm.q50.toFixed(1) + "%" : "—"));
+        fr.appendChild(el("td", "", ""));
+        tfoot.appendChild(fr);
+        tbl.appendChild(tfoot);
+
+        tw.appendChild(tbl);
+        matCard.appendChild(tw);
+        root.appendChild(matCard);
+        return root;
+      }
+
+      // =====================================================================
+      // MODE B: HEAD-TO-HEAD DEEP PEER COMPARE (مقارنة ثنائية مفصّلة)
+      // =====================================================================
+      const curSec = curRec && (curRec.sec || curRec.sece);
       const pickerCard = el("section", "fin-card");
       pickerCard.appendChild(el("h3", "fin-card-title", L("المقارنة المالية المباشرة مع سهم منافس (Peer Comparison)", "Head-to-Head Peer Financial Comparison")));
 
@@ -2026,6 +2426,14 @@
         actions.appendChild(pricePill);
       }
 
+      if (ctx.onOpenScreener) {
+        const scrBtn = el("button", "icon-text-btn", "");
+        scrBtn.type = "button";
+        scrBtn.appendChild(el("span", "", L("الماسح المالي الذكي", "Fundamental Screener")));
+        scrBtn.addEventListener("click", function () { ctx.onOpenScreener(); });
+        actions.appendChild(scrBtn);
+      }
+
       const pickBtn = el("button", "icon-text-btn", "");
       pickBtn.type = "button";
       pickBtn.appendChild(el("span", "", L("تبديل السهم (/)", "Switch Stock (/)")));
@@ -2058,7 +2466,7 @@
         ["statements", L("القوائم المالية منذ الإدراج", "Full Statements")],
         ["quality", L("الجودة والملاءة والشرعية", "Quality, DuPont & Shariah")],
         ["dividends", L("التوزيعات والمنح (DRIP)", "Dividends & DRIP")],
-        ["compare", L("مقارنة مع منافس", "Peer Compare")],
+        ["compare", L("القطاع والمنافسون", "Sector & Peers")],
       ];
       for (let i = 0; i < tabs.length; i += 1) {
         const key = tabs[i][0];

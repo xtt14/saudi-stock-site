@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=55" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=34">
+  <link rel="preload" href="static/dist/app.min.js?v=56" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=35">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -283,6 +283,10 @@
             </button>
             <button id="fin-open-btn" type="button" class="dd-item" title="التحليل المالي الكامل منذ الإدراج (Alt+F)">
               <span class="dd-item-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.6"/><rect x="12" y="8" width="3" height="10" rx="0.6"/><rect x="17" y="5" width="3" height="13" rx="0.6"/></svg><span data-i18n="finMenuItem">التحليل المالي الكامل (منذ الإدراج)</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="fund-screener-open-btn" type="button" class="dd-item" title="الماسح المالي الذكي لجميع شركات السوق">
+              <span class="dd-item-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"/></svg><span data-i18n="fundScreenerBtn">الماسح المالي الذكي (استراتيجيات تاسي)</span></span>
               <span class="dd-check"></span>
             </button>
             <button id="season-open-btn" type="button" class="dd-item" title="تحليل الموسمية والأداء التاريخي">
@@ -2559,6 +2563,7 @@
           <div class="seg-group" role="tablist" aria-label="Screener View">
             <button type="button" class="seg-btn active" data-scr-view="heatmap" data-i18n="scrTabHeatmap">الخريطة الحرارية</button>
             <button type="button" class="seg-btn" data-scr-view="table" data-i18n="scrTabTable">جدول الماسح الفني</button>
+            <button type="button" class="seg-btn" data-scr-view="fundamental" data-i18n="scrTabFundamental">الماسح المالي الذكي</button>
           </div>
           <button id="screener-close-btn" type="button" class="icon-only-btn icon-close-btn" aria-label="Close">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -2566,7 +2571,7 @@
         </div>
       </div>
 
-      <div class="scr-toolbar">
+      <div id="scr-tech-toolbar" class="scr-toolbar">
         <select id="scr-market" class="ctrl-select" aria-label="Screener Market">
           <option value="saudi" data-i18n="mktSaudi">تاسي</option>
           <option value="us" data-i18n="mktUs">أمريكي</option>
@@ -2611,6 +2616,8 @@
           <tbody id="scr-table-body"></tbody>
         </table>
       </div>
+
+      <div id="scr-fund-wrap" class="scr-body fscr-modal-body hidden"></div>
     </div>
   </div>
 
@@ -2651,6 +2658,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=55"></script>
+  <script defer src="static/dist/app.min.js?v=56"></script>
 </body>
 </html>

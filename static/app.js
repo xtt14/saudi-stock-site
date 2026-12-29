@@ -819,8 +819,10 @@
     rpLogBtn: document.getElementById("rp-log-btn"),
     // Screener & Heatmap Modal
     screenerOpenBtn: document.getElementById("screener-open-btn"),
+    fundScreenerOpenBtn: document.getElementById("fund-screener-open-btn"),
     screenerBackdrop: document.getElementById("screener-modal-backdrop"),
     screenerCloseBtn: document.getElementById("screener-close-btn"),
+    scrTechToolbar: document.getElementById("scr-tech-toolbar"),
     scrMarket: document.getElementById("scr-market"),
     scrSearch: document.getElementById("scr-search"),
     scrFilterChips: document.getElementById("scr-filter-chips"),
@@ -830,6 +832,7 @@
     scrHeatmapGrid: document.getElementById("scr-heatmap-grid"),
     scrTableWrap: document.getElementById("scr-table-wrap"),
     scrTableBody: document.getElementById("scr-table-body"),
+    scrFundWrap: document.getElementById("scr-fund-wrap"),
     // Seasonality Modal
     seasonOpenBtn: document.getElementById("season-open-btn"),
     seasonBackdrop: document.getElementById("season-modal-backdrop"),
@@ -7920,19 +7923,64 @@
     selectItem(freeItem);
   }
 
+  function ensureFundamentalScreener() {
+    if (state.fundScreenerCtrl) return state.fundScreenerCtrl;
+    if (!window.ZGFundamentalScreener || !els.scrFundWrap) return null;
+    const selectStockByCode = function (sym, mkt, openFin) {
+      const code = String(sym || "").trim().toUpperCase();
+      if (!code) return;
+      closeScreenerModal();
+      const found = state.allSymbolItems.find(function (it) { return it.s === code; });
+      if (found) {
+        state.wlTab = found.m === "saudi" ? "saudi" : found.m === "us" ? "us" : "global_crypto";
+        syncWlTabs();
+        applyFilters();
+        const idx = state.filtered.findIndex(function (it) { return it.s === code; });
+        if (idx >= 0) selectItem(state.filtered[idx], idx);
+        else {
+          const tf = found.tfs && found.tfs.indexOf("1d") !== -1 ? "1d" : ((found.tfs && found.tfs[0]) || "1d");
+          selectItem(Object.assign({ id: "free_" + found.s + "_" + tf, tf: tf, isFreeAsset: true }, found), -1);
+        }
+      } else {
+        selectItem({ id: "free_" + code + "_1d", s: code, n: code, m: mkt || (/^\d{4,6}$/.test(code) ? "saudi" : "us"), tf: "1d", isFreeAsset: true }, -1);
+      }
+      setWorkspaceMode(openFin ? "financials" : "chart");
+    };
+    state.fundScreenerCtrl = window.ZGFundamentalScreener.create({
+      container: els.scrFundWrap,
+      getLang: function () { return state.lang; },
+      getSymbols: function () { return state.allSymbolItems || []; },
+      onOpenFinancials: function (sym, mkt) { selectStockByCode(sym, mkt, true); },
+      onOpenChart: function (sym, mkt) { selectStockByCode(sym, mkt, false); },
+    });
+    return state.fundScreenerCtrl;
+  }
+
   function renderScreenerContent() {
     if (!els.scrHeatmapGrid || !els.scrTableBody) return;
     const t = tr();
     const scr = state.screener;
-    const rows = getScreenerFilteredItems();
+    const isFund = scr.view === "fundamental";
 
+    if (els.scrTechToolbar) els.scrTechToolbar.classList.toggle("hidden", isFund);
+    if (els.scrScanNote) els.scrScanNote.classList.toggle("hidden", isFund);
     if (els.scrHeatmapWrap) els.scrHeatmapWrap.classList.toggle("hidden", scr.view !== "heatmap");
     if (els.scrTableWrap) els.scrTableWrap.classList.toggle("hidden", scr.view !== "table");
+    if (els.scrFundWrap) els.scrFundWrap.classList.toggle("hidden", !isFund);
 
     const viewBtns = document.querySelectorAll("button[data-scr-view]");
     for (let i = 0; i < viewBtns.length; i += 1) {
       viewBtns[i].classList.toggle("active", viewBtns[i].dataset.scrView === scr.view);
     }
+
+    if (isFund) {
+      const fCtrl = ensureFundamentalScreener();
+      const targetMkt = (scr.market === "us" || (state.selectedItem && state.selectedItem.m === "us")) ? "us" : "saudi";
+      if (fCtrl) fCtrl.open(targetMkt);
+      return;
+    }
+
+    const rows = getScreenerFilteredItems();
 
     if (scr.view === "heatmap") {
       clearNode(els.scrHeatmapGrid);
@@ -8141,9 +8189,10 @@
     renderScreenerContent();
   }
 
-  function openScreenerModal() {
+  function openScreenerModal(initialView) {
     if (!els.screenerBackdrop) return;
     closeAllDropdowns(null);
+    if (initialView) state.screener.view = initialView;
     if (els.scrMarket) els.scrMarket.value = state.screener.market;
     renderScreenerContent();
     els.screenerBackdrop.classList.remove("hidden");
@@ -8187,6 +8236,7 @@
       },
       onBackToChart: function () { setWorkspaceMode("chart"); },
       onOpenQuickSearch: function () { openQuickSearch(""); },
+      onOpenScreener: function () { openScreenerModal("fundamental"); },
     });
     return state.finController;
   }
@@ -11400,6 +11450,12 @@
       els.screenerOpenBtn.addEventListener("click", function () {
         closeAllDropdowns(null);
         openScreenerModal();
+      });
+    }
+    if (els.fundScreenerOpenBtn) {
+      els.fundScreenerOpenBtn.addEventListener("click", function () {
+        closeAllDropdowns(null);
+        openScreenerModal("fundamental");
       });
     }
     if (els.screenerCloseBtn) els.screenerCloseBtn.addEventListener("click", closeScreenerModal);
