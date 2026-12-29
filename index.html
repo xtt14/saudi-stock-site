@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=52" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=31">
+  <link rel="preload" href="static/dist/app.min.js?v=53" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=32">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -832,35 +832,35 @@
             </div>
 
             <div id="chart-box" class="chart-box"></div>
+
+            <div id="rsi-pane" class="sub-pane hidden" aria-label="RSI">
+              <div class="subpane-resizer" data-subpane="rsi" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
+              <span id="rsi-pane-tag" class="sub-pane-tag">RSI (14)</span>
+              <div id="rsi-box" class="sub-box"></div>
+            </div>
+
+            <div id="macd-pane" class="sub-pane hidden" aria-label="MACD">
+              <div class="subpane-resizer" data-subpane="macd" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
+              <span id="macd-pane-tag" class="sub-pane-tag">MACD (12, 26, 9)</span>
+              <div id="macd-box" class="sub-box"></div>
+            </div>
+
+            <div id="stoch-pane" class="sub-pane hidden" aria-label="Stochastic">
+              <div class="subpane-resizer" data-subpane="stoch" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
+              <span id="stoch-pane-tag" class="sub-pane-tag">Stoch (14, 3, 3)</span>
+              <div id="stoch-box" class="sub-box"></div>
+            </div>
+
+            <div id="atr-pane" class="sub-pane hidden" aria-label="ATR">
+              <div class="subpane-resizer" data-subpane="atr" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
+              <span id="atr-pane-tag" class="sub-pane-tag">ATR (14)</span>
+              <div id="atr-box" class="sub-box"></div>
+            </div>
           </div>
 
           <div id="mc-pane-1" class="mc-pane hidden" data-mc-idx="1"></div>
           <div id="mc-pane-2" class="mc-pane hidden" data-mc-idx="2"></div>
           <div id="mc-pane-3" class="mc-pane hidden" data-mc-idx="3"></div>
-        </div>
-
-        <div id="rsi-pane" class="sub-pane hidden" aria-label="RSI">
-          <div class="subpane-resizer" data-subpane="rsi" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
-          <span id="rsi-pane-tag" class="sub-pane-tag">RSI (14)</span>
-          <div id="rsi-box" class="sub-box"></div>
-        </div>
-
-        <div id="macd-pane" class="sub-pane hidden" aria-label="MACD">
-          <div class="subpane-resizer" data-subpane="macd" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
-          <span id="macd-pane-tag" class="sub-pane-tag">MACD (12, 26, 9)</span>
-          <div id="macd-box" class="sub-box"></div>
-        </div>
-
-        <div id="stoch-pane" class="sub-pane hidden" aria-label="Stochastic">
-          <div class="subpane-resizer" data-subpane="stoch" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
-          <span id="stoch-pane-tag" class="sub-pane-tag">Stoch (14, 3, 3)</span>
-          <div id="stoch-box" class="sub-box"></div>
-        </div>
-
-        <div id="atr-pane" class="sub-pane hidden" aria-label="ATR">
-          <div class="subpane-resizer" data-subpane="atr" role="separator" aria-orientation="horizontal" title="اسحب لتغيير ارتفاع المؤشر"></div>
-          <span id="atr-pane-tag" class="sub-pane-tag">ATR (14)</span>
-          <div id="atr-box" class="sub-box"></div>
         </div>
 
         <!-- Bottom Historical Range & Scale Strip (TradingView-Style) -->
@@ -2629,6 +2629,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=52"></script>
+  <script defer src="static/dist/app.min.js?v=53"></script>
 </body>
 </html>

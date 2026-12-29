@@ -3307,9 +3307,6 @@
       if (dm && typeof dm.getStateSnapshot === "function") {
         syncDrawingUI(dm.getStateSnapshot());
       }
-      if (state.layoutCount > 1 && (state.indicators.rsi || state.indicators.macd || state.indicators.stoch || state.indicators.atr)) {
-        renderSubChartsForActiveSource();
-      }
     }
   }
 
@@ -4815,6 +4812,9 @@
         timeScale: { borderColor: opts.timeScale.borderColor, rightOffset: cs.rightOffset, barSpacing: cs.barSpacing, visible: false },
       });
     }
+    if (typeof applyThemeToMcSubCharts === "function") {
+      applyThemeToMcSubCharts(opts, cs);
+    }
     if (state.drawingManager) {
       broadcastDrawRiskConfig({ capital: cs.riskCapital, riskPct: cs.riskPct });
       broadcastGlobalDrawConfig();
@@ -5034,6 +5034,7 @@
     if (state.macdChart) state.macdChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
     if (state.stochChart) state.stochChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
     if (state.atrChart) state.atrChart.applyOptions(Object.assign({}, opts, { rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0 } }));
+    applyThemeToMcSubCharts(opts, state.chartSettings);
 
     if (state.selectedItem) renderChart(state.selectedItem);
     refreshMultiCharts(true);
@@ -5042,13 +5043,36 @@
     syncSegGroup("cs-theme-pills", "data-cs-theme", next);
   }
 
-  function getSubChartSource() {
-    if (state.layoutCount > 1 && state.activeDrawPaneIdx >= 1 && state.activeDrawPaneIdx < state.layoutCount) {
-      const p = state.mcPanes[state.activeDrawPaneIdx];
-      if (p && p.chart && Array.isArray(p.candles) && p.candles.length) {
-        return { idx: p.idx, chart: p.chart, candles: p.candles, tf: p.renderedTf || p.tf || "1wk" };
+  const SUB_PANE_KINDS = ["rsi", "macd", "stoch", "atr"];
+
+  function getEffectiveSubPaneHeight(kind) {
+    const raw = Number((state.panelSizes && state.panelSizes.subH && state.panelSizes.subH[kind]) || 116);
+    if (state.layoutCount === 4) return Math.max(58, Math.min(raw, 72));
+    if (state.layoutCount > 1) return Math.max(70, Math.min(raw, 94));
+    return Math.max(70, raw);
+  }
+
+  function applyThemeToMcSubCharts(opts, cs) {
+    const cfg = cs || state.chartSettings;
+    for (let i = 1; i <= 3; i += 1) {
+      const p = state.mcPanes[i];
+      if (!p || !p.subCharts) continue;
+      for (let k = 0; k < SUB_PANE_KINDS.length; k += 1) {
+        const sc = p.subCharts[SUB_PANE_KINDS[k]];
+        if (!sc || !sc.chart) continue;
+        try {
+          sc.chart.applyOptions({
+            layout: opts.layout,
+            grid: opts.grid,
+            rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, mode: 0, minimumWidth: 56 },
+            timeScale: { borderColor: opts.timeScale.borderColor, rightOffset: cfg.rightOffset, barSpacing: cfg.barSpacing, visible: false },
+          });
+        } catch (_) {}
       }
     }
+  }
+
+  function getSubChartSource() {
     return { idx: 0, chart: state.chart, candles: state.currentCandles || [], tf: getActiveMainTf() };
   }
 
@@ -5070,12 +5094,11 @@
 
   function syncSubChartsRange(sourceChart, range) {
     if (state.syncingRange || !range) return;
-    const src = getSubChartSource();
     const isSubChart = sourceChart === state.rsiChart || sourceChart === state.macdChart || sourceChart === state.stochChart || sourceChart === state.atrChart;
-    if (!isSubChart && src.chart && sourceChart !== src.chart) return;
+    if (!isSubChart && state.chart && sourceChart !== state.chart) return;
     state.syncingRange = true;
     try {
-      if (src.chart && src.chart !== sourceChart) src.chart.timeScale().setVisibleLogicalRange(range);
+      if (state.chart && state.chart !== sourceChart) state.chart.timeScale().setVisibleLogicalRange(range);
       if (state.rsiChart && state.rsiChart !== sourceChart && state.indicators.rsi) state.rsiChart.timeScale().setVisibleLogicalRange(range);
       if (state.macdChart && state.macdChart !== sourceChart && state.indicators.macd) state.macdChart.timeScale().setVisibleLogicalRange(range);
       if (state.stochChart && state.stochChart !== sourceChart && state.indicators.stoch) state.stochChart.timeScale().setVisibleLogicalRange(range);
@@ -5085,21 +5108,296 @@
   }
 
   function syncSubChartsCrosshair(sourceIdx, param) {
-    const src = getSubChartSource();
-    if (src.idx !== sourceIdx) return;
+    if (sourceIdx !== 0) return;
     const subs = [];
     if (state.rsiChart && state.rsiSeries && state.indicators.rsi) subs.push({ c: state.rsiChart, s: state.rsiSeries });
     if (state.macdChart && state.macdSeries[1] && state.indicators.macd) subs.push({ c: state.macdChart, s: state.macdSeries[1] });
     if (state.stochChart && state.stochSeries[0] && state.indicators.stoch) subs.push({ c: state.stochChart, s: state.stochSeries[0] });
     if (state.atrChart && state.atrSeries && state.indicators.atr) subs.push({ c: state.atrChart, s: state.atrSeries });
     if (!subs.length) return;
-    const hasPoint = Boolean(param && param.time !== undefined && param.time !== null && param.point && param.point.x >= 0 && param.point.y >= 0);
+    const hasPoint = Boolean(param && param.time !== undefined && param.time !== null && (!param.point || (param.point.x >= 0 && param.point.y >= 0)));
     for (let i = 0; i < subs.length; i += 1) {
       try {
         if (!hasPoint) subs[i].c.clearCrosshairPosition();
         else subs[i].c.setCrosshairPosition(0, param.time, subs[i].s);
       } catch (_) {}
     }
+  }
+
+  function syncMcPaneSubChartsRange(pane, sourceChart, range) {
+    if (!pane || pane.syncingSubRange || !range) return;
+    pane.syncingSubRange = true;
+    try {
+      if (pane.chart && pane.chart !== sourceChart) pane.chart.timeScale().setVisibleLogicalRange(range);
+      if (pane.subCharts) {
+        for (let k = 0; k < SUB_PANE_KINDS.length; k += 1) {
+          const kind = SUB_PANE_KINDS[k];
+          const sc = pane.subCharts[kind];
+          if (sc && sc.chart && sc.chart !== sourceChart && state.indicators[kind] && sc.wrap && !sc.wrap.classList.contains("hidden")) {
+            sc.chart.timeScale().setVisibleLogicalRange(range);
+          }
+        }
+      }
+    } catch (_) {}
+    pane.syncingSubRange = false;
+  }
+
+  function syncMcPaneSubChartsCrosshair(pane, param) {
+    if (!pane || !pane.subCharts) return;
+    const subs = [];
+    for (let k = 0; k < SUB_PANE_KINDS.length; k += 1) {
+      const kind = SUB_PANE_KINDS[k];
+      const sc = pane.subCharts[kind];
+      if (!sc || !sc.chart || !state.indicators[kind] || !sc.wrap || sc.wrap.classList.contains("hidden")) continue;
+      const anchorSeries = kind === "macd" ? (sc.series && sc.series[1]) : (kind === "stoch" ? (sc.series && sc.series[0]) : sc.series);
+      if (anchorSeries) subs.push({ c: sc.chart, s: anchorSeries });
+    }
+    if (!subs.length) return;
+    const hasPoint = Boolean(param && param.time !== undefined && param.time !== null && (!param.point || (param.point.x >= 0 && param.point.y >= 0)));
+    for (let i = 0; i < subs.length; i += 1) {
+      try {
+        if (!hasPoint) subs[i].c.clearCrosshairPosition();
+        else subs[i].c.setCrosshairPosition(0, param.time, subs[i].s);
+      } catch (_) {}
+    }
+  }
+
+  function ensureMcSubChart(pane, kind) {
+    if (!pane || !pane.el || !window.LightweightCharts) return null;
+    if (!pane.subCharts) pane.subCharts = {};
+    if (pane.subCharts[kind]) return pane.subCharts[kind];
+
+    const wrap = document.createElement("div");
+    wrap.className = "mc-sub-pane hidden";
+    wrap.dataset.mcSub = kind;
+    wrap.style.height = getEffectiveSubPaneHeight(kind) + "px";
+
+    const tag = document.createElement("span");
+    tag.className = "sub-pane-tag";
+    wrap.appendChild(tag);
+
+    const box = document.createElement("div");
+    box.className = "sub-box";
+    wrap.appendChild(box);
+
+    // Keep consistent visual order inside each pane: rsi -> macd -> stoch -> atr
+    const orderIdx = SUB_PANE_KINDS.indexOf(kind);
+    let inserted = false;
+    const existing = pane.el.querySelectorAll(".mc-sub-pane");
+    for (let i = 0; i < existing.length; i += 1) {
+      if (SUB_PANE_KINDS.indexOf(existing[i].dataset.mcSub) > orderIdx) {
+        pane.el.insertBefore(wrap, existing[i]);
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted) pane.el.appendChild(wrap);
+
+    const opts = chartThemeOptions();
+    const chart = window.LightweightCharts.createChart(box, {
+      width: Math.max(160, box.clientWidth || pane.el.clientWidth || 300),
+      height: Math.max(54, getEffectiveSubPaneHeight(kind)),
+      layout: opts.layout,
+      grid: opts.grid,
+      rightPriceScale: { borderColor: opts.rightPriceScale.borderColor, autoScale: true, minimumWidth: 56 },
+      timeScale: { borderColor: opts.timeScale.borderColor, visible: false, rightOffset: state.chartSettings.rightOffset },
+      crosshair: { mode: 0 },
+    });
+
+    let series = null;
+    const priceLines = [];
+    if (kind === "rsi") {
+      series = window.ZGChart.addSeries(chart, "line", { color: "#ab47bc", lineWidth: 1.5, priceLineVisible: false });
+    } else if (kind === "macd") {
+      const hSr = window.ZGChart.addSeries(chart, "histogram", { priceLineVisible: false });
+      const mSr = window.ZGChart.addSeries(chart, "line", { color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
+      const sSr = window.ZGChart.addSeries(chart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
+      series = [hSr, mSr, sSr];
+    } else if (kind === "stoch") {
+      const kSr = window.ZGChart.addSeries(chart, "line", { color: "#2962ff", lineWidth: 1.5, priceLineVisible: false });
+      const dSr = window.ZGChart.addSeries(chart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
+      series = [kSr, dSr];
+    } else if (kind === "atr") {
+      series = window.ZGChart.addSeries(chart, "line", { color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false });
+    }
+
+    const sc = { kind: kind, wrap: wrap, tag: tag, box: box, chart: chart, series: series, priceLines: priceLines };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+      syncMcPaneSubChartsRange(pane, chart, range);
+    });
+    pane.subCharts[kind] = sc;
+    return sc;
+  }
+
+  function resizeMcPaneSubCharts(pane) {
+    if (!pane || !pane.el || pane.el.classList.contains("hidden")) return;
+    if (pane.chart && pane.bodyEl) {
+      const bw = pane.bodyEl.clientWidth;
+      const bh = pane.bodyEl.clientHeight;
+      if (bw > 60 && bh > 50) {
+        pane.chart.resize(bw, bh);
+        if (pane.drawingManager) pane.drawingManager.resize();
+      }
+    }
+    if (pane.subCharts) {
+      for (let k = 0; k < SUB_PANE_KINDS.length; k += 1) {
+        const kind = SUB_PANE_KINDS[k];
+        const sc = pane.subCharts[kind];
+        if (!sc || !sc.chart || !sc.wrap || sc.wrap.classList.contains("hidden")) continue;
+        const sw = sc.box.clientWidth;
+        const sh = sc.box.clientHeight;
+        if (sw > 60 && sh > 34) sc.chart.resize(sw, sh);
+      }
+    }
+  }
+
+  function renderMcPaneSubCharts(pane) {
+    if (!pane || !pane.el || pane.el.classList.contains("hidden")) return;
+    const ind = state.indicators;
+    const cfg = state.indCfg;
+    const TI = window.TechnicalIndicators;
+    const candles = Array.isArray(pane.candles) ? pane.candles : [];
+    const hasCandles = Boolean(TI && candles.length);
+
+    const setTagPill = function (tagEl, key, label, val, col) {
+      if (!tagEl) return;
+      clearNode(tagEl);
+      tagEl.appendChild(buildIndLegendPill(key, label, val, col, true));
+    };
+
+    const setKindVisibility = function (kind, show) {
+      if (pane.subCharts && pane.subCharts[kind] && pane.subCharts[kind].wrap) {
+        pane.subCharts[kind].wrap.classList.toggle("hidden", !show);
+        if (show) pane.subCharts[kind].wrap.style.height = getEffectiveSubPaneHeight(kind) + "px";
+      }
+    };
+
+    // 1. RSI
+    if (ind.rsi && hasCandles) {
+      const sc = ensureMcSubChart(pane, "rsi");
+      if (sc) {
+        sc.wrap.style.height = getEffectiveSubPaneHeight("rsi") + "px";
+        sc.wrap.classList.remove("hidden");
+        const rc = cfg.rsi || {};
+        const hidden = Boolean(state.hiddenIndicators.rsi);
+        sc.series.applyOptions({
+          color: rc.color || "#ab47bc",
+          lineWidth: Math.max(1, Math.min(5, Number(rc.lineWidth) || 1.5)),
+          lineStyle: maLineStyleToNum(rc.lineStyle),
+          visible: !hidden,
+        });
+        for (let i = 0; i < sc.priceLines.length; i += 1) {
+          try { sc.series.removePriceLine(sc.priceLines[i]); } catch (_) {}
+        }
+        sc.priceLines = hidden ? [] : [
+          sc.series.createPriceLine({ price: Number(rc.ob) || 70, color: rc.obColor || "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+          sc.series.createPriceLine({ price: Number(rc.os) || 30, color: rc.osColor || "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+        ];
+        const rsiRaw = TI.calcRSI(candles, rc.period);
+        sc.series.setData(padSubSeriesToCandles(candles, rsiRaw));
+        const lastRsi = rsiRaw.length ? rsiRaw[rsiRaw.length - 1].value.toFixed(1) : "";
+        setTagPill(sc.tag, "rsi", "RSI (" + (rc.period || 14) + ")", lastRsi, rc.color || "#ab47bc");
+      }
+    } else {
+      setKindVisibility("rsi", false);
+    }
+
+    // 2. MACD
+    if (ind.macd && hasCandles) {
+      const sc = ensureMcSubChart(pane, "macd");
+      if (sc) {
+        sc.wrap.style.height = getEffectiveSubPaneHeight("macd") + "px";
+        sc.wrap.classList.remove("hidden");
+        const mc = cfg.macd || {};
+        const hidden = Boolean(state.hiddenIndicators.macd);
+        const upCol = mc.histUpColor || "rgba(38, 166, 154, 0.72)";
+        const dnCol = mc.histDownColor || "rgba(239, 83, 80, 0.72)";
+        const m = TI.calcMACD(candles, mc.fast, mc.slow, mc.signal);
+        const coloredHist = m.hist.map(function (pt) {
+          return { time: pt.time, value: pt.value, color: pt.value >= 0 ? upCol : dnCol };
+        });
+        sc.series[0].applyOptions({ visible: !hidden });
+        sc.series[1].applyOptions({
+          color: mc.macdColor || "#2962ff",
+          lineWidth: Math.max(1, Math.min(5, Number(mc.macdWidth) || 1.5)),
+          lineStyle: maLineStyleToNum(mc.macdStyle),
+          visible: !hidden,
+        });
+        sc.series[2].applyOptions({
+          color: mc.signalColor || "#f59e0b",
+          lineWidth: Math.max(1, Math.min(5, Number(mc.signalWidth) || 1.5)),
+          lineStyle: maLineStyleToNum(mc.signalStyle),
+          visible: !hidden,
+        });
+        sc.series[0].setData(padSubSeriesToCandles(candles, coloredHist));
+        sc.series[1].setData(padSubSeriesToCandles(candles, m.macd));
+        sc.series[2].setData(padSubSeriesToCandles(candles, m.signal));
+        const lastM = m.macd.length ? fmtNum(m.macd[m.macd.length - 1].value) : "";
+        setTagPill(sc.tag, "macd", "MACD (" + mc.fast + ", " + mc.slow + ", " + mc.signal + ")", lastM, mc.macdColor || "#2962ff");
+      }
+    } else {
+      setKindVisibility("macd", false);
+    }
+
+    // 3. Stochastic
+    if (ind.stoch && hasCandles && typeof TI.calcStochastic === "function") {
+      const sc = ensureMcSubChart(pane, "stoch");
+      if (sc) {
+        sc.wrap.style.height = getEffectiveSubPaneHeight("stoch") + "px";
+        sc.wrap.classList.remove("hidden");
+        const stcCfg = cfg.stoch || {};
+        const hidden = Boolean(state.hiddenIndicators.stoch);
+        const lw = Math.max(1, Math.min(5, Number(stcCfg.lineWidth) || 1.5));
+        const ls = maLineStyleToNum(stcCfg.lineStyle);
+        sc.series[0].applyOptions({ color: stcCfg.kColor || "#2962ff", lineWidth: lw, lineStyle: ls, visible: !hidden });
+        sc.series[1].applyOptions({ color: stcCfg.dColor || "#f59e0b", lineWidth: lw, lineStyle: ls, visible: !hidden });
+        for (let i = 0; i < sc.priceLines.length; i += 1) {
+          try { sc.series[0].removePriceLine(sc.priceLines[i]); } catch (_) {}
+        }
+        sc.priceLines = hidden ? [] : [
+          sc.series[0].createPriceLine({ price: Number(stcCfg.ob) || 80, color: "#ef5350", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+          sc.series[0].createPriceLine({ price: Number(stcCfg.os) || 20, color: "#26a69a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }),
+        ];
+        const stc = TI.calcStochastic(candles, stcCfg.k, stcCfg.smoothK, stcCfg.d);
+        sc.series[0].setData(padSubSeriesToCandles(candles, stc.k));
+        sc.series[1].setData(padSubSeriesToCandles(candles, stc.d));
+        const lastK = stc.k.length ? stc.k[stc.k.length - 1].value.toFixed(1) : "";
+        setTagPill(sc.tag, "stoch", "Stoch (" + stcCfg.k + ", " + stcCfg.smoothK + ", " + stcCfg.d + ")", lastK, stcCfg.kColor || "#2962ff");
+      }
+    } else {
+      setKindVisibility("stoch", false);
+    }
+
+    // 4. ATR
+    if (ind.atr && hasCandles && typeof TI.calcATR === "function") {
+      const sc = ensureMcSubChart(pane, "atr");
+      if (sc) {
+        sc.wrap.style.height = getEffectiveSubPaneHeight("atr") + "px";
+        sc.wrap.classList.remove("hidden");
+        const ac = cfg.atr || {};
+        const hidden = Boolean(state.hiddenIndicators.atr);
+        sc.series.applyOptions({
+          color: ac.color || "#f59e0b",
+          lineWidth: Math.max(1, Math.min(5, Number(ac.lineWidth) || 1.5)),
+          lineStyle: maLineStyleToNum(ac.lineStyle),
+          visible: !hidden,
+        });
+        const atrRaw = TI.calcATR(candles, ac.period);
+        sc.series.setData(padSubSeriesToCandles(candles, atrRaw));
+        const lastAtr = atrRaw.length ? fmtNum(atrRaw[atrRaw.length - 1].value) : "";
+        setTagPill(sc.tag, "atr", "ATR (" + (ac.period || 14) + ")", lastAtr, ac.color || "#f59e0b");
+      }
+    } else {
+      setKindVisibility("atr", false);
+    }
+
+    window.requestAnimationFrame(function () {
+      resizeMcPaneSubCharts(pane);
+      if (pane.chart) {
+        const range = pane.chart.timeScale().getVisibleLogicalRange();
+        syncMcPaneSubChartsRange(pane, pane.chart, range);
+      }
+    });
   }
 
   function ensureChart() {
@@ -5190,7 +5488,7 @@
         if (state.chart) {
           const cw = els.chartBox.clientWidth;
           const ch = els.chartBox.clientHeight;
-          if (cw > 100 && ch > 100) {
+          if (cw > 60 && ch > 50) {
             state.chart.resize(cw, ch);
             if (state.drawingManager) state.drawingManager.resize();
           }
@@ -5198,22 +5496,22 @@
         if (state.rsiChart && !els.rsiPane.classList.contains("hidden")) {
           const rw = els.rsiBox.clientWidth;
           const rh = els.rsiBox.clientHeight;
-          if (rw > 100 && rh > 40) state.rsiChart.resize(rw, rh);
+          if (rw > 60 && rh > 34) state.rsiChart.resize(rw, rh);
         }
         if (state.macdChart && !els.macdPane.classList.contains("hidden")) {
           const mw = els.macdBox.clientWidth;
           const mh = els.macdBox.clientHeight;
-          if (mw > 100 && mh > 40) state.macdChart.resize(mw, mh);
+          if (mw > 60 && mh > 34) state.macdChart.resize(mw, mh);
         }
         if (state.stochChart && els.stochPane && !els.stochPane.classList.contains("hidden")) {
           const sw = els.stochBox.clientWidth;
           const sh = els.stochBox.clientHeight;
-          if (sw > 100 && sh > 40) state.stochChart.resize(sw, sh);
+          if (sw > 60 && sh > 34) state.stochChart.resize(sw, sh);
         }
         if (state.atrChart && els.atrPane && !els.atrPane.classList.contains("hidden")) {
           const aw = els.atrBox.clientWidth;
           const ah = els.atrBox.clientHeight;
-          if (aw > 100 && ah > 40) state.atrChart.resize(aw, ah);
+          if (aw > 60 && ah > 34) state.atrChart.resize(aw, ah);
         }
         resizeMcPanes();
       });
@@ -5360,13 +5658,13 @@
 
       const targets = [];
       if (sourceIdx !== 0 && state.chart && state.candleSeries && state.currentCandles.length) {
-        targets.push({ chart: state.chart, series: state.candleSeries, candles: state.currentCandles, sym: mainSym, tf: mainTf });
+        targets.push({ idx: 0, pane: null, chart: state.chart, series: state.candleSeries, candles: state.currentCandles, sym: mainSym, tf: mainTf });
       }
       for (let i = 1; i < state.layoutCount; i += 1) {
         if (i === sourceIdx) continue;
         const p = state.mcPanes[i];
         if (p && p.chart && p.series && p.el && !p.el.classList.contains("hidden") && Array.isArray(p.candles) && p.candles.length) {
-          targets.push({ chart: p.chart, series: p.series, candles: p.candles, sym: p.renderedSymbol || p.symbol || mainSym, tf: p.renderedTf || p.tf || "1wk" });
+          targets.push({ idx: i, pane: p, chart: p.chart, series: p.series, candles: p.candles, sym: p.renderedSymbol || p.symbol || mainSym, tf: p.renderedTf || p.tf || "1wk" });
         }
       }
       if (!targets.length) return;
@@ -5375,6 +5673,8 @@
       if (!hasPoint) {
         for (let i = 0; i < targets.length; i += 1) {
           try { targets[i].chart.clearCrosshairPosition(); } catch (_) {}
+          if (targets[i].idx === 0) syncSubChartsCrosshair(0, null);
+          else syncMcPaneSubChartsCrosshair(targets[i].pane, null);
         }
         return;
       }
@@ -5396,6 +5696,8 @@
         try {
           tg.chart.setCrosshairPosition(syncPrice, matched.time, tg.series);
         } catch (_) {}
+        if (tg.idx === 0) syncSubChartsCrosshair(0, { time: matched.time });
+        else syncMcPaneSubChartsCrosshair(tg.pane, { time: matched.time });
       }
     } finally {
       state.syncingCrosshair = false;
@@ -5433,13 +5735,8 @@
   function resizeMcPanes() {
     for (let i = 1; i <= 3; i += 1) {
       const pane = state.mcPanes[i];
-      if (!pane || !pane.chart || !pane.el || pane.el.classList.contains("hidden") || !pane.bodyEl) continue;
-      const w = pane.bodyEl.clientWidth;
-      const h = pane.bodyEl.clientHeight;
-      if (w > 60 && h > 60) {
-        pane.chart.resize(w, h);
-        if (pane.drawingManager) pane.drawingManager.resize();
-      }
+      if (!pane || !pane.el || pane.el.classList.contains("hidden")) continue;
+      resizeMcPaneSubCharts(pane);
     }
   }
 
@@ -5639,10 +5936,10 @@
       buildMcSeries(pane);
       pane.chart.subscribeCrosshairMove(function (param) {
         syncCrosshairFrom(pane.idx, param);
-        syncSubChartsCrosshair(pane.idx, param);
+        syncMcPaneSubChartsCrosshair(pane, param);
       });
       pane.chart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
-        syncSubChartsRange(pane.chart, range);
+        syncMcPaneSubChartsRange(pane, pane.chart, range);
       });
       pane.el.addEventListener("pointerdown", function () {
         setActiveDrawingPane(pane.idx);
@@ -5943,9 +6240,7 @@
     if (pane.drawingManager) {
       pane.drawingManager.setContext(activeSym + "_" + pane.tf, candles);
     }
-    if (pane.idx === state.activeDrawPaneIdx && (state.indicators.rsi || state.indicators.macd || state.indicators.stoch || state.indicators.atr)) {
-      renderSubChartsForActiveSource();
-    }
+    renderMcPaneSubCharts(pane);
   }
 
   function refreshMultiCharts(styleUpdated) {
@@ -5983,17 +6278,18 @@
 
     syncLayoutUI();
     setActiveDrawingPane(state.activeDrawPaneIdx < n ? state.activeDrawPaneIdx : 0);
-    applyMultiChartGridTracks();
+    applyPanelSizes();
     window.requestAnimationFrame(function () {
       if (state.chart) {
         const cw = els.chartBox.clientWidth;
         const ch = els.chartBox.clientHeight;
-        if (cw > 80 && ch > 80) state.chart.resize(cw, ch);
+        if (cw > 60 && ch > 50) state.chart.resize(cw, ch);
         fitChartPriceScale(state.chart, true);
         if (state.drawingManager) state.drawingManager.resize();
       }
+      renderSubChartsForActiveSource();
       refreshMultiCharts(false);
-      window.requestAnimationFrame(resizeMcPanes);
+      window.requestAnimationFrame(resizeAllCharts);
     });
   }
 
@@ -6005,13 +6301,13 @@
       if (state.chart && els.chartBox) {
         const cw = els.chartBox.clientWidth;
         const ch = els.chartBox.clientHeight;
-        if (cw > 80 && ch > 80) state.chart.resize(cw, ch);
+        if (cw > 60 && ch > 50) state.chart.resize(cw, ch);
         if (state.drawingManager) state.drawingManager.resize();
       }
       if (state.rsiChart && els.rsiPane && !els.rsiPane.classList.contains("hidden")) {
         const rw = els.rsiBox.clientWidth;
         const rh = els.rsiBox.clientHeight;
-        if (rw > 80 && rh > 35) state.rsiChart.resize(rw, rh);
+        if (rw > 60 && rh > 34) state.rsiChart.resize(rw, rh);
       }
       if (state.macdChart && els.macdPane && !els.macdPane.classList.contains("hidden")) {
         const mw = els.macdBox.clientWidth;
@@ -6125,8 +6421,13 @@
     }
     const subMap = { rsi: els.rsiPane, macd: els.macdPane, stoch: els.stochPane, atr: els.atrPane };
     Object.keys(subMap).forEach(function (k) {
-      if (subMap[k] && ps.subH[k]) {
-        subMap[k].style.height = ps.subH[k] + "px";
+      const hPx = getEffectiveSubPaneHeight(k) + "px";
+      if (subMap[k]) subMap[k].style.height = hPx;
+      for (let i = 1; i <= 3; i += 1) {
+        const p = state.mcPanes[i];
+        if (p && p.subCharts && p.subCharts[k] && p.subCharts[k].wrap) {
+          p.subCharts[k].wrap.style.height = hPx;
+        }
       }
     });
     applyMultiChartGridTracks();
@@ -6805,16 +7106,16 @@
     const TI = window.TechnicalIndicators;
     const src = getSubChartSource();
     const candles = src.candles;
-    const tfSuffix = state.layoutCount > 1 && src.tf ? (" · " + tfLabel(src.tf)) : "";
 
     const setTagPill = function (tagEl, key, label, val, col) {
       if (!tagEl) return;
       clearNode(tagEl);
-      tagEl.appendChild(buildIndLegendPill(key, label + tfSuffix, val, col, true));
+      tagEl.appendChild(buildIndLegendPill(key, label, val, col, true));
     };
 
     els.rsiPane.classList.toggle("hidden", !ind.rsi);
     if (ind.rsi && TI && candles.length) {
+      els.rsiPane.style.height = getEffectiveSubPaneHeight("rsi") + "px";
       ensureRsiChart();
       const rc = cfg.rsi || {};
       const hidden = Boolean(state.hiddenIndicators.rsi);
@@ -6839,11 +7140,12 @@
       setTagPill(els.rsiPaneTag, "rsi", "RSI (" + (rc.period || 14) + ")", lastRsi, rc.color || "#ab47bc");
       const rw = els.rsiBox.clientWidth;
       const rh = els.rsiBox.clientHeight;
-      if (rw > 100 && rh > 40) state.rsiChart.resize(rw, rh);
+      if (rw > 60 && rh > 34) state.rsiChart.resize(rw, rh);
     }
 
     els.macdPane.classList.toggle("hidden", !ind.macd);
     if (ind.macd && TI && candles.length) {
+      els.macdPane.style.height = getEffectiveSubPaneHeight("macd") + "px";
       ensureMacdChart();
       const mc = cfg.macd || {};
       const hidden = Boolean(state.hiddenIndicators.macd);
@@ -6873,12 +7175,13 @@
       setTagPill(els.macdPaneTag, "macd", "MACD (" + mc.fast + ", " + mc.slow + ", " + mc.signal + ")", lastM, mc.macdColor || "#2962ff");
       const mw = els.macdBox.clientWidth;
       const mh = els.macdBox.clientHeight;
-      if (mw > 100 && mh > 40) state.macdChart.resize(mw, mh);
+      if (mw > 60 && mh > 34) state.macdChart.resize(mw, mh);
     }
 
     if (els.stochPane) {
       els.stochPane.classList.toggle("hidden", !ind.stoch);
       if (ind.stoch && TI && typeof TI.calcStochastic === "function" && candles.length) {
+        els.stochPane.style.height = getEffectiveSubPaneHeight("stoch") + "px";
         ensureStochChart();
         const sc = cfg.stoch || {};
         const hidden = Boolean(state.hiddenIndicators.stoch);
@@ -6902,13 +7205,14 @@
         setTagPill(els.stochPaneTag, "stoch", "Stoch (" + sc.k + ", " + sc.smoothK + ", " + sc.d + ")", lastK, sc.kColor || "#2962ff");
         const sw = els.stochBox.clientWidth;
         const sh = els.stochBox.clientHeight;
-        if (sw > 100 && sh > 40) state.stochChart.resize(sw, sh);
+        if (sw > 60 && sh > 34) state.stochChart.resize(sw, sh);
       }
     }
 
     if (els.atrPane) {
       els.atrPane.classList.toggle("hidden", !ind.atr);
       if (ind.atr && TI && typeof TI.calcATR === "function" && candles.length) {
+        els.atrPane.style.height = getEffectiveSubPaneHeight("atr") + "px";
         ensureAtrChart();
         const ac = cfg.atr || {};
         const hidden = Boolean(state.hiddenIndicators.atr);
@@ -6924,13 +7228,20 @@
         setTagPill(els.atrPaneTag, "atr", "ATR (" + (ac.period || 14) + ")", lastAtr, ac.color || "#f59e0b");
         const aw = els.atrBox.clientWidth;
         const ah = els.atrBox.clientHeight;
-        if (aw > 100 && ah > 40) state.atrChart.resize(aw, ah);
+        if (aw > 60 && ah > 34) state.atrChart.resize(aw, ah);
       }
     }
 
     if (src.chart) {
       const range = src.chart.timeScale().getVisibleLogicalRange();
       syncSubChartsRange(src.chart, range);
+    }
+
+    // Mirror indicator toggles, styles, and visibility onto every visible split pane's own sub-charts
+    if (state.layoutCount > 1) {
+      for (let i = 1; i < state.layoutCount; i += 1) {
+        renderMcPaneSubCharts(state.mcPanes[i]);
+      }
     }
   }
 
@@ -8896,14 +9207,16 @@
     const gridW = isSplit ? Math.round(gridRect.width * scale) : mainShot.width;
     const gridH = isSplit ? Math.round(gridRect.height * scale) : mainShot.height;
     const subShots = [
-      rsiShot ? { shot: rsiShot, tag: els.rsiPaneTag ? els.rsiPaneTag.textContent : "RSI" } : null,
-      macdShot ? { shot: macdShot, tag: els.macdPaneTag ? els.macdPaneTag.textContent : "MACD" } : null,
-      stochShot ? { shot: stochShot, tag: els.stochPaneTag ? els.stochPaneTag.textContent : "Stoch" } : null,
-      atrShot ? { shot: atrShot, tag: els.atrPaneTag ? els.atrPaneTag.textContent : "ATR" } : null,
+      rsiShot ? { shot: rsiShot, box: els.rsiBox, tag: els.rsiPaneTag ? els.rsiPaneTag.textContent : "RSI" } : null,
+      macdShot ? { shot: macdShot, box: els.macdBox, tag: els.macdPaneTag ? els.macdPaneTag.textContent : "MACD" } : null,
+      stochShot ? { shot: stochShot, box: els.stochBox, tag: els.stochPaneTag ? els.stochPaneTag.textContent : "Stoch" } : null,
+      atrShot ? { shot: atrShot, box: els.atrBox, tag: els.atrPaneTag ? els.atrPaneTag.textContent : "ATR" } : null,
     ].filter(Boolean);
 
     let subTotalH = 0;
-    for (let i = 0; i < subShots.length; i += 1) subTotalH += subShots[i].shot.height;
+    if (!isSplit) {
+      for (let i = 0; i < subShots.length; i += 1) subTotalH += subShots[i].shot.height;
+    }
 
     const totalW = Math.max(gridW, mainShot.width);
     const totalH = headerH + gridH + subTotalH;
@@ -8947,11 +9260,35 @@
       ctx.drawImage(dc, dx, dy, dw, dh);
     };
 
+    const drawNestedSubShot = function (shot, boxEl, tagTxt) {
+      if (!shot || !boxEl || !gridRect) return;
+      const sr = boxEl.getBoundingClientRect();
+      if (!(sr.width > 10 && sr.height > 10)) return;
+      const sx = Math.round((sr.left - gridRect.left) * scale);
+      const sy = headerH + Math.round((sr.top - gridRect.top) * scale);
+      const sw = Math.round(sr.width * scale);
+      const sh = Math.round(sr.height * scale);
+      ctx.drawImage(shot, sx, sy, sw, sh);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 0.5);
+      ctx.lineTo(sx + sw, sy + 0.5);
+      ctx.stroke();
+      if (tagTxt) {
+        ctx.font = "600 " + Math.round(10 * scale) + "px " + fontBase;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = textMuted;
+        ctx.fillText(tagTxt, sx + Math.round(8 * scale), sy + Math.round(4 * scale));
+      }
+    };
+
     if (!isSplit) {
       ctx.drawImage(mainShot, 0, headerH);
       drawOverlayCanvas(state.drawingManager, 0, headerH, mainShot.width, mainShot.height);
     } else {
-      // 1) Main chart pane (pane 0) at exact on-screen coordinates
+      // 1) Main chart pane (pane 0) + its own nested sub-charts at exact on-screen coordinates
       const mainPaneRect = els.mainChartPane ? els.mainChartPane.getBoundingClientRect() : mainBoxRect;
       const mx = Math.round((mainBoxRect.left - gridRect.left) * scale);
       const my = headerH + Math.round((mainBoxRect.top - gridRect.top) * scale);
@@ -8959,6 +9296,10 @@
       const mh = Math.round(mainBoxRect.height * scale);
       ctx.drawImage(mainShot, mx, my, mw, mh);
       drawOverlayCanvas(state.drawingManager, mx, my, mw, mh);
+
+      for (let i = 0; i < subShots.length; i += 1) {
+        drawNestedSubShot(subShots[i].shot, subShots[i].box, subShots[i].tag);
+      }
 
       // Draw crisp pane border + timeframe/OHLC label on main pane
       const mpx = Math.round((mainPaneRect.left - gridRect.left) * scale);
@@ -8974,6 +9315,7 @@
       const padY = Math.round(14 * scale);
       ctx.font = "700 " + Math.round(11.5 * scale) + "px " + fontBase;
       ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
       ctx.fillStyle = dark ? "#60a5fa" : "#2563eb";
       ctx.fillText(mainTfTxt, mpx + padX, mpy + padY);
       if (els.chartOhlc && els.chartOhlc.textContent) {
@@ -8983,7 +9325,7 @@
         ctx.fillText(els.chartOhlc.textContent, mpx + padX + tfW + Math.round(10 * scale), mpy + padY);
       }
 
-      // 2) Secondary split panes (1..3) at their exact on-screen coordinates
+      // 2) Secondary split panes (1..3) + each pane's own sub-charts at exact on-screen coordinates
       for (let i = 0; i < visiblePanes.length; i += 1) {
         const p = visiblePanes[i].pane;
         const shot = visiblePanes[i].shot;
@@ -9032,6 +9374,19 @@
         ctx.drawImage(shot, bx, by, bw, bh);
         drawOverlayCanvas(p.drawingManager, bx, by, bw, bh);
 
+        // Secondary pane's own nested RSI/MACD/Stoch/ATR sub-charts
+        if (p.subCharts) {
+          for (let k = 0; k < SUB_PANE_KINDS.length; k += 1) {
+            const kind = SUB_PANE_KINDS[k];
+            const sc = p.subCharts[kind];
+            if (!sc || !sc.chart || !sc.wrap || sc.wrap.classList.contains("hidden") || !state.indicators[kind]) continue;
+            try {
+              const pSubShot = sc.chart.takeScreenshot();
+              drawNestedSubShot(pSubShot, sc.box, sc.tag ? sc.tag.textContent : kind.toUpperCase());
+            } catch (_) {}
+          }
+        }
+
         // Crisp pane border
         ctx.strokeStyle = borderCol;
         ctx.lineWidth = Math.max(1, scale);
@@ -9039,25 +9394,27 @@
       }
     }
 
-    // 3) Sub-indicator panes (RSI, MACD, Stochastic, ATR) across full width
-    let y = headerH + gridH;
-    for (let i = 0; i < subShots.length; i += 1) {
-      const sh = subShots[i].shot;
-      ctx.strokeStyle = borderCol;
-      ctx.lineWidth = Math.max(1, scale);
-      ctx.beginPath();
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(totalW, y + 0.5);
-      ctx.stroke();
-      ctx.drawImage(sh, 0, y, totalW, sh.height);
-      if (subShots[i].tag) {
-        ctx.font = "600 " + Math.round(10.5 * scale) + "px " + fontBase;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillStyle = textMuted;
-        ctx.fillText(subShots[i].tag, Math.round(10 * scale), y + Math.round(6 * scale));
+    // 3) Full-width sub-indicator panes (single-chart mode only; split panes already drew their own nested sub-charts)
+    if (!isSplit) {
+      let y = headerH + gridH;
+      for (let i = 0; i < subShots.length; i += 1) {
+        const sh = subShots[i].shot;
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(totalW, y + 0.5);
+        ctx.stroke();
+        ctx.drawImage(sh, 0, y, totalW, sh.height);
+        if (subShots[i].tag) {
+          ctx.font = "600 " + Math.round(10.5 * scale) + "px " + fontBase;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillStyle = textMuted;
+          ctx.fillText(subShots[i].tag, Math.round(10 * scale), y + Math.round(6 * scale));
+        }
+        y += sh.height;
       }
-      y += sh.height;
     }
 
     const suffix = isSplit ? ("split" + (visiblePanes.length + 1)) : state.selectedItem.tf;
