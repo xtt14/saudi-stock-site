@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=53" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=32">
+  <link rel="preload" href="static/dist/app.min.js?v=54" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=33">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -105,6 +105,20 @@
           <span class="topbar-search-ph" data-i18n="topbarSearchPh">ابحث عن سهم أو رمز...</span>
           <kbd class="topbar-search-kbd">/</kbd>
         </button>
+
+        <span class="sep" aria-hidden="true"></span>
+
+        <!-- Workspace Mode Switcher: Chart vs Full Financials -->
+        <div class="mode-switch-group" role="tablist" aria-label="Workspace Mode">
+          <button id="mode-chart-btn" type="button" class="mode-switch-btn active" data-mode="chart" role="tab" aria-selected="true" title="الشارت والتحليل الفني">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M8 16v5"/><rect x="5.5" y="6" width="5" height="10" rx="1"/><path d="M16 4v4M16 15v5"/><rect x="13.5" y="8" width="5" height="7" rx="1"/></svg>
+            <span data-i18n="navChart">الشارت</span>
+          </button>
+          <button id="mode-financials-btn" type="button" class="mode-switch-btn" data-mode="financials" role="tab" aria-selected="false" title="التحليل المالي الكامل منذ الإدراج (Alt+F)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.6"/><rect x="12" y="8" width="3" height="10" rx="0.6"/><rect x="17" y="5" width="3" height="13" rx="0.6"/></svg>
+            <span data-i18n="navFinancials">المالي</span>
+          </button>
+        </div>
 
         <span class="sep" aria-hidden="true"></span>
 
@@ -265,6 +279,10 @@
             </button>
             <button id="screener-open-btn" type="button" class="dd-item" title="ماسح السوق والخريطة الحرارية">
               <span class="dd-item-row"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="screener-btn-lbl" data-i18n="screenerBtn">الماسح والخريطة</span></span>
+              <span class="dd-check"></span>
+            </button>
+            <button id="fin-open-btn" type="button" class="dd-item" title="التحليل المالي الكامل منذ الإدراج (Alt+F)">
+              <span class="dd-item-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.6"/><rect x="12" y="8" width="3" height="10" rx="0.6"/><rect x="17" y="5" width="3" height="13" rx="0.6"/></svg><span data-i18n="finMenuItem">التحليل المالي الكامل (منذ الإدراج)</span></span>
               <span class="dd-check"></span>
             </button>
             <button id="season-open-btn" type="button" class="dd-item" title="تحليل الموسمية والأداء التاريخي">
@@ -646,6 +664,7 @@
               </div>
             </div>
             <div id="dt-fin-extra" class="dt-fin-extra hidden"></div>
+            <button id="dt-fin-open-btn" type="button" class="dt-fin-open-btn" data-i18n="finOpenFullBtn">التحليل المالي الكامل منذ الإدراج ←</button>
           </div>
 
           <div id="dt-levels-grid" class="detail-grid hidden">
@@ -881,6 +900,9 @@
           </div>
         </div>
       </main>
+
+      <!-- Dedicated Full-Page Financials & Valuation Workspace -->
+      <section id="financials-stage" class="financials-stage hidden" aria-label="Financial Analysis"></section>
 
       <!-- Far-Left Vertical Drawing Toolbar + Floating Tool Group Flyout + Object Tree -->
       <aside id="draw-toolbar" class="draw-toolbar" aria-label="Drawing Tools"></aside>
@@ -2629,6 +2651,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=53"></script>
+  <script defer src="static/dist/app.min.js?v=54"></script>
 </body>
 </html>

@@ -475,11 +475,19 @@
     saudiLiveFeed: typeof window.LiveSaudiFeed === "function" ? new window.LiveSaudiFeed() : null,
     pendingTextCallback: null,
     searchTimer: null,
+    workspaceMode: "chart",
+    finController: null,
+    _chartDirty: false,
   };
 
   const els = {
     root: document.documentElement,
     brandName: document.getElementById("brand-name"),
+    modeChartBtn: document.getElementById("mode-chart-btn"),
+    modeFinancialsBtn: document.getElementById("mode-financials-btn"),
+    finStage: document.getElementById("financials-stage"),
+    finOpenBtn: document.getElementById("fin-open-btn"),
+    dtFinOpenBtn: document.getElementById("dt-fin-open-btn"),
     metaSummary: document.getElementById("meta-summary"),
     liveBadge: document.getElementById("live-badge"),
     themeToggle: document.getElementById("theme-toggle"),
@@ -2572,6 +2580,7 @@
       }
       refreshMultiCharts();
       if (state.drawingManager) state.drawingManager.requestRender();
+      if (state.finController) state.finController.onLanguageOrThemeChanged();
     }
   }
 
@@ -7402,6 +7411,7 @@
     params.set("s", item.s);
     params.set("tf", item.tf);
     if (item.p && !item.isFreeAsset) params.set("p", item.p);
+    if (state.workspaceMode === "financials") params.set("view", "financials");
     params.set("lang", state.lang);
     try {
       window.history.replaceState(null, "", "?" + params.toString());
@@ -8144,7 +8154,81 @@
   }
 
   // =========================================================================
-  // Seasonality & Full Historical Performance Analytics Modal
+  // Dedicated Full-Page Financials Workspace Mode
+  // =========================================================================
+  function ensureFinancialsController() {
+    if (state.finController) return state.finController;
+    if (!window.ZGFinancialsUI || !els.finStage) return null;
+    state.finController = window.ZGFinancialsUI.create({
+      container: els.finStage,
+      getLang: function () { return state.lang; },
+      getTheme: function () { return state.theme; },
+      getDict: function () { return tr(); },
+      getSymbols: function () { return state.allSymbolItems || []; },
+      getSelectedItem: function () { return state.selectedItem; },
+      onSelectSymbol: function (sym, mkt) {
+        const code = String(sym || "").trim().toUpperCase();
+        if (!code) return;
+        const found = state.allSymbolItems.find(function (it) { return it.s === code; });
+        if (found) {
+          state.wlTab = found.m === "saudi" ? "saudi" : found.m === "us" ? "us" : "global_crypto";
+          syncWlTabs();
+          applyFilters();
+          const idx = state.filtered.findIndex(function (it) { return it.s === code; });
+          if (idx >= 0) {
+            selectItem(state.filtered[idx], idx);
+            return;
+          }
+          const tf = found.tfs && found.tfs.indexOf("1d") !== -1 ? "1d" : ((found.tfs && found.tfs[0]) || "1d");
+          selectItem(Object.assign({ id: "free_" + found.s + "_" + tf, tf: tf, isFreeAsset: true }, found), -1);
+          return;
+        }
+        selectItem({ id: "free_" + code + "_1d", s: code, n: code, m: mkt || (/^\d{4,6}$/.test(code) ? "saudi" : "us"), tf: "1d", isFreeAsset: true }, -1);
+      },
+      onBackToChart: function () { setWorkspaceMode("chart"); },
+      onOpenQuickSearch: function () { openQuickSearch(""); },
+    });
+    return state.finController;
+  }
+
+  function setWorkspaceMode(mode) {
+    const next = mode === "financials" ? "financials" : "chart";
+    state.workspaceMode = next;
+    const isFin = next === "financials";
+    document.body.classList.toggle("mode-financials", isFin);
+    if (els.finStage) els.finStage.classList.toggle("hidden", !isFin);
+    if (els.modeChartBtn) {
+      els.modeChartBtn.classList.toggle("active", !isFin);
+      els.modeChartBtn.setAttribute("aria-selected", !isFin ? "true" : "false");
+    }
+    if (els.modeFinancialsBtn) {
+      els.modeFinancialsBtn.classList.toggle("active", isFin);
+      els.modeFinancialsBtn.setAttribute("aria-selected", isFin ? "true" : "false");
+    }
+    closeAllDropdowns(null);
+
+    if (isFin) {
+      if (state.chartFullscreen) setChartFullscreen(false, false);
+      const ctrl = ensureFinancialsController();
+      if (ctrl) ctrl.open(state.selectedItem);
+    } else {
+      if (state.finController) state.finController.close();
+      if (state._chartDirty && state.selectedItem) {
+        state._chartDirty = false;
+        renderChart(state.selectedItem);
+      } else if (state.chart && els.chartBox) {
+        const cw = els.chartBox.clientWidth;
+        const ch = els.chartBox.clientHeight;
+        if (cw > 100 && ch > 100) state.chart.resize(cw, ch);
+        if (state.drawingManager) state.drawingManager.resize();
+        resizeMcPanes();
+      }
+    }
+    if (state.selectedItem) updateShareUrl(state.selectedItem);
+  }
+
+  // =========================================================================
+  // Seasonality & Historical Performance Analytics Modal
   // =========================================================================
   function openSeasonalityModal() {
     if (!els.seasonBackdrop) return;
@@ -9881,6 +9965,15 @@
       nextRow.classList.add("selected");
       nextRow.scrollIntoView({ block: "nearest" });
     }
+    if (state.workspaceMode === "financials") {
+      state._chartDirty = true;
+      updateDetails(Object.assign({}, item, { tf: state.chartTf || item.tf }));
+      updateShareUrl(Object.assign({}, item, { tf: state.chartTf || item.tf }));
+      const ctrl = ensureFinancialsController();
+      if (ctrl) ctrl.onSymbolChanged(item);
+      return;
+    }
+    state._chartDirty = false;
     renderChart(item);
     if (typeof idx === "number" && idx >= 0) prefetchNeighbors(idx);
   }
@@ -11358,6 +11451,20 @@
       });
     }
 
+    // Workspace Mode Switcher & Full Financials Entry Points
+    if (els.modeChartBtn) {
+      els.modeChartBtn.addEventListener("click", function () { setWorkspaceMode("chart"); });
+    }
+    if (els.modeFinancialsBtn) {
+      els.modeFinancialsBtn.addEventListener("click", function () { setWorkspaceMode("financials"); });
+    }
+    if (els.finOpenBtn) {
+      els.finOpenBtn.addEventListener("click", function () { setWorkspaceMode("financials"); });
+    }
+    if (els.dtFinOpenBtn) {
+      els.dtFinOpenBtn.addEventListener("click", function () { setWorkspaceMode("financials"); });
+    }
+
     // Seasonality & Historical Performance Modal
     if (els.seasonOpenBtn) {
       els.seasonOpenBtn.addEventListener("click", function () {
@@ -11902,6 +12009,11 @@
         if (state.drawingManager) broadcastDrawTool("cursor");
         return;
       }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && (ev.code === "KeyF" || ev.key.toLowerCase() === "f")) {
+        ev.preventDefault();
+        setWorkspaceMode(state.workspaceMode === "financials" ? "chart" : "financials");
+        return;
+      }
       if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === "KeyF" || ev.key.toLowerCase() === "f")) {
         ev.preventDefault();
         setChartFullscreen(!state.chartFullscreen, false);
@@ -12254,8 +12366,15 @@
         return;
       }
 
+      let initialViewParam = "";
+      try {
+        initialViewParam = String(new URLSearchParams(window.location.search).get("view") || "").trim().toLowerCase();
+      } catch (_) {}
       if (!applyUrlSelection()) {
         applyFilters();
+      }
+      if (initialViewParam === "financials") {
+        setWorkspaceMode("financials");
       }
       try {
         const savedLayout = Number(window.localStorage.getItem(LAYOUT_KEY));
