@@ -7952,15 +7952,32 @@
     for (let i = 0; i < baseCandles.length; i += 1) validTimes.add(String(baseCandles[i].time));
 
     const tfUse = (activeTf === "1wk" || activeTf === "1mo" || activeTf === "3M" || activeTf === "6M" || activeTf === "12M") ? activeTf : "1d";
+    const macroCmpSpan = MACRO_TF_MONTHS[tfUse] || 0;
     const legendExtras = [];
     for (let i = 0; i < state.compareSymbols.length; i += 1) {
       const sym = state.compareSymbols[i];
       if (state.selectedItem && sym === state.selectedItem.s) continue;
       let bars = [];
-      try {
-        bars = await fetchCandles(sym + "_" + tfUse);
-      } catch (_) {
-        try { bars = await fetchCandles(sym + "_1d"); } catch (_e) { continue; }
+      const cmpFeed = getLiveFeedFor(sym);
+      if (cmpFeed) {
+        try {
+          const isSaudiCmp = cmpFeed === state.saudiLiveFeed;
+          const fetchCmpTf = macroCmpSpan && !isSaudiCmp ? "1mo" : tfUse;
+          const resCmp = await cmpFeed.fetchKlines(sym, fetchCmpTf);
+          bars = resCmp && Array.isArray(resCmp.candles) ? resCmp.candles : [];
+          if (macroCmpSpan && (fetchCmpTf === "1mo" || !resCmp.fullHistory) && bars.length) {
+            bars = window.ZGFormat
+              ? window.ZGFormat.aggregateMonthlyCandles(bars, macroCmpSpan)
+              : aggregateMonthlyCandles(bars, macroCmpSpan);
+          }
+        } catch (_) {}
+      }
+      if (!bars.length) {
+        try {
+          bars = await fetchCandles(sym + "_" + tfUse);
+        } catch (_) {
+          try { bars = await fetchCandles(sym + "_1d"); } catch (_e) { continue; }
+        }
       }
       if (!bars.length || !state.chart) continue;
       const aligned = [];
@@ -8474,7 +8491,7 @@
       const found = state.allSymbolItems.find(function (it) { return it.s === sym; });
       if (found) mkt = found.m;
     }
-    if (mkt === "us" && state.usLiveFeed && state.usLiveFeed.supports(sym, "us")) {
+    if ((mkt === "us" || mkt === "global") && state.usLiveFeed && state.usLiveFeed.supports(sym, mkt)) {
       return state.usLiveFeed;
     }
     if ((mkt === "saudi" || (!mkt && /^\d{4,6}$/.test(sym))) && state.saudiLiveFeed && state.saudiLiveFeed.supports(sym, "saudi")) {
@@ -8518,7 +8535,7 @@
         const res = await activeLiveFeed.fetchKlines(item.s, liveFetchTf);
         candles = res.candles;
         isIntraday = !macroSpanMain && res.isIntraday;
-        usingBinance = !macroSpanMain;
+        usingBinance = !macroSpanMain || activeLiveFeed !== state.liveFeed;
         initialMarketOpen = res.marketOpen !== false;
         // Prepend static history ONLY when the live feed didn't already return full history (e.g. Yahoo/Alpaca fallback)
         if (!isIntraday && !res.fullHistory && candles.length && (liveFetchTf === "1d" || liveFetchTf === "1wk" || liveFetchTf === "1mo")) {
@@ -8750,6 +8767,7 @@
       const upVolCol = dark ? "rgba(38, 166, 154, 0.34)" : "rgba(15, 123, 85, 0.28)";
       const dnVolCol = dark ? "rgba(239, 83, 80, 0.34)" : "rgba(201, 42, 42, 0.28)";
       if (els.liveBadge && initialMarketOpen) els.liveBadge.classList.remove("hidden");
+      let lastIndRefreshMs = 0;
 
       activeLiveFeed.subscribe(item.s, activeTf, {
         onStatus: function (st) {
@@ -8757,43 +8775,80 @@
           els.liveBadge.classList.toggle("hidden", st !== "live");
         },
         onBar: function (bar) {
-          if (state.selectedId !== liveItemId || !state.candleSeries) return;
-          state.candleSeries.update(formatMainSeriesBar(bar));
-          if (state.volumeSeries && state.indicators.volume) {
-            state.volumeSeries.update({
-              time: bar.time,
-              value: bar.volume,
-              color: bar.close >= bar.open ? upVolCol : dnVolCol,
-            });
+          if (state.selectedId !== liveItemId || !state.candleSeries || !bar) return;
+          const arr = state.currentCandles;
+          if (!arr || !arr.length) return;
+          const prevLast = arr[arr.length - 1];
+          // Strict monotonic time guard — never feed out-of-order bars into LightweightCharts
+          if (typeof prevLast.time === "number" && typeof bar.time === "number") {
+            if (bar.time < prevLast.time) return;
+          } else if (String(bar.time) < String(prevLast.time)) {
+            return;
           }
 
-          const arr = state.currentCandles;
           let isNewBar = false;
-          if (arr.length && arr[arr.length - 1].time === bar.time) {
+          if (prevLast.time === bar.time) {
             arr[arr.length - 1] = bar;
           } else {
             arr.push(bar);
             isNewBar = true;
           }
 
-          els.dtPrice.textContent = fmtNum(bar.close);
-          els.chartOhlc.textContent =
-            "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
-
-          if (arr.length >= 2) {
-            const prev = arr[arr.length - 2].close;
-            const pct = prev > 0 ? ((bar.close - prev) / prev) * 100 : 0;
-            els.dtChange.textContent = fmtPct(pct);
-            els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
+          if (state.activeSeriesType === "heikin_ashi" || state.indicators.sd_nawaf) {
+            const formatted = formatMainSeriesData(arr);
+            if (formatted.length) {
+              try { state.candleSeries.update(formatted[formatted.length - 1]); } catch (_) {
+                state.candleSeries.setData(formatted);
+              }
+            }
+          } else {
+            try { state.candleSeries.update(formatMainSeriesBar(bar)); } catch (_) {
+              state.candleSeries.setData(formatMainSeriesData(arr));
+            }
           }
 
-          if (isNewBar) {
-            updateHistorySpan(arr);
+          if (state.volumeSeries && state.indicators.volume) {
+            try {
+              state.volumeSeries.update({
+                time: bar.time,
+                value: bar.volume,
+                color: bar.close >= bar.open ? upVolCol : dnVolCol,
+              });
+            } catch (_) {}
+          }
+
+          els.dtPrice.textContent = fmtNum(bar.close);
+          const csL = state.chartSettings;
+          let liveOhlc = "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
+          if (arr.length >= 2) {
+            const prev = arr[arr.length - 2].close;
+            if (prev > 0) {
+              const diff = bar.close - prev;
+              const pct = (diff / prev) * 100;
+              els.dtChange.textContent = fmtPct(pct);
+              els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
+              if (csL.showBarChange !== false) {
+                const sg = diff >= 0 ? "+" : "";
+                liveOhlc += "   " + sg + fmtNum(diff) + " (" + sg + pct.toFixed(2) + "%)";
+              }
+            }
+          }
+          if (csL.showVolLegend !== false && bar.volume > 0) {
+            const lv = bar.volume;
+            const vStr = lv >= 1e9 ? (lv / 1e9).toFixed(2) + "B" : lv >= 1e6 ? (lv / 1e6).toFixed(2) + "M" : lv >= 1e3 ? (lv / 1e3).toFixed(1) + "K" : String(Math.round(lv));
+            liveOhlc += "   Vol " + vStr;
+          }
+          els.chartOhlc.textContent = liveOhlc;
+
+          const nowMs = Date.now();
+          if (isNewBar || nowMs - lastIndRefreshMs > 5000) {
+            lastIndRefreshMs = nowMs;
+            if (isNewBar) updateHistorySpan(arr);
             renderIndicators(arr);
           }
           if (state.drawingManager) state.drawingManager.requestRender();
         },
-      });
+      }, candles[candles.length - 1]);
     }
   }
 

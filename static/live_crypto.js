@@ -164,6 +164,7 @@
   }
 
   const US_SYM_RE = /^[A-Z][A-Z0-9.-]{0,9}$/;
+  const GLOBAL_SYMS = { KSA: 1, SPX: 1, NDX: 1, DJI: 1, GOLD: 1, SILVER: 1, OIL: 1, BRENT: 1 };
   const US_INTRADAY_SEC = {
     "1m": 60,
     "5m": 300,
@@ -177,17 +178,28 @@
     return String((cfg && cfg.liveUsApiUrl) || "https://zerogreed-alerts.zerogreed.workers.dev").replace(/\/+$/, "");
   }
 
+  function isIdenticalOhlcv(a, b) {
+    if (!a || !b) return false;
+    return (
+      Math.abs(a.open - b.open) <= 1e-6 &&
+      Math.abs(a.high - b.high) <= 1e-6 &&
+      Math.abs(a.low - b.low) <= 1e-6 &&
+      Math.abs(a.close - b.close) <= 1e-6 &&
+      Number(a.volume || 0) === Number(b.volume || 0)
+    );
+  }
+
   class LiveUsFeed {
     constructor() {
       this.timer = null;
       this.abortCtrl = null;
       this.activeToken = 0;
-      this.lastBar = null;
     }
 
     supports(symbol, market) {
-      if (market && market !== "us") return false;
       const sym = String(symbol || "").trim().toUpperCase();
+      if (GLOBAL_SYMS[sym]) return !market || market === "global" || market === "us";
+      if (market && market !== "us") return false;
       return US_SYM_RE.test(sym) && !PAIR_MAP[sym];
     }
 
@@ -205,20 +217,20 @@
         try { this.abortCtrl.abort(); } catch (_) {}
         this.abortCtrl = null;
       }
-      this.lastBar = null;
     }
 
     async fetchKlines(symbol, tf) {
       const sym = String(symbol || "").trim().toUpperCase();
-      if (!US_SYM_RE.test(sym)) throw new Error("Unsupported US symbol");
+      if (!GLOBAL_SYMS[sym] && !US_SYM_RE.test(sym)) throw new Error("Unsupported US symbol");
       const interval = US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" ? tf : "1d";
-      const url = getUsApiBase() + "/api/us/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval);
+      const url = getUsApiBase() + "/api/us/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=5";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("US Live HTTP " + resp.status);
       const data = await resp.json();
       if (!data || !data.ok || !Array.isArray(data.bars) || !data.bars.length) {
         throw new Error("Empty US bars");
       }
+      const isGlobal = Boolean(GLOBAL_SYMS[sym]);
       const candles = [];
       for (let i = 0; i < data.bars.length; i += 1) {
         const r = data.bars[i];
@@ -232,27 +244,29 @@
           volume: Number(r[5]) || 0,
         };
         if (!(bar.open > 0) || !(bar.high > 0) || !(bar.low > 0) || !(bar.close > 0) || bar.high < bar.low) continue;
-        if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.marketOpen && data.intraday && i === data.bars.length - 1)) continue;
+        if (!isGlobal && Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.marketOpen && data.intraday && i === data.bars.length - 1)) continue;
         candles.push(bar);
       }
       if (!candles.length) throw new Error("No valid US bars");
-      this.lastBar = Object.assign({}, candles[candles.length - 1]);
       return {
         candles: candles,
+        source: data.source || "consolidated",
+        fullHistory: false,
         isIntraday: Boolean(data.intraday),
         marketOpen: Boolean(data.marketOpen),
+        preFactor: Number(data.preFactor) || 1,
         latest: data.latest || null,
         interval: interval,
       };
     }
 
-    subscribe(symbol, tf, callbacks) {
-      const prevLast = this.lastBar ? Object.assign({}, this.lastBar) : null;
+    subscribe(symbol, tf, callbacks, initialLastBar) {
       this.stop();
       const sym = String(symbol || "").trim().toUpperCase();
-      if (!US_SYM_RE.test(sym)) return;
-      this.lastBar = prevLast;
+      if (!GLOBAL_SYMS[sym] && !US_SYM_RE.test(sym)) return;
 
+      // Isolated per-subscription bar state (never overwritten by split-pane fetchKlines calls)
+      let lastBar = initialLastBar ? Object.assign({}, initialLastBar) : null;
       const token = this.activeToken;
       const bucketSec = US_INTRADAY_SEC[tf] || 0;
       const isIntra = bucketSec > 0;
@@ -274,7 +288,34 @@
             try { self.abortCtrl.abort(); } catch (_) {}
           }
           self.abortCtrl = typeof AbortController === "function" ? new AbortController() : null;
-          const url = getUsApiBase() + "/api/us/quote?symbol=" + encodeURIComponent(sym);
+
+          // For 4h RTH session bars, poll authentic aggregated bars so session boundaries (09:30 / 13:30 ET) never drift
+          if (tf === "4h") {
+            const url4h = getUsApiBase() + "/api/us/bars?symbol=" + encodeURIComponent(sym) + "&tf=4h&v=5";
+            const resp4h = await fetch(url4h, { cache: "no-store", signal: self.abortCtrl ? self.abortCtrl.signal : undefined });
+            if (token !== self.activeToken) return;
+            if (!resp4h.ok) {
+              if (callbacks && callbacks.onStatus) callbacks.onStatus("offline");
+              scheduleNext(30000);
+              return;
+            }
+            const d4h = await resp4h.json();
+            if (token !== self.activeToken) return;
+            if (callbacks && callbacks.onStatus) callbacks.onStatus(d4h && d4h.marketOpen ? "live" : "offline");
+            if (d4h && d4h.ok && d4h.marketOpen && Array.isArray(d4h.bars) && d4h.bars.length) {
+              for (let i = Math.max(0, d4h.bars.length - 3); i < d4h.bars.length; i += 1) {
+                const r = d4h.bars[i];
+                const nb = { time: r[0], open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]), volume: Number(r[5]) || 0 };
+                if (!(nb.close > 0) || (lastBar && nb.time < lastBar.time)) continue;
+                lastBar = nb;
+                if (callbacks && callbacks.onBar) callbacks.onBar(nb);
+              }
+            }
+            scheduleNext(d4h && d4h.marketOpen ? 30000 : 90000);
+            return;
+          }
+
+          const url = getUsApiBase() + "/api/us/quote?symbol=" + encodeURIComponent(sym) + "&v=3";
           const resp = await fetch(url, {
             cache: "no-store",
             signal: self.abortCtrl ? self.abortCtrl.signal : undefined,
@@ -298,57 +339,82 @@
             callbacks.onStatus(q.marketOpen ? "live" : "offline");
           }
 
+          // Never mutate or fabricate bars when the market is closed (weekends, holidays, off-hours)
+          if (!q.marketOpen) {
+            scheduleNext(60000);
+            return;
+          }
+
           let nextBar = null;
           if (isIntra) {
-            const rawSec = (q.minuteBar && Number.isFinite(q.minuteBar.time))
-              ? q.minuteBar.time
-              : Math.floor(Date.parse(q.ts || new Date().toISOString()) / 1000);
-            const bucketTime = Math.floor(rawSec / bucketSec) * bucketSec;
-            if (self.lastBar && typeof self.lastBar.time === "number" && bucketTime <= self.lastBar.time) {
-              nextBar = {
-                time: self.lastBar.time,
-                open: self.lastBar.open,
-                high: Math.max(self.lastBar.high, price),
-                low: Math.min(self.lastBar.low, price),
-                close: price,
-                volume: self.lastBar.volume || (q.minuteBar ? q.minuteBar.volume : 0),
-              };
-            } else if (bucketTime > 0) {
-              const mb = q.minuteBar;
-              nextBar = {
-                time: bucketTime,
-                open: (mb && bucketSec === 60 && Number.isFinite(mb.open)) ? mb.open : price,
-                high: (mb && bucketSec === 60 && Number.isFinite(mb.high)) ? Math.max(mb.high, price) : price,
-                low: (mb && bucketSec === 60 && Number.isFinite(mb.low)) ? Math.min(mb.low, price) : price,
-                close: price,
-                volume: (mb && Number.isFinite(mb.volume)) ? mb.volume : 0,
-              };
+            // Require a genuine minuteBar timestamp from the exchange feed; never fabricate clock-time bars
+            if (q.minuteBar && Number.isFinite(q.minuteBar.time)) {
+              const bucketTime = Math.floor(q.minuteBar.time / bucketSec) * bucketSec;
+              if (lastBar && typeof lastBar.time === "number" && bucketTime === lastBar.time) {
+                nextBar = {
+                  time: lastBar.time,
+                  open: lastBar.open,
+                  high: Math.max(lastBar.high, q.minuteBar.high || price, price),
+                  low: Math.min(lastBar.low, q.minuteBar.low || price, price),
+                  close: price,
+                  volume: lastBar.volume || (q.minuteBar.volume || 0),
+                };
+              } else if (!lastBar || (typeof lastBar.time === "number" && bucketTime > lastBar.time)) {
+                const mb = q.minuteBar;
+                nextBar = {
+                  time: bucketTime,
+                  open: (bucketSec === 60 && Number.isFinite(mb.open)) ? mb.open : price,
+                  high: (bucketSec === 60 && Number.isFinite(mb.high)) ? Math.max(mb.high, price) : price,
+                  low: (bucketSec === 60 && Number.isFinite(mb.low)) ? Math.min(mb.low, price) : price,
+                  close: price,
+                  volume: Number.isFinite(mb.volume) ? mb.volume : 0,
+                };
+              }
             }
           } else if (tf === "1d" && q.dailyBar && q.dailyBar.time) {
             const db = q.dailyBar;
-            if (!self.lastBar || String(db.time) >= String(self.lastBar.time)) {
+            const dbTime = String(db.time);
+            const lastTime = lastBar ? String(lastBar.time) : "";
+            if (!lastBar || dbTime === lastTime) {
+              const baseO = lastBar ? lastBar.open : (Number.isFinite(db.open) ? db.open : price);
               nextBar = {
-                time: db.time,
-                open: Number.isFinite(db.open) ? db.open : price,
-                high: Number.isFinite(db.high) ? Math.max(db.high, price) : price,
-                low: Number.isFinite(db.low) ? Math.min(db.low, price) : price,
+                time: dbTime,
+                open: Number.isFinite(db.open) && db.open > 0 ? db.open : baseO,
+                high: Math.max(lastBar ? lastBar.high : price, Number.isFinite(db.high) ? db.high : price, price),
+                low: Math.min(lastBar ? lastBar.low : price, Number.isFinite(db.low) && db.low > 0 ? db.low : price, price),
+                close: price,
+                volume: Math.max(lastBar ? (lastBar.volume || 0) : 0, Number.isFinite(db.volume) ? db.volume : 0),
+              };
+            } else if (dbTime > lastTime) {
+              const cand = {
+                time: dbTime,
+                open: Number.isFinite(db.open) && db.open > 0 ? db.open : price,
+                high: Number.isFinite(db.high) && db.high > 0 ? Math.max(db.high, price) : price,
+                low: Number.isFinite(db.low) && db.low > 0 ? Math.min(db.low, price) : price,
                 close: price,
                 volume: Number.isFinite(db.volume) ? db.volume : 0,
               };
+              // Guard against holiday clones where upstream repeats previous session's identical OHLCV
+              if (!isIdenticalOhlcv(cand, lastBar) && (GLOBAL_SYMS[sym] || cand.volume > 0)) {
+                nextBar = cand;
+              }
             }
-          } else if (self.lastBar) {
+          } else if (lastBar) {
+            const db = q.dailyBar;
+            const dayH = (db && Number.isFinite(db.high) && db.high > 0) ? db.high : price;
+            const dayL = (db && Number.isFinite(db.low) && db.low > 0) ? db.low : price;
             nextBar = {
-              time: self.lastBar.time,
-              open: self.lastBar.open,
-              high: Math.max(self.lastBar.high, price),
-              low: Math.min(self.lastBar.low, price),
+              time: lastBar.time,
+              open: lastBar.open,
+              high: Math.max(lastBar.high, dayH, price),
+              low: Math.min(lastBar.low, dayL, price),
               close: price,
-              volume: self.lastBar.volume || 0,
+              volume: lastBar.volume || 0,
             };
           }
 
           if (nextBar) {
-            self.lastBar = nextBar;
+            lastBar = nextBar;
             if (callbacks && callbacks.onBar) callbacks.onBar(nextBar);
           }
 
@@ -371,7 +437,6 @@
       this.timer = null;
       this.abortCtrl = null;
       this.activeToken = 0;
-      this.lastBar = null;
     }
 
     supports(symbol, market) {
@@ -393,14 +458,13 @@
         try { this.abortCtrl.abort(); } catch (_) {}
         this.abortCtrl = null;
       }
-      this.lastBar = null;
     }
 
     async fetchKlines(symbol, tf) {
       const sym = String(symbol || "").trim();
       if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
       const interval = (US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" || tf === "3M" || tf === "6M" || tf === "12M") ? tf : "1d";
-      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=8";
+      const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=9";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("Saudi Live HTTP " + resp.status);
       const data = await resp.json();
@@ -420,30 +484,30 @@
           volume: Number(r[5]) || 0,
         };
         if (!(bar.open > 0) || !(bar.high > 0) || !(bar.low > 0) || !(bar.close > 0) || bar.high < bar.low) continue;
-        if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.marketOpen && data.intraday && i === data.bars.length - 1)) continue;
+        if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.intradayOpen && data.intraday && i === data.bars.length - 1)) continue;
         candles.push(bar);
       }
       if (!candles.length) throw new Error("No valid Saudi bars");
-      this.lastBar = Object.assign({}, candles[candles.length - 1]);
       return {
         candles: candles,
         source: data.source || "yahoo",
         fullHistory: Boolean(data.fullHistory),
         isIntraday: Boolean(data.intraday),
-        marketOpen: Boolean(data.marketOpen),
+        marketOpen: Boolean(data.intraday ? data.intradayOpen : data.marketOpen),
+        intradayOpen: Boolean(data.intradayOpen),
         preFactor: Number(data.preFactor) || 1,
         latest: data.latest || null,
         interval: interval,
       };
     }
 
-    subscribe(symbol, tf, callbacks) {
-      const prevLast = this.lastBar ? Object.assign({}, this.lastBar) : null;
+    subscribe(symbol, tf, callbacks, initialLastBar) {
       this.stop();
       const sym = String(symbol || "").trim();
       if (!SAUDI_SYM_RE.test(sym)) return;
-      this.lastBar = prevLast;
 
+      // Isolated per-subscription bar state (never corrupted by split-pane fetches)
+      let lastBar = initialLastBar ? Object.assign({}, initialLastBar) : null;
       const token = this.activeToken;
       const bucketSec = US_INTRADAY_SEC[tf] || 0;
       const isIntra = bucketSec > 0;
@@ -465,7 +529,49 @@
             try { self.abortCtrl.abort(); } catch (_) {}
           }
           self.abortCtrl = typeof AbortController === "function" ? new AbortController() : null;
-          const url = getUsApiBase() + "/api/saudi/quote?symbol=" + encodeURIComponent(sym) + "&v=3";
+
+          // Saudi Intraday (1m/5m/15m/1h/4h): poll genuine TradingView bars during active continuous session (10:00-15:05 Riyadh).
+          // Zero fabricated clock-time bars, zero misaligned 4h buckets, zero post-close phantom bars.
+          if (isIntra) {
+            const bUrl = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(tf) + "&v=9";
+            const bResp = await fetch(bUrl, {
+              cache: "no-store",
+              signal: self.abortCtrl ? self.abortCtrl.signal : undefined,
+            });
+            if (token !== self.activeToken) return;
+            if (!bResp.ok) {
+              if (callbacks && callbacks.onStatus) callbacks.onStatus("offline");
+              scheduleNext(30000);
+              return;
+            }
+            const bData = await bResp.json();
+            if (token !== self.activeToken) return;
+            const liveIntra = Boolean(bData && bData.intradayOpen);
+            if (callbacks && callbacks.onStatus) callbacks.onStatus(liveIntra ? "live" : "offline");
+            if (bData && bData.ok && Array.isArray(bData.bars) && bData.bars.length) {
+              const tailStart = Math.max(0, bData.bars.length - 3);
+              for (let i = tailStart; i < bData.bars.length; i += 1) {
+                const r = bData.bars[i];
+                const nb = {
+                  time: r[0],
+                  open: Number(r[1]),
+                  high: Number(r[2]),
+                  low: Number(r[3]),
+                  close: Number(r[4]),
+                  volume: Number(r[5]) || 0,
+                };
+                if (!(nb.close > 0) || nb.high < nb.low) continue;
+                if (lastBar && typeof lastBar.time === "number" && nb.time < lastBar.time) continue;
+                if (lastBar && nb.time === lastBar.time && isIdenticalOhlcv(nb, lastBar)) continue;
+                lastBar = nb;
+                if (callbacks && callbacks.onBar) callbacks.onBar(nb);
+              }
+            }
+            scheduleNext(liveIntra ? (bucketSec <= 300 ? 18000 : 30000) : 90000);
+            return;
+          }
+
+          const url = getUsApiBase() + "/api/saudi/quote?symbol=" + encodeURIComponent(sym) + "&v=4";
           const resp = await fetch(url, {
             cache: "no-store",
             signal: self.abortCtrl ? self.abortCtrl.signal : undefined,
@@ -489,57 +595,58 @@
             callbacks.onStatus(q.marketOpen ? "live" : "offline");
           }
 
+          // Never mutate or fabricate daily/weekly/monthly candles when TASI is closed (Fri/Sat/off-hours)
+          if (!q.marketOpen) {
+            scheduleNext(90000);
+            return;
+          }
+
           let nextBar = null;
-          if (isIntra) {
-            const rawSec = (q.minuteBar && Number.isFinite(q.minuteBar.time))
-              ? q.minuteBar.time
-              : Math.floor(Date.parse(q.ts || new Date().toISOString()) / 1000);
-            const bucketTime = Math.floor(rawSec / bucketSec) * bucketSec;
-            if (self.lastBar && typeof self.lastBar.time === "number" && bucketTime <= self.lastBar.time) {
-              nextBar = {
-                time: self.lastBar.time,
-                open: self.lastBar.open,
-                high: Math.max(self.lastBar.high, price),
-                low: Math.min(self.lastBar.low, price),
-                close: price,
-                volume: self.lastBar.volume || (q.minuteBar ? q.minuteBar.volume : 0),
-              };
-            } else if (bucketTime > 0) {
-              const mb = q.minuteBar;
-              nextBar = {
-                time: bucketTime,
-                open: (mb && bucketSec === 60 && Number.isFinite(mb.open)) ? mb.open : price,
-                high: (mb && bucketSec === 60 && Number.isFinite(mb.high)) ? Math.max(mb.high, price) : price,
-                low: (mb && bucketSec === 60 && Number.isFinite(mb.low)) ? Math.min(mb.low, price) : price,
-                close: price,
-                volume: (mb && Number.isFinite(mb.volume)) ? mb.volume : 0,
-              };
-            }
-          } else if (tf === "1d" && q.dailyBar && q.dailyBar.time) {
+          if (tf === "1d" && q.dailyBar && q.dailyBar.time) {
             const db = q.dailyBar;
-            if (!self.lastBar || String(db.time) >= String(self.lastBar.time)) {
-              nextBar = {
-                time: db.time,
-                open: Number.isFinite(db.open) ? db.open : price,
-                high: Number.isFinite(db.high) ? Math.max(db.high, price) : price,
-                low: Number.isFinite(db.low) ? Math.min(db.low, price) : price,
+            const dbTime = String(db.time);
+            const lastTime = lastBar ? String(lastBar.time) : "";
+            if (!lastBar || dbTime === lastTime) {
+              const cand = {
+                time: dbTime,
+                open: Number.isFinite(db.open) && db.open > 0 ? db.open : (lastBar ? lastBar.open : price),
+                high: Math.max(lastBar ? lastBar.high : price, Number.isFinite(db.high) ? db.high : price, price),
+                low: Math.min(lastBar ? lastBar.low : price, Number.isFinite(db.low) && db.low > 0 ? db.low : price, price),
+                close: price,
+                volume: Math.max(lastBar ? (lastBar.volume || 0) : 0, Number.isFinite(db.volume) ? db.volume : 0),
+              };
+              if (!lastBar || !isIdenticalOhlcv(cand, lastBar)) nextBar = cand;
+            } else if (dbTime > lastTime) {
+              const cand = {
+                time: dbTime,
+                open: Number.isFinite(db.open) && db.open > 0 ? db.open : price,
+                high: Number.isFinite(db.high) && db.high > 0 ? Math.max(db.high, price) : price,
+                low: Number.isFinite(db.low) && db.low > 0 ? Math.min(db.low, price) : price,
                 close: price,
                 volume: Number.isFinite(db.volume) ? db.volume : 0,
               };
+              // Holiday guard: never clone yesterday's identical OHLCV or 0-volume candle onto a non-trading day
+              if (cand.volume > 0 && !isIdenticalOhlcv(cand, lastBar)) {
+                nextBar = cand;
+              }
             }
-          } else if (self.lastBar) {
-            nextBar = {
-              time: self.lastBar.time,
-              open: self.lastBar.open,
-              high: Math.max(self.lastBar.high, price),
-              low: Math.min(self.lastBar.low, price),
+          } else if (lastBar) {
+            const db = q.dailyBar;
+            const dayH = (db && Number.isFinite(db.high) && db.high > 0) ? db.high : price;
+            const dayL = (db && Number.isFinite(db.low) && db.low > 0) ? db.low : price;
+            const cand = {
+              time: lastBar.time,
+              open: lastBar.open,
+              high: Math.max(lastBar.high, dayH, price),
+              low: Math.min(lastBar.low, dayL, price),
               close: price,
-              volume: self.lastBar.volume || 0,
+              volume: lastBar.volume || 0,
             };
+            if (!isIdenticalOhlcv(cand, lastBar)) nextBar = cand;
           }
 
           if (nextBar) {
-            self.lastBar = nextBar;
+            lastBar = nextBar;
             if (callbacks && callbacks.onBar) callbacks.onBar(nextBar);
           }
 
@@ -551,7 +658,7 @@
         }
       };
 
-      scheduleNext(6000);
+      scheduleNext(isIntra ? 15000 : 8000);
     }
   }
 

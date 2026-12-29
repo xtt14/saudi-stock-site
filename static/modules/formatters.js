@@ -64,15 +64,41 @@
     const hi = isMonthly ? 2.1 : 1.55;
     const lo = isMonthly ? 0.45 : 0.6;
     let out = null;
+    const ensureCopy = function () {
+      if (!out) out = candles.map(function (b) { return Object.assign({}, b); });
+      return out;
+    };
+    // Layer 0: Repair isolated single-bar unadjusted spikes (e.g. Yahoo 8010.SR 2026-09-06)
+    for (let i = 1; i < candles.length - 1; i += 1) {
+      const arr = out || candles;
+      const prevC = arr[i - 1].close;
+      const curO = arr[i].open;
+      const curC = arr[i].close;
+      const nextO = arr[i + 1].open;
+      if (!(prevC > 0) || !(curO > 0) || !(curC > 0) || !(nextO > 0)) continue;
+      const j1 = curO / prevC;
+      const j2 = nextO / curC;
+      const span = nextO / prevC;
+      if ((j1 >= 1.18 || j1 <= 0.85) && (j2 >= 1.18 || j2 <= 0.85) && Math.sign(Math.log(j1)) !== Math.sign(Math.log(j2)) && Math.abs(Math.log(span)) < 0.14) {
+        const fac = 1 / j1;
+        const b = ensureCopy()[i];
+        b.open = Number((b.open * fac).toFixed(4));
+        b.high = Number((b.high * fac).toFixed(4));
+        b.low = Number((b.low * fac).toFixed(4));
+        b.close = Number((b.close * fac).toFixed(4));
+        if (b.volume > 0) b.volume = Math.round(b.volume / fac);
+      }
+    }
     for (let i = 4; i < candles.length; i += 1) {
-      const prevC = (out ? out[i - 1] : candles[i - 1]).close;
-      const curO = (out ? out[i] : candles[i]).open;
+      const arr = out || candles;
+      const prevC = arr[i - 1].close;
+      const curO = arr[i].open;
       if (!(prevC > 0) || !(curO > 0)) continue;
       const jump = curO / prevC;
       if (jump >= hi || jump <= lo) {
-        if (!out) out = candles.map(function (b) { return Object.assign({}, b); });
+        const cp = ensureCopy();
         for (let j = 0; j < i; j += 1) {
-          const b = out[j];
+          const b = cp[j];
           b.open = Number((b.open * jump).toFixed(4));
           b.high = Number((b.high * jump).toFixed(4));
           b.low = Number((b.low * jump).toFixed(4));
