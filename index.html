@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=57" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=35">
+  <link rel="preload" href="static/dist/app.min.js?v=58" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=36">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -485,6 +485,13 @@
 
         <span class="sep" aria-hidden="true"></span>
 
+        <!-- Owner-Only Live Platform Presence Pill (strictly hidden until server-verified) -->
+        <button id="owner-live-btn" type="button" class="owner-live-btn hidden" title="المتواجدون الآن وإحصائيات المنصة الشاملة" aria-label="Live Platform Analytics">
+          <span class="oa-live-dot" aria-hidden="true"></span>
+          <span class="owner-live-label">المتواجدون</span>
+          <span id="owner-live-count" class="owner-live-count">—</span>
+        </button>
+
         <!-- Account / Sign In button + Popover -->
         <div class="popover-anchor">
           <button id="account-btn" type="button" class="icon-text-btn account-trigger-btn">
@@ -497,6 +504,7 @@
               <span id="acc-user-email" class="acc-email" dir="ltr">—</span>
               <span class="acc-sync-badge" data-i18n="accSynced">المزامنة السحابية مفعّلة</span>
             </div>
+            <button id="acc-owner-stats-btn" type="button" class="acc-item hidden">المتواجدون وإحصائيات المنصة</button>
             <button id="acc-alerts-btn" type="button" class="acc-item" data-i18n="accManageAlerts">التنبيهات وإشعارات الجوال</button>
             <button id="acc-install-btn" type="button" class="acc-item hidden" data-i18n="accInstallPwa">تثبيت التطبيق على الجوال</button>
             <button id="acc-home-btn" type="button" class="acc-item" data-i18n="accHomeScreen">الواجهة الرئيسية</button>
@@ -2655,9 +2663,44 @@
     <div id="ind-qp-body" class="ind-qp-body"></div>
   </div>
 
+  <!-- Owner-Only Live Presence & Comprehensive Platform Analytics Modal (strictly hidden unless server-verified owner) -->
+  <div id="owner-stats-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Owner Platform Analytics">
+    <div class="owner-stats-modal">
+      <div class="oa-head">
+        <div class="oa-head-title-block">
+          <div class="oa-head-title-row">
+            <span class="oa-live-dot" aria-hidden="true"></span>
+            <h2 class="oa-title">مركز المتواجدين وإحصائيات المنصة الشاملة</h2>
+            <span class="oa-owner-shield">خاص بالمالك فقط</span>
+          </div>
+          <div class="oa-head-meta">
+            <span id="owner-stats-email" dir="ltr"></span>
+            <span id="owner-stats-updated"></span>
+          </div>
+        </div>
+        <div class="oa-head-controls">
+          <div class="oa-seg-group" role="group" aria-label="Date Range">
+            <button id="owner-range-7d" type="button" class="oa-seg-btn active">آخر 7 أيام</button>
+            <button id="owner-range-30d" type="button" class="oa-seg-btn">آخر 30 يوماً</button>
+          </div>
+          <button id="owner-stats-auto-btn" type="button" class="oa-ctrl-btn active">تحديث تلقائي 15ث</button>
+          <button id="owner-stats-refresh-btn" type="button" class="oa-ctrl-btn" title="تحديث الآن">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            <span>تحديث</span>
+          </button>
+          <button id="owner-stats-csv-btn" type="button" class="oa-ctrl-btn" title="تصدير تقرير إكسل CSV">تصدير CSV</button>
+          <button id="owner-stats-close-btn" type="button" class="icon-only-btn icon-close-btn" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="owner-stats-body" class="oa-body"></div>
+    </div>
+  </div>
+
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=57"></script>
+  <script defer src="static/dist/app.min.js?v=58"></script>
 </body>
 </html>

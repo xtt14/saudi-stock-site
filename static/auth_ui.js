@@ -780,6 +780,9 @@
 
     cloud.on("auth", function (user) {
       renderAccountState();
+      if (typeof bridge.onAuthStateChanged === "function") {
+        bridge.onAuthStateChanged(user || null, cloud);
+      }
       if (user) {
         const openAlertsNext = uiState.afterAuthOpenAlerts;
         closeAuthModal();

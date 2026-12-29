@@ -2584,6 +2584,7 @@
       refreshMultiCharts();
       if (state.drawingManager) state.drawingManager.requestRender();
       if (state.finController) state.finController.onLanguageOrThemeChanged();
+      if (state.ownerAnalytics) state.ownerAnalytics.onLanguageChanged();
     }
   }
 
@@ -8236,10 +8237,28 @@
     if (els.scrMarket) els.scrMarket.value = state.screener.market;
     renderScreenerContent();
     els.screenerBackdrop.classList.remove("hidden");
+    if (state.ownerAnalytics) {
+      state.ownerAnalytics.trackNavigation({
+        viewMode: "screener",
+        symbol: state.selectedItem ? state.selectedItem.s : "",
+        market: state.selectedItem ? state.selectedItem.m : "",
+        timeframe: state.chartTf || "1d",
+        tab: state.screener.view || "",
+      });
+    }
   }
 
   function closeScreenerModal() {
     if (els.screenerBackdrop) els.screenerBackdrop.classList.add("hidden");
+    if (state.ownerAnalytics) {
+      state.ownerAnalytics.trackNavigation({
+        viewMode: state.workspaceMode || "chart",
+        symbol: state.selectedItem ? state.selectedItem.s : "",
+        market: state.selectedItem ? state.selectedItem.m : "",
+        timeframe: state.chartTf || "1d",
+        tab: state.wlTab || "",
+      });
+    }
   }
 
   // =========================================================================
@@ -8315,6 +8334,15 @@
       }
     }
     if (state.selectedItem) updateShareUrl(state.selectedItem);
+    if (state.ownerAnalytics) {
+      state.ownerAnalytics.trackNavigation({
+        viewMode: next,
+        symbol: state.selectedItem ? state.selectedItem.s : "",
+        market: state.selectedItem ? state.selectedItem.m : "",
+        timeframe: state.chartTf || "1d",
+        tab: state.wlTab || "",
+      });
+    }
   }
 
   // =========================================================================
@@ -9258,6 +9286,15 @@
     if (state.authUI) {
       state.authUI.onChartKeyLoaded(activeKey);
     }
+    if (state.ownerAnalytics && item && item.s) {
+      state.ownerAnalytics.trackNavigation({
+        viewMode: state.workspaceMode || "chart",
+        symbol: item.s,
+        market: item.m || "",
+        timeframe: activeTf || "1d",
+        tab: state.wlTab || "",
+      });
+    }
     refreshMultiCharts(false);
 
     if (isLiveAsset && usingBinance) {
@@ -10075,6 +10112,15 @@
       updateShareUrl(Object.assign({}, item, { tf: state.chartTf || item.tf }));
       const ctrl = ensureFinancialsController();
       if (ctrl) ctrl.onSymbolChanged(item);
+      if (state.ownerAnalytics && item && item.s) {
+        state.ownerAnalytics.trackNavigation({
+          viewMode: "financials",
+          symbol: item.s,
+          market: item.m || "",
+          timeframe: state.chartTf || item.tf || "1d",
+          tab: state.wlTab || "",
+        });
+      }
       return;
     }
     state._chartDirty = false;
@@ -12152,6 +12198,7 @@
         (els.journalModalBackdrop && !els.journalModalBackdrop.classList.contains("hidden")) ||
         (document.getElementById("auth-modal-backdrop") && !document.getElementById("auth-modal-backdrop").classList.contains("hidden")) ||
         (document.getElementById("alerts-modal-backdrop") && !document.getElementById("alerts-modal-backdrop").classList.contains("hidden")) ||
+        (document.getElementById("owner-stats-modal-backdrop") && !document.getElementById("owner-stats-modal-backdrop").classList.contains("hidden")) ||
         (document.getElementById("landing-view") && !document.getElementById("landing-view").classList.contains("hidden"));
       if (anyModalOpen) return;
 
@@ -12295,10 +12342,59 @@
     bindDrawPropsDrag();
     bindFavBarDrag();
 
+    if (window.ZeroGreedOwnerAnalytics && typeof window.ZeroGreedOwnerAnalytics.init === "function") {
+      state.ownerAnalytics = window.ZeroGreedOwnerAnalytics.init({
+        getLang: function () { return state.lang; },
+        getContext: function () {
+          const isScrOpen = Boolean(els.screenerBackdrop && !els.screenerBackdrop.classList.contains("hidden"));
+          const isLanding = Boolean(document.getElementById("landing-view") && !document.getElementById("landing-view").classList.contains("hidden"));
+          return {
+            viewMode: isLanding ? "landing" : (isScrOpen ? "screener" : (state.workspaceMode || "chart")),
+            symbol: state.selectedItem ? state.selectedItem.s : "",
+            market: state.selectedItem ? state.selectedItem.m : "",
+            timeframe: state.chartTf || "1d",
+            tab: state.wlTab || "",
+          };
+        },
+        getSymbolName: function (sym) {
+          const code = String(sym || "").trim().toUpperCase();
+          if (!code || !Array.isArray(state.allSymbolItems)) return "";
+          const found = state.allSymbolItems.find(function (it) { return it.s === code; });
+          if (!found) return "";
+          return (state.lang === "en" && found.ne) ? found.ne : (found.n || "");
+        },
+        onOpenSymbol: function (sym, mkt) {
+          const code = String(sym || "").trim().toUpperCase();
+          if (!code) return;
+          if (state.workspaceMode !== "chart") setWorkspaceMode("chart");
+          const found = Array.isArray(state.allSymbolItems)
+            ? state.allSymbolItems.find(function (it) { return it.s === code; })
+            : null;
+          if (found) {
+            state.wlTab = found.m === "saudi" ? "saudi" : found.m === "us" ? "us" : "global_crypto";
+            syncWlTabs();
+            applyFilters();
+            const idx = state.filtered.findIndex(function (it) { return it.s === code; });
+            if (idx >= 0) {
+              selectItem(state.filtered[idx], idx);
+              return;
+            }
+            const tf = found.tfs && found.tfs.indexOf("1d") !== -1 ? "1d" : ((found.tfs && found.tfs[0]) || "1d");
+            selectItem(Object.assign({ id: "free_" + found.s + "_" + tf, tf: tf, isFreeAsset: true }, found), -1);
+            return;
+          }
+          selectItem({ id: "free_" + code + "_1d", s: code, n: code, m: mkt || (/^\d{4,6}$/.test(code) ? "saudi" : "us"), tf: "1d", isFreeAsset: true }, -1);
+        },
+      });
+    }
+
     if (typeof window.initZeroGreedAuthUI === "function") {
       state.authUI = window.initZeroGreedAuthUI({
         getLang: function () { return state.lang; },
         getTheme: function () { return state.theme; },
+        onAuthStateChanged: function (user, cloud) {
+          if (state.ownerAnalytics) state.ownerAnalytics.onAuthChanged(user, cloud);
+        },
         toggleLang: function () { applyLang(state.lang === "ar" ? "en" : "ar", true); },
         toggleTheme: function () { applyTheme(state.theme === "dark" ? "light" : "dark"); },
         getSelectedItem: function () { return state.selectedItem; },

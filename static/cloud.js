@@ -113,6 +113,15 @@
       return Boolean(this.user && this.user.uid);
     }
 
+    async getIdToken(forceRefresh) {
+      if (!this.user || typeof this.user.getIdToken !== "function") return "";
+      try {
+        return (await this.user.getIdToken(Boolean(forceRefresh))) || "";
+      } catch (_) {
+        return "";
+      }
+    }
+
     on(eventName, cb) {
       if (this.listeners[eventName] && typeof cb === "function") {
         this.listeners[eventName].push(cb);

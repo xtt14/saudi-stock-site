@@ -27,6 +27,7 @@ const JS_ORDER = [
   "static/live_crypto.js",
   "static/drawings.js",
   "static/cloud.js",
+  "static/modules/owner_analytics.js",
   "static/auth_ui.js",
   "static/app.js",
 ];
