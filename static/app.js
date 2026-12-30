@@ -4556,8 +4556,8 @@
     const gridCol = cs.useCustomGrid ? cs.gridColor : (dark ? "rgba(255, 255, 255, 0.045)" : "#eef1f6");
     const gridStyleNum = window.ZGChart && window.ZGChart.lineStyleNum ? window.ZGChart.lineStyleNum(cs.gridStyle) : 0;
     const xhairStyleNum = window.ZGChart && window.ZGChart.lineStyleNum ? window.ZGChart.lineStyleNum(cs.crosshairStyle || "dashed") : 2;
-    const borderCol = cs.useCustomAxis ? (cs.axisBorderColor || (dark ? "#1f2430" : "#e2e6ef")) : (dark ? "#1e232e" : "#e3e7ef");
-    const axisTextCol = cs.useCustomAxis ? (cs.axisTextColor || (dark ? "#9aa0ae" : "#334155")) : (dark ? "#8b92a1" : "#434651");
+    const borderCol = cs.useCustomAxis ? (cs.axisBorderColor || (dark ? "#1f2430" : "#000000")) : (dark ? "#1e232e" : "#000000");
+    const axisTextCol = cs.useCustomAxis ? (cs.axisTextColor || (dark ? "#9aa0ae" : "#000000")) : (dark ? "#8b92a1" : "#000000");
     const modeNum = cs.priceMode === "log" ? 1 : cs.priceMode === "percent" ? 2 : 0;
     const axisFontSize = clampInt(cs.chartFontSize, 10, 16, 12);
     const scalePos = cs.scalePos || "right";
@@ -4574,8 +4574,9 @@
     };
     const xMode = cs.crosshairMode === "magnet" ? 1 : cs.crosshairMode === "hidden" ? 2 : 0;
     const xVis = cs.crosshairMode !== "hidden";
-    const xCol = cs.crosshairColor || (dark ? "rgba(148, 163, 184, 0.65)" : "rgba(71, 85, 105, 0.55)");
-    const xLblBg = cs.accentColor || "#2962ff";
+    const xCol = cs.crosshairColor || (dark ? "rgba(148, 163, 184, 0.65)" : "rgba(0, 0, 0, 0.55)");
+    const isDefaultBlueAccent = !cs.accentColor || String(cs.accentColor).toLowerCase() === "#2962ff";
+    const xLblBg = (!dark && isDefaultBlueAccent) ? "#000000" : (cs.accentColor || "#2962ff");
     return {
       layout: {
         background: bgSpec,

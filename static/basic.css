@@ -45,9 +45,9 @@
   --chart-bg: #ffffff;
   --border: rgba(19, 23, 34, 0.085);
   --border-strong: rgba(19, 23, 34, 0.17);
-  --text: #2a2e39;
-  --text-strong: #131722;
-  --text-muted: #6a6d78;
+  --text: #000000;
+  --text-strong: #000000;
+  --text-muted: #262626;
   --hover: rgba(19, 23, 34, 0.05);
   --active: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent: #2962ff;
@@ -1708,7 +1708,12 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 6;
-  box-shadow: inset 0 0 0 1.5px rgba(59, 130, 246, 0.72);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28);
+}
+
+[data-theme="light"] .main-chart-wrap.mc-active::after,
+[data-theme="light"] .mc-pane.mc-active::after {
+  box-shadow: inset 0 0 0 1.5px #000000;
 }
 
 .mc-head {
