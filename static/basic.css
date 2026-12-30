@@ -49,10 +49,10 @@
   --text-strong: #000000;
   --text-muted: #262626;
   --hover: rgba(19, 23, 34, 0.05);
-  --active: color-mix(in srgb, var(--accent) 12%, transparent);
-  --accent: #2962ff;
-  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
-  --accent-border: color-mix(in srgb, var(--accent) 34%, transparent);
+  --active: color-mix(in srgb, var(--accent) 9%, transparent);
+  --accent: #000000;
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 28%, transparent);
   --accent-text: #ffffff;
   --up: #089981;
   --up-soft: rgba(8, 153, 129, 0.12);
@@ -68,6 +68,11 @@
   --backdrop: rgba(19, 23, 34, 0.36);
   --shadow-dd: 0 14px 36px rgba(19, 23, 34, 0.14), 0 0 0 1px rgba(19, 23, 34, 0.06);
   --shadow-modal: 0 24px 60px rgba(19, 23, 34, 0.2), 0 0 0 1px rgba(19, 23, 34, 0.07);
+}
+
+[data-theme="light"] ::selection {
+  background: rgba(0, 0, 0, 0.16);
+  color: #000000;
 }
 
 html[data-panel-radius="0"] { --panel-radius: 0px; --gutter: 2px; }
@@ -302,7 +307,7 @@ body {
 .ctrl-btn.active-soft {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.38);
+  border-color: var(--accent-border);
 }
 
 .icon-text-btn svg,
@@ -1072,7 +1077,7 @@ body {
 .wl-tab.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.28);
+  border-color: var(--accent-border);
 }
 
 .active-pat-bar {
@@ -1334,7 +1339,7 @@ body {
 .mini-pill-btn.active-soft {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.36);
+  border-color: var(--accent-border);
 }
 
 .wl-table tbody tr.wl-sector-row {
@@ -1813,7 +1818,7 @@ body {
 .mc-tf-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.35);
+  border-color: var(--accent-border);
 }
 
 .mc-price {
@@ -2100,7 +2105,7 @@ body {
 .tool-btn.active-toggle {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.35);
+  border-color: var(--accent-border);
 }
 
 .tool-btn:disabled {
@@ -2155,8 +2160,8 @@ body {
 
 .draw-props.dragging {
   cursor: grabbing;
-  border-color: rgba(59, 130, 246, 0.65);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(59, 130, 246, 0.28);
+  border-color: var(--accent-border);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), 0 0 0 1px var(--accent-border);
 }
 
 .dp-drag-handle {
@@ -2585,7 +2590,7 @@ body {
 .dp-icon-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.38);
+  border-color: var(--accent-border);
 }
 
 .dp-accent-btn:hover {
@@ -2596,7 +2601,7 @@ body {
 .dp-accent-pill {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(59, 130, 246, 0.32);
+  border-color: var(--accent-border);
 }
 
 .dp-accent-pill:hover {
@@ -3649,8 +3654,8 @@ body {
 
 .fav-draw-bar.dragging {
   cursor: grabbing;
-  border-color: rgba(59, 130, 246, 0.65);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(59, 130, 246, 0.28);
+  border-color: var(--accent-border);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--accent-border);
 }
 
 .fav-draw-bar.dragging .fav-drag-handle {
@@ -3757,7 +3762,7 @@ body {
 .accent-mini-btn {
   background: var(--accent-soft) !important;
   color: var(--accent) !important;
-  border-color: rgba(59, 130, 246, 0.45) !important;
+  border-color: var(--accent-border) !important;
 }
 
 .chart-box.replay-picking {
@@ -4057,7 +4062,7 @@ body {
 
 .subpane-resizer:hover,
 .subpane-resizer.dragging {
-  background: rgba(59, 130, 246, 0.35);
+  background: var(--accent-border);
 }
 
 .mc-col-grip {
@@ -4072,7 +4077,7 @@ body {
 
 .mc-col-grip:hover,
 .mc-col-grip.dragging {
-  background: rgba(59, 130, 246, 0.35);
+  background: var(--accent-border);
 }
 
 .mc-row-grip {
@@ -4087,7 +4092,7 @@ body {
 
 .mc-row-grip:hover,
 .mc-row-grip.dragging {
-  background: rgba(59, 130, 246, 0.35);
+  background: var(--accent-border);
 }
 
 body.resizing-col,
@@ -7976,7 +7981,7 @@ body.mode-financials #layout-dd-btn {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(41, 98, 255, 0.1);
+  background: var(--accent-soft);
 }
 .fin-ff-bar {
   position: absolute;
@@ -8649,7 +8654,7 @@ html[dir="rtl"] .fin-footer-disclaimer {
   color: var(--down, #f23645);
 }
 .fin-sec-row.is-current {
-  background: rgba(41, 98, 255, 0.11);
+  background: var(--accent-soft);
 }
 .fin-sec-row.is-current td:first-child {
   box-shadow: inset -3px 0 0 var(--accent);

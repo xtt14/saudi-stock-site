@@ -1996,7 +1996,10 @@
   function applyWorkspaceUiPrefs() {
     const cs = state.chartSettings;
     const root = document.documentElement;
-    if (cs.accentColor && HEX_COLOR_RE.test(cs.accentColor)) {
+    const isDefaultBlueAcc = !cs.accentColor || String(cs.accentColor).toLowerCase() === "#2962ff";
+    if (state.theme === "light" && isDefaultBlueAcc) {
+      root.style.setProperty("--accent", "#000000");
+    } else if (cs.accentColor && HEX_COLOR_RE.test(cs.accentColor)) {
       root.style.setProperty("--accent", cs.accentColor);
     }
     const radMap = { sharp: "0", balanced: "8", soft: "12" };
@@ -5193,6 +5196,7 @@
     const next = theme === "light" ? "light" : "dark";
     state.theme = next;
     els.root.setAttribute("data-theme", next);
+    applyWorkspaceUiPrefs();
     els.themeIconSun.classList.toggle("hidden", next !== "dark");
     els.themeIconMoon.classList.toggle("hidden", next === "dark");
     try {

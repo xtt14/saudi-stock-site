@@ -1873,12 +1873,15 @@
           }
         }
         if ((d.type === "long_pos" || d.type === "short_pos") && pts.length >= 3) {
-          // pts[0]=entry, pts[1]=target, pts[2]=stop, pts[3]=rightEdge
+          // pts[0]=entry, pts[1]=target, pts[2]=stop, pts[3]=edge
           const x1 = pts[0].x;
           const x2 = d.extendRight ? bounds.plotW : (pts.length >= 4 ? pts[3].x : pts[0].x + 120);
+          const rawW = x2 - x1;
+          const boxW = Math.max(40, Math.abs(rawW));
+          const left = rawW >= 0 ? x1 : (x1 - boxW);
           const topY = Math.min(pts[0].y, pts[1].y, pts[2].y);
           const botY = Math.max(pts[0].y, pts[1].y, pts[2].y);
-          if (mx >= Math.min(x1, x2) - 4 && mx <= Math.max(x1, x2) + 4 && my >= topY - 4 && my <= botY + 4) {
+          if (mx >= left - 4 && mx <= left + boxW + 4 && my >= topY - 4 && my <= botY + 4) {
             return { id: d.id, handleIdx: -1 };
           }
         }
@@ -2012,7 +2015,16 @@
                   }
                 } else if (hIdx === 3) {
                   const baseLog = self._resolveLogical(item.points[0]);
-                  item.points[3] = self._anchorPoint(Math.max(baseLog + 3, curPt.logical), item.points[3].price);
+                  let nextLog = curPt.logical;
+                  if (Math.abs(nextLog - baseLog) < 2) {
+                    nextLog = baseLog + (nextLog < baseLog ? -2 : 2);
+                  }
+                  item.points[3] = self._anchorPoint(nextLog, item.points[3].price);
+                }
+                const nowMs = Date.now();
+                if ((hIdx === 1 || hIdx === 2) && (!self._lastPosEmit || nowMs - self._lastPosEmit > 60)) {
+                  self._lastPosEmit = nowMs;
+                  self._emitState();
                 }
               } else {
                 item.points[hIdx] = self._anchorPoint(curPt.logical, curPt.price);
@@ -2184,14 +2196,14 @@
           const risk = reward / rr;
           stop = Math.max(0.001, entry - dir * risk);
         }
-        const rightLog = pt.logical > entryPt.logical + 6 ? pt.logical : (entryPt.logical + 16);
+        const edgeLog = Math.abs(pt.logical - entryPt.logical) >= 3 ? pt.logical : (entryPt.logical + 16);
         this.draft = null;
         this._pushUndo();
         const d = this._buildNewDrawing(tool, [
           entryPt,
           this._anchorPoint(entryPt.logical, Number(target.toFixed(4))),
           this._anchorPoint(entryPt.logical, Number(stop.toFixed(4))),
-          this._anchorPoint(rightLog, entry),
+          this._anchorPoint(edgeLog, entry),
         ], {
           lineStyle: "solid",
           capital: this.riskConfig.capital,
@@ -3893,73 +3905,135 @@
         const x1 = pts[0].x;
         const yEntry = pts[0].y;
         const hasHover = pts.length >= 2 && d.points.length >= 2;
-        const x2 = hasHover && Math.abs(pts[1].x - x1) > 40 ? pts[1].x : (x1 + 140);
-        const left = Math.min(x1, x2);
-        const width = Math.max(120, Math.abs(x2 - x1));
+        const curPrice = hasHover ? Number(d.points[1].price) : entry;
+        const rawDx = hasHover ? (pts[1].x - x1) : 140;
+        const x2 = hasHover && Math.abs(rawDx) >= 24 ? pts[1].x : (x1 + (rawDx < 0 ? -140 : 140));
+        const rawW = x2 - x1;
+        const width = Math.max(40, Math.abs(rawW));
+        const left = rawW >= 0 ? x1 : (x1 - width);
+        const posFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.22;
         const profCol = d.profitColor || "#089981";
         const stpCol = d.stopColor || "#f23645";
         const entCol = dark ? "#d1d4dc" : "#000000";
         const isAr = this.getLang() !== "en";
-        const isLong = d.type === "long_pos";
+        const isShort = d.type === "short_pos";
+        const dir = isShort ? -1 : 1;
 
-        if (hasHover) {
-          const curPrice = d.points[1].price;
-          const yCur = pts[1].y;
-          const isStopSide = isLong ? (curPrice <= entry) : (curPrice >= entry);
-          const zoneCol = isStopSide ? stpCol : profCol;
-          const topY = Math.min(yEntry, yCur);
-          const h = Math.abs(yCur - yEntry);
-          ctx.fillStyle = hexToRgba(zoneCol, 0.14);
-          ctx.fillRect(left, topY, width, h);
+        if (hasHover && Number.isFinite(curPrice) && Math.abs(curPrice - entry) > 1e-6 && this.series) {
+          const rrCfg = (typeof this.riskConfig.rrRatio === "number" && Number.isFinite(this.riskConfig.rrRatio) && this.riskConfig.rrRatio >= 0.1)
+            ? this.riskConfig.rrRatio
+            : ((typeof d.rrRatio === "number" && d.rrRatio >= 0.1) ? d.rrRatio : 2.0);
+          const isStopSide = dir === 1 ? (curPrice < entry) : (curPrice > entry);
+          let stop;
+          let target;
+          if (isStopSide) {
+            stop = Math.max(0.001, curPrice);
+            target = Math.max(0.001, entry + dir * Math.abs(entry - stop) * rrCfg);
+          } else {
+            target = Math.max(0.001, curPrice);
+            stop = Math.max(0.001, entry - dir * (Math.abs(target - entry) / rrCfg));
+          }
+          const yTarget = this.series.priceToCoordinate(target);
+          const yStop = this.series.priceToCoordinate(stop);
+          if (yTarget !== null && yStop !== null && Number.isFinite(yTarget) && Number.isFinite(yStop)) {
+            const pTopY = Math.min(yEntry, yTarget);
+            const pH = Math.abs(yTarget - yEntry);
+            if (fillEnabled) {
+              ctx.fillStyle = this._makeFillStyle(ctx, left, pTopY, pH, profCol, posFillAlpha, useGrad);
+              ctx.fillRect(left, pTopY, width, pH);
+            }
+            ctx.strokeStyle = hexToRgba(profCol, 0.9);
+            ctx.lineWidth = Math.max(1, lw * 0.85);
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(left, pTopY, width, pH);
 
-          ctx.strokeStyle = zoneCol;
-          ctx.lineWidth = 1.4;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath();
-          ctx.moveTo(left, yCur);
-          ctx.lineTo(left + width, yCur);
-          ctx.moveTo(x1, yEntry);
-          ctx.lineTo(x1, yCur);
-          ctx.stroke();
+            const sTopY = Math.min(yEntry, yStop);
+            const sH = Math.abs(yStop - yEntry);
+            if (fillEnabled) {
+              ctx.fillStyle = this._makeFillStyle(ctx, left, sTopY, sH, stpCol, posFillAlpha, useGrad);
+              ctx.fillRect(left, sTopY, width, sH);
+            }
+            ctx.strokeStyle = hexToRgba(stpCol, 0.9);
+            ctx.strokeRect(left, sTopY, width, sH);
+            ctx.setLineDash([]);
+
+            ctx.strokeStyle = entCol;
+            ctx.lineWidth = Math.max(1.5, lw);
+            ctx.beginPath();
+            ctx.moveTo(left, yEntry);
+            ctx.lineTo(left + width, yEntry);
+            ctx.stroke();
+
+            const reward = Math.abs(target - entry);
+            const risk = Math.abs(entry - stop);
+            const rrVal = risk > 1e-6 ? (reward / risk) : null;
+            const rrTxt = rrVal !== null ? (Math.abs(rrVal - Math.round(rrVal)) < 0.01 ? String(Math.round(rrVal)) : rrVal.toFixed(2)) : "—";
+            const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
+            const riskPctMove = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
+
+            const riskMode = this.riskConfig.riskMode || d.riskMode || "amount";
+            const cap = this.riskConfig.capital;
+            const rPct = this.riskConfig.riskPct;
+            const rAmtCfg = this.riskConfig.riskAmount || (cap * (rPct / 100));
+            const riskAmt = riskMode === "amount" ? rAmtCfg : (cap * (rPct / 100));
+            const rawQty = risk > 1e-6 ? (riskAmt / risk) : 0;
+            const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
+            const posVal = qty * entry;
+            const estProfit = qty * reward;
+            const estLoss = qty * risk;
+
+            const tpLbl = isAr
+              ? ("هدف " + fmtPrice(target) + " (+" + rewPct + "%) · ربح " + fmtMoney(estProfit))
+              : ("TP " + fmtPrice(target) + " (+" + rewPct + "%) | +" + fmtMoney(estProfit));
+            const slLbl = isAr
+              ? (riskMode === "amount"
+                ? ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + fmtMoney(estLoss))
+                : ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + rPct + "% (" + fmtMoney(estLoss) + ")"))
+              : (riskMode === "amount"
+                ? ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk -" + fmtMoney(estLoss))
+                : ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk " + rPct + "% (-" + fmtMoney(estLoss) + ")"));
+            const enLbl = isAr
+              ? ("دخول " + fmtPrice(entry) + " · " + (isShort ? "بع " : "اشترِ ") + fmtQty(qty) + " سهم (" + fmtMoney(posVal) + ") · 1:" + rrTxt)
+              : ("1:" + rrTxt + " | Entry " + fmtPrice(entry) + " | " + (isShort ? "Sell " : "Buy ") + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
+
+            const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
+            this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, profCol, "#ffffff", fs - 1, tagOpts);
+            this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, stpCol, "#ffffff", fs - 1, tagOpts);
+            this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#000000", "#ffffff", fs - 1, tagOpts);
+            this._drawHandles(ctx, [pts[0], { x: x1, y: yTarget }, { x: x1, y: yStop }, { x: x2, y: yEntry }], entCol);
+          }
+        } else {
+          ctx.strokeStyle = entCol;
+          ctx.lineWidth = 1.6;
           ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(left, yEntry);
+          ctx.lineTo(left + width, yEntry);
+          ctx.stroke();
 
-          const pctMove = entry > 0 ? ((Math.abs(curPrice - entry) / entry) * 100).toFixed(2) : "0.00";
-          const curLbl = isAr
-            ? ((isStopSide ? "وقف / خروج " : "هدف / خروج ") + fmtPrice(curPrice) + " (" + (isStopSide ? "-" : "+") + pctMove + "%) — اضغط للحساب")
-            : ((isStopSide ? "Stop / Exit " : "Target / Exit ") + fmtPrice(curPrice) + " (" + (isStopSide ? "-" : "+") + pctMove + "%) — Click to calculate");
-          const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
-          this._drawTag(ctx, tagX, yCur + (yCur >= yEntry ? 12 : -12), curLbl, zoneCol, "#ffffff", fs - 1, tagOpts);
+          const entryTagX = Math.max(4, Math.min(bounds.plotW - 240, left + 4));
+          const entryHint = isAr
+            ? ("دخول " + fmtPrice(entry) + " — اسحب لتحديد الوقف أو الهدف")
+            : ("Entry " + fmtPrice(entry) + " — Move to set Stop / Target");
+          this._drawTag(ctx, entryTagX, yEntry, entryHint, dark ? "#2a3140" : "#000000", "#ffffff", fs - 1, tagOpts);
+          this._drawHandles(ctx, [pts[0]], entCol);
         }
-
-        ctx.strokeStyle = entCol;
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(left, yEntry);
-        ctx.lineTo(left + width, yEntry);
-        ctx.stroke();
-
-        const entryTagX = Math.max(4, Math.min(bounds.plotW - 240, left + 4));
-        const entryHint = hasHover
-          ? ((isAr ? "دخول " : "Entry ") + fmtPrice(entry))
-          : (isAr ? ("دخول " + fmtPrice(entry) + " — حدد نقطة الخروج / الوقف") : ("Entry " + fmtPrice(entry) + " — Pick Exit / Stop"));
-        this._drawTag(ctx, entryTagX, yEntry, entryHint, dark ? "#2a3140" : "#000000", "#ffffff", fs - 1, tagOpts);
-        this._drawHandles(ctx, [pts[0]], entCol);
       } else if ((d.type === "long_pos" || d.type === "short_pos") && pts.length >= 3) {
         const entry = d.points[0].price;
         const target = d.points[1].price;
         const stop = d.points[2].price;
         const x1 = pts[0].x;
         const x2 = d.extendRight ? bounds.plotW : (pts.length >= 4 ? pts[3].x : x1 + 120);
-        const left = Math.min(x1, x2);
-        const width = Math.max(40, Math.abs(x2 - x1));
+        const rawW = x2 - x1;
+        const width = Math.max(40, Math.abs(rawW));
+        const left = rawW >= 0 ? x1 : (x1 - width);
         const yEntry = pts[0].y;
         const yTarget = pts[1].y;
         const yStop = pts[2].y;
         const posFillAlpha = typeof d.fillOpacity === "number" ? d.fillOpacity : 0.22;
         const profCol = d.profitColor || "#089981";
         const stpCol = d.stopColor || "#f23645";
-        const entCol = d.entryColor || (dark ? "#d1d4dc" : "#1c2026");
+        const entCol = d.entryColor || (dark ? "#d1d4dc" : "#000000");
 
         const pTopY = Math.min(yEntry, yTarget);
         const pH = Math.abs(yTarget - yEntry);
