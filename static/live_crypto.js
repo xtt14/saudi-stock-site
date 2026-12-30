@@ -24,13 +24,15 @@
     "1M": { limit: 1000, intraday: false },
   };
 
+  const hasOwn = Object.prototype.hasOwnProperty;
+
   const REST_BASE = "https://data-api.binance.vision/api/v3/klines";
   const WS_BASE = "wss://data-stream.binance.vision/ws/";
 
   function mapTimeframe(tf) {
     if (tf === "1wk") return "1w";
     if (tf === "1mo" || tf === "1M") return "1M";
-    if (VALID_INTERVALS[tf]) return tf;
+    if (hasOwn.call(VALID_INTERVALS, tf)) return tf;
     return "1d";
   }
 
@@ -52,12 +54,12 @@
     }
 
     supports(symbol) {
-      return Boolean(PAIR_MAP[String(symbol || "").toUpperCase()]);
+      return hasOwn.call(PAIR_MAP, String(symbol || "").toUpperCase());
     }
 
     isIntraday(tf) {
       const m = mapTimeframe(tf);
-      return Boolean(VALID_INTERVALS[m] && VALID_INTERVALS[m].intraday);
+      return Boolean(hasOwn.call(VALID_INTERVALS, m) && VALID_INTERVALS[m].intraday);
     }
 
     stop() {
@@ -75,7 +77,8 @@
     }
 
     async fetchKlines(symbol, tf) {
-      const pair = PAIR_MAP[String(symbol || "").toUpperCase()];
+      const sym = String(symbol || "").toUpperCase();
+      const pair = hasOwn.call(PAIR_MAP, sym) ? PAIR_MAP[sym] : "";
       if (!pair) throw new Error("Unsupported crypto symbol");
       const interval = mapTimeframe(tf);
       const cfg = VALID_INTERVALS[interval];
@@ -112,7 +115,8 @@
 
     subscribe(symbol, tf, callbacks) {
       this.stop();
-      const pair = PAIR_MAP[String(symbol || "").toUpperCase()];
+      const sym = String(symbol || "").toUpperCase();
+      const pair = hasOwn.call(PAIR_MAP, sym) ? PAIR_MAP[sym] : "";
       if (!pair) return;
       const interval = mapTimeframe(tf);
       const cfg = VALID_INTERVALS[interval];
@@ -198,13 +202,13 @@
 
     supports(symbol, market) {
       const sym = String(symbol || "").trim().toUpperCase();
-      if (GLOBAL_SYMS[sym]) return !market || market === "global" || market === "us";
+      if (hasOwn.call(GLOBAL_SYMS, sym)) return !market || market === "global" || market === "us";
       if (market && market !== "us") return false;
-      return US_SYM_RE.test(sym) && !PAIR_MAP[sym];
+      return US_SYM_RE.test(sym) && !hasOwn.call(PAIR_MAP, sym);
     }
 
     isIntraday(tf) {
-      return Boolean(US_INTRADAY_SEC[tf]);
+      return hasOwn.call(US_INTRADAY_SEC, tf);
     }
 
     stop() {
@@ -221,8 +225,8 @@
 
     async fetchKlines(symbol, tf) {
       const sym = String(symbol || "").trim().toUpperCase();
-      if (!GLOBAL_SYMS[sym] && !US_SYM_RE.test(sym)) throw new Error("Unsupported US symbol");
-      const interval = US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" ? tf : "1d";
+      if (!hasOwn.call(GLOBAL_SYMS, sym) && !US_SYM_RE.test(sym)) throw new Error("Unsupported US symbol");
+      const interval = hasOwn.call(US_INTRADAY_SEC, tf) || tf === "1d" || tf === "1wk" || tf === "1mo" ? tf : "1d";
       const url = getUsApiBase() + "/api/us/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=5";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("US Live HTTP " + resp.status);
@@ -230,7 +234,7 @@
       if (!data || !data.ok || !Array.isArray(data.bars) || !data.bars.length) {
         throw new Error("Empty US bars");
       }
-      const isGlobal = Boolean(GLOBAL_SYMS[sym]);
+      const isGlobal = hasOwn.call(GLOBAL_SYMS, sym);
       const candles = [];
       for (let i = 0; i < data.bars.length; i += 1) {
         const r = data.bars[i];
@@ -263,12 +267,12 @@
     subscribe(symbol, tf, callbacks, initialLastBar) {
       this.stop();
       const sym = String(symbol || "").trim().toUpperCase();
-      if (!GLOBAL_SYMS[sym] && !US_SYM_RE.test(sym)) return;
+      if (!hasOwn.call(GLOBAL_SYMS, sym) && !US_SYM_RE.test(sym)) return;
 
       // Isolated per-subscription bar state (never overwritten by split-pane fetchKlines calls)
       let lastBar = initialLastBar ? Object.assign({}, initialLastBar) : null;
       const token = this.activeToken;
-      const bucketSec = US_INTRADAY_SEC[tf] || 0;
+      const bucketSec = hasOwn.call(US_INTRADAY_SEC, tf) ? US_INTRADAY_SEC[tf] : 0;
       const isIntra = bucketSec > 0;
       const self = this;
 
@@ -395,7 +399,7 @@
                 volume: Number.isFinite(db.volume) ? db.volume : 0,
               };
               // Guard against holiday clones where upstream repeats previous session's identical OHLCV
-              if (!isIdenticalOhlcv(cand, lastBar) && (GLOBAL_SYMS[sym] || cand.volume > 0)) {
+              if (!isIdenticalOhlcv(cand, lastBar) && (hasOwn.call(GLOBAL_SYMS, sym) || cand.volume > 0)) {
                 nextBar = cand;
               }
             }
@@ -445,7 +449,7 @@
     }
 
     isIntraday(tf) {
-      return Boolean(US_INTRADAY_SEC[tf]);
+      return hasOwn.call(US_INTRADAY_SEC, tf);
     }
 
     stop() {
@@ -463,7 +467,7 @@
     async fetchKlines(symbol, tf) {
       const sym = String(symbol || "").trim();
       if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
-      const interval = (US_INTRADAY_SEC[tf] || tf === "1d" || tf === "1wk" || tf === "1mo" || tf === "3M" || tf === "6M" || tf === "12M") ? tf : "1d";
+      const interval = (hasOwn.call(US_INTRADAY_SEC, tf) || tf === "1d" || tf === "1wk" || tf === "1mo" || tf === "3M" || tf === "6M" || tf === "12M") ? tf : "1d";
       const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=9";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("Saudi Live HTTP " + resp.status);
@@ -509,7 +513,7 @@
       // Isolated per-subscription bar state (never corrupted by split-pane fetches)
       let lastBar = initialLastBar ? Object.assign({}, initialLastBar) : null;
       const token = this.activeToken;
-      const bucketSec = US_INTRADAY_SEC[tf] || 0;
+      const bucketSec = hasOwn.call(US_INTRADAY_SEC, tf) ? US_INTRADAY_SEC[tf] : 0;
       const isIntra = bucketSec > 0;
       const self = this;
 

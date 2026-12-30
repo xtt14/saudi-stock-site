@@ -1,7 +1,7 @@
 /* ZeroGreed Charts Service Worker — Smart Edge Cache (SWR) + PWA + Standard Web Push */
 "use strict";
 
-const STATIC_CACHE = "zerogreed-static-v4";
+const STATIC_CACHE = "zerogreed-static-v5";
 const DATA_CACHE = "zerogreed-data-v2";
 const MAX_DATA_ENTRIES = 200;
 
@@ -92,17 +92,20 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  // 3) Navigation HTML -> Network-First with Cache Fallback (always fresh deploys, works offline)
+  // 3) Navigation HTML -> Network-First with normalized scope cache key (prevents query-string cache bloat)
   if (req.mode === "navigate" || path.endsWith("/") || path.endsWith("/index.html")) {
+    const navKey = new Request(self.registration.scope || "./");
     event.respondWith(
       fetch(req).then(function (netResp) {
         if (netResp && netResp.ok && netResp.type === "basic") {
           const copy = netResp.clone();
-          caches.open(STATIC_CACHE).then(function (cache) { cache.put(req, copy).catch(function () {}); });
+          caches.open(STATIC_CACHE).then(function (cache) { cache.put(navKey, copy).catch(function () {}); });
         }
         return netResp;
       }).catch(function () {
-        return caches.match(req);
+        return caches.open(STATIC_CACHE).then(function (cache) {
+          return cache.match(navKey).then(function (cached) { return cached || caches.match(req); });
+        });
       })
     );
   }
@@ -133,11 +136,12 @@ self.addEventListener("push", function (event) {
     }
   }
 
-  // Only allow safe relative or same-origin URLs inside notification click data.
-  let safeUrl = "./";
+  // Only allow URLs strictly inside this Service Worker's registration scope (protects shared github.io origin).
+  const scopeUrl = self.registration.scope || (self.location.origin + "/");
+  let safeUrl = scopeUrl;
   try {
-    const resolved = new URL(payload.url, self.location.origin + self.registration.scope.replace(self.location.origin, ""));
-    if (resolved.origin === self.location.origin) {
+    const resolved = new URL(payload.url, scopeUrl);
+    if (resolved.origin === self.location.origin && resolved.href.startsWith(scopeUrl)) {
       safeUrl = resolved.href;
     }
   } catch (_) {}
@@ -156,16 +160,21 @@ self.addEventListener("push", function (event) {
 
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
-  const targetUrl =
-    (event.notification && event.notification.data && event.notification.data.url) ||
-    self.registration.scope ||
-    "./";
+  const scopeUrl = self.registration.scope || (self.location.origin + "/");
+  const rawUrl = (event.notification && event.notification.data && event.notification.data.url) || scopeUrl;
+  let targetUrl = scopeUrl;
+  try {
+    const resolved = new URL(rawUrl, scopeUrl);
+    if (resolved.origin === self.location.origin && resolved.href.startsWith(scopeUrl)) {
+      targetUrl = resolved.href;
+    }
+  } catch (_) {}
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
       for (let i = 0; i < clientList.length; i += 1) {
         const client = clientList[i];
-        if ("focus" in client && client.url.indexOf(self.location.origin) === 0) {
+        if ("focus" in client && typeof client.url === "string" && client.url.startsWith(scopeUrl)) {
           if ("navigate" in client) {
             return client.navigate(targetUrl).then(function () { return client.focus(); });
           }

@@ -376,25 +376,34 @@
     }
 
     function exportCsv(rows) {
+      const cell = (window.ZGFormat && window.ZGFormat.csvCell) || function (v, isNum) {
+        if (v === null || v === undefined || v === "") return "";
+        if (isNum && typeof v === "number" && Number.isFinite(v)) return String(v);
+        let s = String(v);
+        if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      };
       const headers = ["Symbol", "Name", "Sector", "Score", "Price", "MarketCap", "PE", "PB", "ROE%", "ROIC%", "NetMargin%", "DivYield%", "Rev5YCAGR%", "NI5YCAGR%", "Debt/Mcap%", "Piotroski", "Graham", "AAOIFI"];
-      const lines = [headers.join(",")];
+      const lines = [headers.map(function (h) { return cell(h, false); }).join(",")];
       for (let i = 0; i < rows.length; i += 1) {
         const r = rows[i];
         const cols = [
-          r.s,
-          '"' + String(isAr() ? r.n : r.ne).replace(/"/g, '""') + '"',
-          '"' + String(isAr() ? r.secAr : r.secEn).replace(/"/g, '""') + '"',
-          r.score, r.p ?? "", r.mcap ?? "", r.pe ?? "", r.pb ?? "",
-          r.roe ?? "", r.roic ?? "", r.nm ?? "", r.dy ?? "",
-          r.rev5y ?? "", r.ni5y ?? "", r.debtToMcap ?? "", r.piot ?? "",
-          r.graham ?? "", r.shariahOk === true ? "PASS" : r.shariahOk === false ? "EXCEEDS" : "FIN_SECTOR",
+          cell(r.s, false),
+          cell(isAr() ? r.n : r.ne, false),
+          cell(isAr() ? r.secAr : r.secEn, false),
+          cell(r.score, true), cell(r.p ?? "", true), cell(r.mcap ?? "", true), cell(r.pe ?? "", true), cell(r.pb ?? "", true),
+          cell(r.roe ?? "", true), cell(r.roic ?? "", true), cell(r.nm ?? "", true), cell(r.dy ?? "", true),
+          cell(r.rev5y ?? "", true), cell(r.ni5y ?? "", true), cell(r.debtToMcap ?? "", true), cell(r.piot ?? "", true),
+          cell(r.graham ?? "", true), cell(r.shariahOk === true ? "PASS" : r.shariahOk === false ? "EXCEEDS" : "FIN_SECTOR", false),
         ];
         lines.push(cols.join(","));
       }
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "zerogreed_screener_" + ui.market + "_" + ui.preset + ".csv";
+      const safeMkt = String(ui.market || "saudi").replace(/[^A-Za-z0-9_-]/g, "");
+      const safePreset = String(ui.preset || "all").replace(/[^A-Za-z0-9_-]/g, "");
+      a.download = "zerogreed_screener_" + safeMkt + "_" + safePreset + ".csv";
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);

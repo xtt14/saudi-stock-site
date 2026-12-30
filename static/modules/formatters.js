@@ -147,6 +147,21 @@
     return out;
   }
 
+  function csvCell(val, isNumeric) {
+    if (val === null || val === undefined || val === "") return "";
+    if (isNumeric && typeof val === "number" && Number.isFinite(val)) {
+      return String(val);
+    }
+    let s = String(val);
+    if (isNumeric && /^-?\d+(?:\.\d+)?$/.test(s.trim())) {
+      return s.trim();
+    }
+    if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) {
+      s = "'" + s;
+    }
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
   window.ZGFormat = {
     fmtNum: fmtNum,
     fmtPct: fmtPct,
@@ -155,5 +170,6 @@
     parseCompactCandles: parseCompactCandles,
     repairSaudiCorporateActionJumps: repairSaudiCorporateActionJumps,
     aggregateMonthlyCandles: aggregateMonthlyCandles,
+    csvCell: csvCell,
   };
 })();

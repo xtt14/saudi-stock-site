@@ -590,9 +590,14 @@
     });
 
     el.accAlertsBtn.addEventListener("click", function () { openAlertsModal(null); });
-    el.accSignoutBtn.addEventListener("click", function () {
+    el.accSignoutBtn.addEventListener("click", async function () {
       el.accountMenu.classList.add("hidden");
-      cloud.signOut().catch(function () {});
+      try {
+        await cloud.signOut();
+      } catch (_) {}
+      if (typeof bridge.onSignedOut === "function") {
+        try { bridge.onSignedOut(); } catch (_) {}
+      }
     });
 
     // PWA Install Prompt
@@ -698,16 +703,18 @@
       });
     }
 
-    el.deliveryTgSave.addEventListener("click", async function () {
-      const t = tr();
-      showMsg(el.deliveryTgMsg, "", "");
-      try {
-        await cloud.saveTelegramChatId(el.deliveryTgInput.value);
-        showMsg(el.deliveryTgMsg, t.tgSavedOk, "ok");
-      } catch (_) {
-        showMsg(el.deliveryTgMsg, t.tgInvalid, "error");
-      }
-    });
+    if (el.deliveryTgSave && el.deliveryTgInput) {
+      el.deliveryTgSave.addEventListener("click", async function () {
+        const t = tr();
+        showMsg(el.deliveryTgMsg, "", "");
+        try {
+          await cloud.saveTelegramChatId(el.deliveryTgInput.value);
+          showMsg(el.deliveryTgMsg, t.tgSavedOk, "ok");
+        } catch (_) {
+          showMsg(el.deliveryTgMsg, t.tgInvalid, "error");
+        }
+      });
+    }
 
     el.deliveryPushEnable.addEventListener("click", async function () {
       const t = tr();

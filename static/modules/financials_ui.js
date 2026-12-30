@@ -709,22 +709,31 @@
     // CSV Exporter for Financial Statements
     // =========================================================================
     function exportStatementCsv(title, periods, rowDefs) {
+      const cell = (window.ZGFormat && window.ZGFormat.csvCell) || function (v, isNum) {
+        if (v === null || v === undefined || v === "") return "";
+        if (isNum && typeof v === "number" && Number.isFinite(v)) return String(v);
+        let s = String(v);
+        if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      };
       const headers = [L("البند المالي", "Line Item")].concat(periods.map(function (p) { return p.period; }));
-      const lines = [headers.map(function (h) { return '"' + String(h).replace(/"/g, '""') + '"'; }).join(",")];
+      const lines = [headers.map(function (h) { return cell(h, false); }).join(",")];
       for (let i = 0; i < rowDefs.length; i += 1) {
         const rd = rowDefs[i];
-        const cols = [isAr() ? rd.ar : rd.en];
+        const cols = [cell(isAr() ? rd.ar : rd.en, false)];
         for (let j = 0; j < periods.length; j += 1) {
           const v = num(periods[j][rd.key]);
-          cols.push(v !== null ? String(v) : "");
+          cols.push(v !== null ? cell(v, true) : "");
         }
-        lines.push(cols.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(","));
+        lines.push(cols.join(","));
       }
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "zerogreed_" + ui.symbol + "_" + title + ".csv";
+      const safeSym = String(ui.symbol || "stock").replace(/[^A-Za-z0-9._-]/g, "");
+      const safeTitle = String(title || "statement").replace(/[^A-Za-z0-9._-]/g, "");
+      a.download = "zerogreed_" + safeSym + "_" + safeTitle + ".csv";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

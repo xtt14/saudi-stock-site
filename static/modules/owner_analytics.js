@@ -955,7 +955,8 @@
 
           // Workspace section cell
           const tdMode = el("td");
-          tdMode.appendChild(el("span", "oa-mode-badge oa-mode-" + (u.viewMode || "chart"), viewModeLabel(u.viewMode, en)));
+          const safeMode = (u.viewMode === "financials" || u.viewMode === "screener" || u.viewMode === "landing") ? u.viewMode : "chart";
+          tdMode.appendChild(el("span", "oa-mode-badge oa-mode-" + safeMode, viewModeLabel(safeMode, en)));
           tr.appendChild(tdMode);
 
           // Location cell
@@ -1201,32 +1202,51 @@
 
     function exportCsvReport() {
       if (!state.stats) return;
+      const cell = (window.ZGFormat && window.ZGFormat.csvCell) || function (v, isNum) {
+        if (v === null || v === undefined || v === "") return "";
+        if (isNum && typeof v === "number" && Number.isFinite(v)) return String(v);
+        let s = String(v);
+        if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      };
       const st = state.stats;
       const lines = [];
-      lines.push("ZeroGreed Owner Analytics Report," + (st.generatedAt || ""));
-      lines.push("Online Now," + (st.live ? st.live.onlineNow : 0) + ",Peak Today," + (st.live ? st.live.peakOnlineToday : 0));
-      lines.push("Unique Today," + (st.today ? st.today.unique : 0) + ",All-Time Unique," + (st.allTime ? st.allTime.totalUniqueVisitors : 0));
+      lines.push([cell("ZeroGreed Owner Analytics Report", false), cell(st.generatedAt || "", false)].join(","));
+      lines.push([cell("Online Now", false), cell(st.live ? st.live.onlineNow : 0, true), cell("Peak Today", false), cell(st.live ? st.live.peakOnlineToday : 0, true)].join(","));
+      lines.push([cell("Unique Today", false), cell(st.today ? st.today.unique : 0, true), cell("All-Time Unique", false), cell(st.allTime ? st.allTime.totalUniqueVisitors : 0, true)].join(","));
       lines.push("");
-      lines.push("Daily Trend");
+      lines.push(cell("Daily Trend", false));
       lines.push("Day,Unique Visitors,New,Returning,Signed In,Views,Peak Online,Chart Views,Financials Views,Screener Views");
       const trend = Array.isArray(st.dailyTrend) ? st.dailyTrend : [];
       for (let i = 0; i < trend.length; i += 1) {
         const d = trend[i];
-        lines.push([d.day, d.unique, d.newVisitors, d.returningVisitors, d.signedIn, d.hits, d.peakOnline, d.chartViews, d.financialsViews, d.screenerViews].join(","));
+        lines.push([
+          cell(d.day, false),
+          cell(d.unique, true),
+          cell(d.newVisitors, true),
+          cell(d.returningVisitors, true),
+          cell(d.signedIn, true),
+          cell(d.hits, true),
+          cell(d.peakOnline, true),
+          cell(d.chartViews, true),
+          cell(d.financialsViews, true),
+          cell(d.screenerViews, true),
+        ].join(","));
       }
       lines.push("");
-      lines.push("Top Symbols (Range)");
+      lines.push(cell("Top Symbols (Range)", false));
       lines.push("Symbol,Market,Views");
       const syms = Array.isArray(st.topSymbolsRange) ? st.topSymbolsRange : [];
       for (let i = 0; i < syms.length; i += 1) {
-        lines.push([syms[i].symbol, syms[i].market, syms[i].views].join(","));
+        lines.push([cell(syms[i].symbol, false), cell(syms[i].market, false), cell(syms[i].views, true)].join(","));
       }
       const csv = "\uFEFF" + lines.join("\r\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "zerogreed-analytics-" + (st.todayKey || "report") + ".csv";
+      const safeDay = String(st.todayKey || "report").replace(/[^A-Za-z0-9_-]/g, "");
+      a.download = "zerogreed-analytics-" + safeDay + ".csv";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

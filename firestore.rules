@@ -20,8 +20,8 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     // Collection: users
     // Document ID: {userId} (Firebase Auth UID)
-    // Access: Owner-only read/create/update; client delete denied
-    //         (prevents orphaning subcollections).
+    // Access: Owner-only get/create/update; collection list and client delete
+    //         denied (prevents enumeration and orphaning subcollections).
     // Fields:
     //   - uid: string (required, immutable, == userId == request.auth.uid)
     //       Owner UID mirrored for defense-in-depth checks.
@@ -36,7 +36,10 @@ service cloud.firestore {
     //       total joined length <= 6600 chars)
     //       Index of chartKeys that have saved cloud drawings (avoids blind
     //       subcollection reads on charts without drawings).
-    //   - telegramChatId: string (required, "" or ^-?[0-9]{5,20}$, 0..21 chars)
+    //   - telegramChatId: string (required == "" on create; on client update
+    //       must remain unchanged or be cleared to "" for unlinking; linking a
+    //       new non-empty ID is server-side only via Admin SDK after Telegram
+    //       /start zg_... ownership verification; "" or ^-?[0-9]{5,20}$, 0..21 chars)
     //       Optional Telegram chat ID for mobile alert delivery (PII).
     //   - telegramLinkCode: string (required == "" on create; optional on update
     //       only for legacy docs predating this field and non-removable once
@@ -69,11 +72,11 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     // Collection: users/{userId}/alerts
     // Document ID: {alertId} (Firestore auto-ID, ^[A-Za-z0-9_-]{1,64}$)
-    // Access: Owner-only read (including getDocs with orderBy('createdAt', 'desc'),
-    //         limit(30)), create, update (price alerts: targetPrice/condition/
-    //         active/triggered/note/updatedAt; pattern alerts: active/triggered/
-    //         note/updatedAt only), and delete; requires parent `users/{userId}`
-    //         to exist.
+    // Access: Owner-only get, bounded list (request.query.limit <= 30, supporting
+    //         getDocs with orderBy('createdAt', 'desc'), limit(30)), create,
+    //         update (price alerts: targetPrice/condition/active/triggered/note/
+    //         updatedAt; pattern alerts: active/triggered/note/updatedAt only),
+    //         and delete; requires parent `users/{userId}` to exist.
     // Fields:
     //   - uid: string (required, immutable, == userId == request.auth.uid)
     //   - type: string (required, immutable, enum: 'price' | 'pattern')
@@ -115,8 +118,9 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     // Collection: users/{userId}/drawings
     // Document ID: {chartKey} (^[A-Za-z0-9._-]{1,32}$, e.g. "2222_1d")
-    // Access: Owner-only read, create, update (full overwrite via setDoc),
-    //         and delete; requires parent `users/{userId}` to exist.
+    // Access: Owner-only get, create, update (full overwrite via setDoc), and
+    //         delete (collection list denied); requires parent `users/{userId}`
+    //         to exist.
     // Fields:
     //   - uid: string (required, immutable, == userId == request.auth.uid)
     //   - chartKey: string (required, immutable, == {chartKey} doc ID,
@@ -128,12 +132,13 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     // Collection: users/{userId}/push_subscriptions
     // Document ID: {subId} (SHA-256 hex or FNV fallback, ^[A-Za-z0-9_-]{4,64}$)
-    // Access: Owner-only read, create, update, and delete;
-    //         requires parent `users/{userId}` to exist.
+    // Access: Owner-only get, create, update, and delete (collection list
+    //         denied); requires parent `users/{userId}` to exist.
     // Fields:
     //   - uid: string (required, immutable, == userId == request.auth.uid)
-    //   - endpoint: string (required, 12..1000 chars, HTTPS URL with
-    //       public-style dotted domain, no whitespace)
+    //   - endpoint: string (required, 16..1000 chars, standard HTTPS URL with no
+    //       custom port and non-empty path on an allowlisted official browser
+    //       Web Push service domain, no whitespace)
     //   - p256dh: string (required, 1..200 chars, Base64URL ^[A-Za-z0-9_-]+$)
     //   - auth: string (required, 1..100 chars, Base64URL ^[A-Za-z0-9_-]+$)
     //   - deviceLabel: string (required, 1..60 chars)
@@ -250,13 +255,14 @@ service cloud.firestore {
         );
     }
 
-    // Strict HTTPS push endpoint validation (blocks http://, localhost,
-    // numeric IP literals like 127.0.0.1 / 169.254.169.254, and whitespace).
-    function isValidHttpsUrl(url) {
+    // Strict Web Push endpoint allowlist (prevents SSRF by allowing only standard
+    // HTTPS URLs with no custom port and a non-empty path on official browser
+    // Web Push service domains).
+    function isValidWebPushEndpoint(url) {
       return url is string &&
-        url.size() >= 12 &&
+        url.size() >= 16 &&
         url.size() <= 1000 &&
-        url.matches('^https://([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}(:[0-9]{1,5})?([/?]\\S*)?$');
+        url.matches('^https://(fcm\\.googleapis\\.com|android\\.googleapis\\.com|([A-Za-z0-9-]+\\.)*push\\.apple\\.com|([A-Za-z0-9-]+\\.)*push\\.services\\.mozilla\\.com|([A-Za-z0-9-]+\\.)*notify\\.windows\\.com|([A-Za-z0-9-]+\\.)*push\\.samsungosp\\.com|([A-Za-z0-9-]+\\.)*push\\.opera\\.com)/[^\\s]+$');
     }
 
     function isValidBase64Url(val, minLen, maxLen) {
@@ -470,7 +476,7 @@ service cloud.firestore {
         data.uid is string &&
         data.uid == userId &&
         data.uid == request.auth.uid &&
-        isValidHttpsUrl(data.endpoint) &&
+        isValidWebPushEndpoint(data.endpoint) &&
         isValidBase64Url(data.p256dh, 1, 200) &&
         isValidBase64Url(data.auth, 1, 100) &&
         validStringLength(data.deviceLabel, 1, 60) &&
@@ -491,13 +497,18 @@ service cloud.firestore {
     // ===============================================================
 
     match /users/{userId} {
-      // Strictly owner-only read (document contains private telegramChatId & preferences).
-      allow read: if isOwner(userId);
+      // Strictly owner-only single-document get (document contains private
+      // telegramChatId & preferences). Collection listing is denied.
+      allow get: if isOwner(userId);
+      allow list: if false;
 
       // Owner-only initial profile creation with server timestamps and strict schema.
+      // Clients cannot pre-bind a non-empty telegramChatId on profile creation.
       allow create: if isOwner(userId) &&
         uidUnchanged() &&
         'drawingKeys' in request.resource.data &&
+        'telegramChatId' in request.resource.data &&
+        request.resource.data.telegramChatId == '' &&
         'telegramLinkCode' in request.resource.data &&
         request.resource.data.telegramLinkCode == '' &&
         'chartSettings' in request.resource.data &&
@@ -508,8 +519,10 @@ service cloud.firestore {
 
       // Owner-only preference & index updates (favorites, drawingKeys, telegramChatId,
       // telegramLinkCode, pushEnabled, chartSettings, indicators, watchlists, journal,
-      // displayName). Protects uid and createdAt from modification, prevents removing
-      // backfilled fields once present, and re-validates the full document.
+      // displayName). Protects uid and createdAt from modification, restricts
+      // telegramChatId to remaining unchanged or being cleared to "" (unlinking;
+      // new linking is server-side only via Admin SDK), prevents removing backfilled
+      // fields once present, and re-validates the full document.
       allow update: if isOwner(userId) &&
         isDocOwner() &&
         uidNotModified() &&
@@ -520,6 +533,11 @@ service cloud.firestore {
         (!('watchlists' in resource.data) || 'watchlists' in request.resource.data) &&
         (!('journal' in resource.data) || 'journal' in request.resource.data) &&
         isValidUser(request.resource.data, userId) &&
+        (
+          request.resource.data.telegramChatId == '' ||
+          ('telegramChatId' in resource.data &&
+            request.resource.data.telegramChatId == resource.data.telegramChatId)
+        ) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
         onlyFieldsChanged([
           'displayName',
@@ -543,9 +561,14 @@ service cloud.firestore {
       // Price & Pattern Alerts: users/{userId}/alerts/{alertId}
       // -------------------------------------------------------------
       match /alerts/{alertId} {
-        // Supports client query: getDocs(orderBy('createdAt', 'desc'), limit(30)).
-        allow read: if isOwner(userId) &&
+        allow get: if isOwner(userId) &&
           userProfileExists(userId);
+
+        // Supports client query: getDocs(orderBy('createdAt', 'desc'), limit(30)).
+        allow list: if isOwner(userId) &&
+          userProfileExists(userId) &&
+          request.query.limit != null &&
+          request.query.limit <= 30;
 
         allow create: if isOwner(userId) &&
           userProfileExists(userId) &&
@@ -599,8 +622,9 @@ service cloud.firestore {
       // Chart Drawings: users/{userId}/drawings/{chartKey}
       // -------------------------------------------------------------
       match /drawings/{chartKey} {
-        allow read: if isOwner(userId) &&
+        allow get: if isOwner(userId) &&
           userProfileExists(userId);
+        allow list: if false;
 
         // Client saves drawings via setDoc(), which triggers create on
         // first save and update on subsequent overwrites.
@@ -630,8 +654,9 @@ service cloud.firestore {
       // Web Push Subscriptions: users/{userId}/push_subscriptions/{subId}
       // -------------------------------------------------------------
       match /push_subscriptions/{subId} {
-        allow read: if isOwner(userId) &&
+        allow get: if isOwner(userId) &&
           userProfileExists(userId);
+        allow list: if false;
 
         allow create: if isOwner(userId) &&
           userProfileExists(userId) &&

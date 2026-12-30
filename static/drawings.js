@@ -938,7 +938,12 @@
       if (!skipUndo) this._pushUndo();
 
       const isHex = function (v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); };
-      const isColorStr = function (v) { return typeof v === "string" && (/^#[0-9a-fA-F]{6}$/.test(v) || /^rgba?\(/i.test(v)); };
+      const isColorStr = function (v) {
+        return typeof v === "string" && (
+          /^#[0-9a-fA-F]{6}$/.test(v) ||
+          /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(v)
+        );
+      };
 
       if (isHex(patch.color)) item.color = patch.color;
       if (typeof patch.strokeEnabled === "boolean") item.strokeEnabled = patch.strokeEnabled;
@@ -1004,7 +1009,23 @@
         item.fibLevels = patch.fibLevels.map(Number).filter(function (v) { return Number.isFinite(v) && v >= -5 && v <= 10; }).slice(0, 20);
       }
       if (patch.fibLevelColors && typeof patch.fibLevelColors === "object") {
-        item.fibLevelColors = Object.assign({}, item.fibLevelColors || {}, patch.fibLevelColors);
+        const nextCols = {};
+        const prevCols = item.fibLevelColors && typeof item.fibLevelColors === "object" ? item.fibLevelColors : {};
+        const prevKeys = Object.keys(prevCols);
+        for (let k = 0; k < prevKeys.length; k += 1) {
+          const pk = prevKeys[k];
+          if (pk !== "__proto__" && pk !== "constructor" && pk !== "prototype" && isHex(prevCols[pk])) {
+            nextCols[pk] = prevCols[pk];
+          }
+        }
+        const patchKeys = Object.keys(patch.fibLevelColors);
+        for (let k = 0; k < patchKeys.length; k += 1) {
+          const pk = patchKeys[k];
+          if (pk !== "__proto__" && pk !== "constructor" && pk !== "prototype" && isHex(patch.fibLevelColors[pk])) {
+            nextCols[pk] = patch.fibLevelColors[pk];
+          }
+        }
+        item.fibLevelColors = nextCols;
       }
 
       if (isHex(patch.profitColor)) item.profitColor = patch.profitColor;
@@ -1257,23 +1278,70 @@
       return JSON.stringify(bundle, null, 2);
     }
 
+    _sanitizeDrawingItem(d) {
+      if (!d || typeof d !== "object" || typeof d.id !== "string") return null;
+      if (!Object.prototype.hasOwnProperty.call(TOOL_META, d.type)) return null;
+      if (!Array.isArray(d.points) || d.points.length > 500) return null;
+      const isHex = function (v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); };
+      const isColorStr = function (v) {
+        return typeof v === "string" && (
+          /^#[0-9a-fA-F]{6}$/.test(v) ||
+          /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(v)
+        );
+      };
+      const clean = Object.assign({}, d);
+      clean.id = d.id.slice(0, 64);
+      if (clean.color !== undefined && !isHex(clean.color)) clean.color = "#2962ff";
+      if (clean.fillColor !== undefined && !isHex(clean.fillColor)) clean.fillColor = clean.color || "#2962ff";
+      if (clean.midlineColor !== undefined && !isHex(clean.midlineColor)) delete clean.midlineColor;
+      if (clean.textColor !== undefined && clean.textColor !== "" && !isHex(clean.textColor)) clean.textColor = "";
+      if (clean.labelBgColor !== undefined && !isColorStr(clean.labelBgColor)) delete clean.labelBgColor;
+      if (clean.profitColor !== undefined && !isHex(clean.profitColor)) delete clean.profitColor;
+      if (clean.stopColor !== undefined && !isHex(clean.stopColor)) delete clean.stopColor;
+      if (clean.entryColor !== undefined && !isHex(clean.entryColor)) delete clean.entryColor;
+      if (clean.frvpPocColor !== undefined && !isHex(clean.frvpPocColor)) delete clean.frvpPocColor;
+      if (clean.frvpVaColor !== undefined && !isHex(clean.frvpVaColor)) delete clean.frvpVaColor;
+      if (clean.avwapBandColor !== undefined && !isHex(clean.avwapBandColor)) delete clean.avwapBandColor;
+      if (typeof clean.text === "string") clean.text = clean.text.slice(0, 200);
+      if (typeof clean.labelText === "string") clean.labelText = clean.labelText.slice(0, 120);
+      if (clean.fibLevelColors && typeof clean.fibLevelColors === "object") {
+        const safeFibCols = {};
+        const fk = Object.keys(clean.fibLevelColors);
+        for (let i = 0; i < fk.length && i < 30; i += 1) {
+          const k = fk[i];
+          if (k !== "__proto__" && k !== "constructor" && k !== "prototype" && isHex(clean.fibLevelColors[k])) {
+            safeFibCols[k] = clean.fibLevelColors[k];
+          }
+        }
+        clean.fibLevelColors = safeFibCols;
+      }
+      return clean;
+    }
+
     importAllJSON(text) {
       try {
-        const parsed = JSON.parse(String(text || ""));
+        const rawText = String(text || "");
+        if (rawText.length > 2 * 1024 * 1024) return -1;
+        const parsed = JSON.parse(rawText);
         const map = parsed && parsed.drawings && typeof parsed.drawings === "object" ? parsed.drawings : null;
         if (!map) return 0;
         let count = 0;
+        let savedKeys = 0;
         const keys = Object.keys(map);
-        for (let i = 0; i < keys.length; i += 1) {
+        for (let i = 0; i < keys.length && savedKeys < 200; i += 1) {
           const k = keys[i];
+          if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
           if (!/^[A-Za-z0-9._-]{1,32}$/.test(k)) continue;
           const arr = Array.isArray(map[k]) ? map[k] : [];
-          const valid = arr.filter(function (d) {
-            return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
-          });
+          const valid = [];
+          for (let j = 0; j < arr.length && valid.length < 300; j += 1) {
+            const item = this._sanitizeDrawingItem(arr[j]);
+            if (item) valid.push(item);
+          }
           if (valid.length) {
             window.localStorage.setItem(STORAGE_PREFIX + k, JSON.stringify(valid));
             count += valid.length;
+            savedKeys += 1;
           }
         }
         if (this.chartKey) {
@@ -1344,9 +1412,12 @@
         if (!raw) return [];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
-        return parsed.filter(function (d) {
-          return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
-        });
+        const out = [];
+        for (let i = 0; i < parsed.length && out.length < 300; i += 1) {
+          const item = this._sanitizeDrawingItem(parsed[i]);
+          if (item) out.push(item);
+        }
+        return out;
       } catch (_) {
         return [];
       }
@@ -1482,9 +1553,11 @@
       const isShared = Boolean(this.sharedChartKey && chartKey === this.sharedChartKey);
       const isTf = Boolean(this.chartKey && chartKey === this.chartKey);
       if ((!isShared && !isTf) || !Array.isArray(items)) return false;
-      const valid = items.filter(function (d) {
-        return d && typeof d.id === "string" && TOOL_META[d.type] && Array.isArray(d.points);
-      });
+      const valid = [];
+      for (let i = 0; i < items.length && valid.length < 300; i += 1) {
+        const clean = this._sanitizeDrawingItem(items[i]);
+        if (clean) valid.push(clean);
+      }
       if (!valid.length) return false;
       const scopeTag = isShared ? "all" : "tf";
       // Merge local unsynced drawings with cloud drawings by unique id so nothing is lost.

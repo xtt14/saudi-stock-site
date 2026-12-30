@@ -939,6 +939,7 @@
     };
     const pickCol = function (v, fb) { return CSS_COLOR_RE.test(String(v || "")) ? String(v) : fb; };
 
+    const hasOwn = Object.prototype.hasOwnProperty;
     const validMaTypes = { EMA: 1, SMA: 1, WMA: 1, SMMA: 1 };
     const validSmoothTypes = { none: 1, EMA: 1, SMA: 1, WMA: 1, SMMA: 1 };
     const validSources = { close: 1, open: 1, high: 1, low: 1, hl2: 1, hlc3: 1, ohlc4: 1 };
@@ -947,14 +948,14 @@
 
     if (src.sd_nawaf && typeof src.sd_nawaf === "object") {
       if (typeof src.sd_nawaf.showMa === "boolean") out.sd_nawaf.showMa = src.sd_nawaf.showMa;
-      if (validMaTypes[src.sd_nawaf.maType]) out.sd_nawaf.maType = src.sd_nawaf.maType;
+      if (hasOwn.call(validMaTypes, src.sd_nawaf.maType)) out.sd_nawaf.maType = src.sd_nawaf.maType;
       out.sd_nawaf.maPeriod = clampP(src.sd_nawaf.maPeriod, 2, 200, out.sd_nawaf.maPeriod);
-      if (validSources[src.sd_nawaf.maSource]) out.sd_nawaf.maSource = src.sd_nawaf.maSource;
+      if (hasOwn.call(validSources, src.sd_nawaf.maSource)) out.sd_nawaf.maSource = src.sd_nawaf.maSource;
       out.sd_nawaf.maOffset = clampP(src.sd_nawaf.maOffset, -100, 100, out.sd_nawaf.maOffset);
-      if (validSdMaStyles[src.sd_nawaf.maStyle]) out.sd_nawaf.maStyle = src.sd_nawaf.maStyle;
+      if (hasOwn.call(validSdMaStyles, src.sd_nawaf.maStyle)) out.sd_nawaf.maStyle = src.sd_nawaf.maStyle;
       out.sd_nawaf.maWidth = clampF(src.sd_nawaf.maWidth, 1, 5, out.sd_nawaf.maWidth);
       out.sd_nawaf.maColor = pickCol(src.sd_nawaf.maColor, out.sd_nawaf.maColor);
-      if (validSmoothTypes[src.sd_nawaf.maSmoothType]) out.sd_nawaf.maSmoothType = src.sd_nawaf.maSmoothType;
+      if (hasOwn.call(validSmoothTypes, src.sd_nawaf.maSmoothType)) out.sd_nawaf.maSmoothType = src.sd_nawaf.maSmoothType;
       out.sd_nawaf.maSmoothPeriod = clampP(src.sd_nawaf.maSmoothPeriod, 2, 200, out.sd_nawaf.maSmoothPeriod);
       if (typeof src.sd_nawaf.showBase === "boolean") out.sd_nawaf.showBase = src.sd_nawaf.showBase;
       if (src.sd_nawaf.baseStyle === "circles" || src.sd_nawaf.baseStyle === "line") {
@@ -970,16 +971,16 @@
 
     ["ema20", "ema50", "ema200", "sma20"].forEach(function (k) {
       if (src[k] && typeof src[k] === "object") {
-        if (validMaTypes[src[k].maType]) out[k].maType = src[k].maType;
+        if (hasOwn.call(validMaTypes, src[k].maType)) out[k].maType = src[k].maType;
         out[k].period = clampP(src[k].period, 2, 400, out[k].period);
-        if (validSources[src[k].source]) out[k].source = src[k].source;
+        if (hasOwn.call(validSources, src[k].source)) out[k].source = src[k].source;
         out[k].offset = clampP(src[k].offset, -100, 100, out[k].offset);
         out[k].color = pickCol(src[k].color, out[k].color);
         out[k].lineWidth = clampF(src[k].lineWidth, 1, 5, out[k].lineWidth);
-        if (validMaLineStyles[src[k].lineStyle]) out[k].lineStyle = src[k].lineStyle;
+        if (hasOwn.call(validMaLineStyles, src[k].lineStyle)) out[k].lineStyle = src[k].lineStyle;
         if (typeof src[k].priceLine === "boolean") out[k].priceLine = src[k].priceLine;
         if (typeof src[k].lastValue === "boolean") out[k].lastValue = src[k].lastValue;
-        if (validSmoothTypes[src[k].smoothType]) out[k].smoothType = src[k].smoothType;
+        if (hasOwn.call(validSmoothTypes, src[k].smoothType)) out[k].smoothType = src[k].smoothType;
         out[k].smoothPeriod = clampP(src[k].smoothPeriod, 2, 200, out[k].smoothPeriod);
       }
     });
@@ -990,7 +991,7 @@
         out[k].color = pickCol(src[k].color, out[k].color);
         if (k === "rsi" || k === "atr") {
           out[k].lineWidth = clampF(src[k].lineWidth, 1, 5, out[k].lineWidth);
-          if (validSubLineStyles[src[k].lineStyle]) out[k].lineStyle = src[k].lineStyle;
+          if (hasOwn.call(validSubLineStyles, src[k].lineStyle)) out[k].lineStyle = src[k].lineStyle;
         }
         if (k === "rsi") {
           out.rsi.ob = clampP(src.rsi.ob, 50, 95, out.rsi.ob);
@@ -1023,10 +1024,10 @@
       out.macd.signal = clampP(src.macd.signal, 2, 100, out.macd.signal);
       out.macd.macdColor = pickCol(src.macd.macdColor, out.macd.macdColor);
       out.macd.macdWidth = clampF(src.macd.macdWidth, 1, 5, out.macd.macdWidth);
-      if (validSubLineStyles[src.macd.macdStyle]) out.macd.macdStyle = src.macd.macdStyle;
+      if (hasOwn.call(validSubLineStyles, src.macd.macdStyle)) out.macd.macdStyle = src.macd.macdStyle;
       out.macd.signalColor = pickCol(src.macd.signalColor, out.macd.signalColor);
       out.macd.signalWidth = clampF(src.macd.signalWidth, 1, 5, out.macd.signalWidth);
-      if (validSubLineStyles[src.macd.signalStyle]) out.macd.signalStyle = src.macd.signalStyle;
+      if (hasOwn.call(validSubLineStyles, src.macd.signalStyle)) out.macd.signalStyle = src.macd.signalStyle;
       out.macd.histUpColor = pickCol(src.macd.histUpColor, out.macd.histUpColor);
       out.macd.histDownColor = pickCol(src.macd.histDownColor, out.macd.histDownColor);
     }
@@ -1037,7 +1038,7 @@
       out.stoch.kColor = pickCol(src.stoch.kColor, out.stoch.kColor);
       out.stoch.dColor = pickCol(src.stoch.dColor, out.stoch.dColor);
       out.stoch.lineWidth = clampF(src.stoch.lineWidth, 1, 5, out.stoch.lineWidth);
-      if (validSubLineStyles[src.stoch.lineStyle]) out.stoch.lineStyle = src.stoch.lineStyle;
+      if (hasOwn.call(validSubLineStyles, src.stoch.lineStyle)) out.stoch.lineStyle = src.stoch.lineStyle;
       out.stoch.ob = clampP(src.stoch.ob, 50, 95, out.stoch.ob);
       out.stoch.os = clampP(src.stoch.os, 5, 50, out.stoch.os);
     }
@@ -3774,7 +3775,7 @@
         sel.appendChild(gCust);
       }
 
-      if (prevVal && sel.querySelector('option[value="' + prevVal.replace(/"/g, "") + '"]')) {
+      if (prevVal && sel.querySelector('option[value="' + (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(prevVal) : prevVal.replace(/["\\]/g, "")) + '"]')) {
         sel.value = prevVal;
       } else {
         sel.value = "";
@@ -3938,20 +3939,21 @@
       const swBtn = document.createElement("button");
       swBtn.type = "button";
       swBtn.className = "ds-fib-swatch";
-      const curCol = customCols[key] || FIB_DEF_COLORS[i % FIB_DEF_COLORS.length];
-      swBtn.style.background = curCol;
+      const rawCol = Object.prototype.hasOwnProperty.call(customCols, key) ? customCols[key] : "";
+      const curCol = CSS_COLOR_RE.test(String(rawCol || "")) ? String(rawCol) : FIB_DEF_COLORS[i % FIB_DEF_COLORS.length];
+      swBtn.style.backgroundColor = curCol;
       swBtn.title = key;
       swBtn.addEventListener("click", function () {
         if (!window.ZGColorPicker) return;
         const cur = getEditingDrawing();
         const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
         if (!cur || !dm) return;
-        const startC = (cur.fibLevelColors && cur.fibLevelColors[key]) || curCol;
+        const startC = (cur.fibLevelColors && Object.prototype.hasOwnProperty.call(cur.fibLevelColors, key) && CSS_COLOR_RE.test(String(cur.fibLevelColors[key] || ""))) ? cur.fibLevelColors[key] : curCol;
         window.ZGColorPicker.open(swBtn, {
           color: startC,
           showAlpha: false,
           onChange: function (res) {
-            swBtn.style.background = res.hex;
+            if (CSS_COLOR_RE.test(String(res.hex || ""))) swBtn.style.backgroundColor = res.hex;
             const patchCols = {};
             patchCols[key] = res.hex;
             dm.updateDrawingById(cur.id, { fibSingleColor: false, fibLevelColors: patchCols }, true);
@@ -4299,7 +4301,7 @@
       mainBtn.className = "obj-row-main";
       const dot = document.createElement("span");
       dot.className = "cmp-dot";
-      dot.style.background = d.color || "#2962ff";
+      dot.style.backgroundColor = CSS_COLOR_RE.test(String(d.color || "")) ? d.color : "#2962ff";
       mainBtn.appendChild(dot);
       const nameSpan = document.createElement("span");
       const baseName = ((t.tools && t.tools[d.type]) || d.type).split(" (")[0];
@@ -7041,13 +7043,24 @@
     const acts = document.createElement("span");
     acts.className = "ind-pill-actions";
 
-    const mkBtn = function (title, cls, svgPath, onClick) {
+    const mkBtn = function (title, cls, svgSpecs, onClick) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ind-pill-act" + (cls ? " " + cls : "");
       b.title = title;
       b.setAttribute("aria-label", title);
-      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + svgPath + "</svg>";
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < svgSpecs.length; i += 1) {
+        const spec = svgSpecs[i];
+        const node = document.createElementNS(SVG_NS, spec[0]);
+        const attrs = spec[1];
+        const ks = Object.keys(attrs);
+        for (let j = 0; j < ks.length; j += 1) node.setAttribute(ks[j], attrs[ks[j]]);
+        svg.appendChild(node);
+      }
+      b.appendChild(svg);
       b.addEventListener("click", function (ev) {
         ev.stopPropagation();
         onClick(b);
@@ -7057,8 +7070,14 @@
 
     if (allowHide) {
       const eyeSvg = isHidden
-        ? '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 1.98-3.88 3.6-5.28M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.8 11.8 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/>'
-        : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+        ? [
+            ["path", { d: "M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 1.98-3.88 3.6-5.28M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.8 11.8 0 0 1-2.16 3.19" }],
+            ["path", { d: "M1 1l22 22" }],
+          ]
+        : [
+            ["path", { d: "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" }],
+            ["circle", { cx: "12", cy: "12", r: "3" }],
+          ];
       acts.appendChild(mkBtn(isHidden ? (isAr ? "إظهار" : "Show") : (isAr ? "إخفاء" : "Hide"), "", eyeSvg, function () {
         state.hiddenIndicators[indKey] = !state.hiddenIndicators[indKey];
         renderSubChartsForActiveSource();
@@ -7066,13 +7085,16 @@
     }
 
     if (state.indCfg[indKey]) {
-      const gearSvg = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>';
+      const gearSvg = [
+        ["circle", { cx: "12", cy: "12", r: "3" }],
+        ["path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" }],
+      ];
       acts.appendChild(mkBtn(isAr ? "الإعدادات وتغيير الشكل" : "Settings & Style", "", gearSvg, function (btn) {
         openIndicatorPopover(indKey, btn, labelText);
       }));
     }
 
-    const closeSvg = '<path d="M18 6L6 18M6 6l12 12"/>';
+    const closeSvg = [["path", { d: "M18 6L6 18M6 6l12 12" }]];
     acts.appendChild(mkBtn(isAr ? "إزالة المؤشر" : "Remove", "danger", closeSvg, function () {
       state.indicators[indKey] = false;
       delete state.hiddenIndicators[indKey];
@@ -8749,7 +8771,9 @@
         qty: Number.isFinite(qty) && qty >= 0 ? Number(qty.toFixed(4)) : 0,
         pnl: Number.isFinite(pnl) ? Number(pnl.toFixed(2)) : 0,
         note: String(e.note || "").trim().slice(0, 120),
-        date: String(e.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(e.date || "").slice(0, 10))
+          ? String(e.date).slice(0, 10)
+          : new Date().toISOString().slice(0, 10),
       });
     }
     return out;
@@ -8961,11 +8985,28 @@
 
   function exportJournalCsv() {
     if (!state.journalEntries.length) return;
+    const cell = (window.ZGFormat && window.ZGFormat.csvCell) || function (v, isNum) {
+      if (v === null || v === undefined || v === "") return "";
+      if (isNum && typeof v === "number" && Number.isFinite(v)) return String(v);
+      let s = String(v);
+      if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
     const rows = [["Date", "Symbol", "Direction", "Status", "Entry", "Target", "Stop", "Qty", "PnL", "Note"]];
     for (let i = 0; i < state.journalEntries.length; i += 1) {
       const e = state.journalEntries[i];
-      const safeNote = '"' + String(e.note || "").replace(/"/g, '""') + '"';
-      rows.push([e.date, e.symbol, e.dir, e.status, e.entry, e.target, e.stop, e.qty, e.pnl, safeNote]);
+      rows.push([
+        cell(e.date, false),
+        cell(e.symbol, false),
+        cell(e.dir, false),
+        cell(e.status, false),
+        cell(e.entry, true),
+        cell(e.target, true),
+        cell(e.stop, true),
+        cell(e.qty, true),
+        cell(e.pnl, true),
+        cell(e.note || "", false),
+      ]);
     }
     const csv = "\uFEFF" + rows.map(function (r) { return r.join(","); }).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -10169,12 +10210,12 @@
     if (symObj) {
       state.wlTab = symObj.m === "saudi" ? "saudi" : symObj.m === "us" ? "us" : "global_crypto";
       const allowCryptoIntra = (symObj.m === "crypto" || symObj.m === "us" || symObj.m === "saudi") && CRYPTO_INTRADAY_TFS.has(tf);
-      if (tf === "1d" || tf === "1wk" || tf === "1mo" || MACRO_TF_MONTHS[tf] || allowCryptoIntra) {
+      if (tf === "1d" || tf === "1wk" || tf === "1mo" || Object.prototype.hasOwnProperty.call(MACRO_TF_MONTHS, tf) || allowCryptoIntra) {
         state.chartTf = tf;
       }
       const targetTf = allowCryptoIntra
         ? tf
-        : (MACRO_TF_MONTHS[state.chartTf] && symObj.tfs.indexOf("1mo") !== -1)
+        : (Object.prototype.hasOwnProperty.call(MACRO_TF_MONTHS, state.chartTf) && symObj.tfs.indexOf("1mo") !== -1)
           ? state.chartTf
           : (symObj.tfs.indexOf(state.chartTf) !== -1 ? state.chartTf : symObj.tfs[0]);
       if (targetTf) state.selectedId = "free_" + symObj.s + "_" + (allowCryptoIntra ? "1d" : targetTf);
@@ -11517,7 +11558,7 @@
       });
       csImportFile.addEventListener("change", function () {
         const file = csImportFile.files && csImportFile.files[0];
-        if (!file) return;
+        if (!file || file.size > 2 * 1024 * 1024) return;
         const reader = new FileReader();
         reader.onload = function () {
           try {
@@ -11777,7 +11818,7 @@
 
     els.importDrawingsFile.addEventListener("change", function () {
       const file = els.importDrawingsFile.files && els.importDrawingsFile.files[0];
-      if (!file || !state.drawingManager) return;
+      if (!file || file.size > 2 * 1024 * 1024 || !state.drawingManager) return;
       const reader = new FileReader();
       reader.onload = function () {
         state.drawingManager.importAllJSON(String(reader.result || ""));
@@ -12365,7 +12406,7 @@
         },
         onOpenSymbol: function (sym, mkt) {
           const code = String(sym || "").trim().toUpperCase();
-          if (!code) return;
+          if (!code || !SAFE_SYM.test(code)) return;
           if (state.workspaceMode !== "chart") setWorkspaceMode("chart");
           const found = Array.isArray(state.allSymbolItems)
             ? state.allSymbolItems.find(function (it) { return it.s === code; })
@@ -12394,6 +12435,42 @@
         getTheme: function () { return state.theme; },
         onAuthStateChanged: function (user, cloud) {
           if (state.ownerAnalytics) state.ownerAnalytics.onAuthChanged(user, cloud);
+        },
+        onSignedOut: function () {
+          try {
+            const fixedKeys = [FAVS_KEY, CUSTOM_WL_KEY, JOURNAL_KEY, CHART_SETTINGS_KEY, IND_KEY, "zg_draw_tool_defaults_v1"];
+            for (let i = 0; i < fixedKeys.length; i += 1) {
+              window.localStorage.removeItem(fixedKeys[i]);
+            }
+            const toRemove = [];
+            for (let i = 0; i < window.localStorage.length; i += 1) {
+              const k = window.localStorage.key(i);
+              if (k && k.indexOf("tv_drawings_v1_") === 0) toRemove.push(k);
+            }
+            for (let i = 0; i < toRemove.length; i += 1) {
+              window.localStorage.removeItem(toRemove[i]);
+            }
+          } catch (_) {}
+          state.favorites.clear();
+          state.customWatchlists = [];
+          state.journalEntries = [];
+          state.priceAlerts = [];
+          try {
+            syncChartPriceAlerts();
+            syncMultiChartDrawings(-1);
+            renderCustomWatchlistsMenu();
+            if (state.selectedItem) updateFavStar(els.dtFavBtn, state.selectedItem.s);
+            if (state.wlTab === "favs" || getActiveCustomWatchlist()) {
+              state.wlTab = "saudi";
+              syncWlTabs();
+              applyFilters();
+            } else {
+              renderWatchlist();
+            }
+            if (els.journalModalBackdrop && !els.journalModalBackdrop.classList.contains("hidden")) {
+              renderJournalModal();
+            }
+          } catch (_) {}
         },
         toggleLang: function () { applyLang(state.lang === "ar" ? "en" : "ar", true); },
         toggleTheme: function () { applyTheme(state.theme === "dark" ? "light" : "dark"); },

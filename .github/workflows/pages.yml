@@ -22,9 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stage runtime site assets
+        run: |
+          mkdir -p _site/static
+          cp index.html manifest.json sw.js .nojekyll _site/
+          cp static/firebase-config.js static/icon.svg static/icon-192.png static/icon-512.png _site/static/
+          cp -r static/dist static/vendor _site/static/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
