@@ -2204,7 +2204,112 @@ body {
 .draw-risk-wrap {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.draw-risk-pct-fields {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dp-rr-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.risk-field-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  margin-inline-end: 2px;
+}
+
+.dp-rr-btn {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.dp-rr-btn:hover {
+  border-color: var(--text-strong);
+  color: var(--text-strong);
+}
+
+.dp-rr-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+[data-theme="light"] .dp-rr-btn.active {
+  background: #000000;
+  border-color: #000000;
+  color: #ffffff;
+}
+
+.dp-seg-mini {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.dp-seg-mini-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dp-seg-mini-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+[data-theme="light"] .dp-seg-mini-btn.active {
+  background: #000000;
+  color: #ffffff;
+}
+
+.dp-qty-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--up-soft);
+  color: var(--up);
+  border: 1px solid color-mix(in srgb, var(--up) 35%, transparent);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dp-qty-pill.is-short {
+  background: var(--down-soft);
+  color: var(--down);
+  border-color: color-mix(in srgb, var(--down) 35%, transparent);
 }
 
 .risk-field {
@@ -2232,6 +2337,12 @@ body {
 
 .mini-num-input.pct-input {
   width: 50px;
+}
+
+.mini-num-input.rr-input {
+  width: 48px;
+  height: 24px;
+  padding: 0 5px;
 }
 
 .draw-tool-label {

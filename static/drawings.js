@@ -207,7 +207,7 @@
       this.strategyOverlay = null;
       this.vpvrEnabled = false;
       this.vpvrRows = 28;
-      this.riskConfig = { capital: 100000, riskPct: 1 };
+      this.riskConfig = { capital: 100000, riskPct: 1, riskMode: "amount", riskAmount: 1000, rrRatio: 2 };
       this.undoStack = [];
       this.hidden = false;
       this.locked = false;
@@ -414,18 +414,48 @@
       return this.autoZones.length > 0 || this.autoTouchpoints.length > 0 || this.vpvrEnabled || this.ichimokuCloud.length > 0 || this.priceAlerts.length > 0;
     }
 
+    _applyPositionRR(item, ratio) {
+      if (!item || (item.type !== "long_pos" && item.type !== "short_pos")) return false;
+      if (!Array.isArray(item.points) || item.points.length < 3) return false;
+      const r = Number(ratio);
+      if (!Number.isFinite(r) || r < 0.1 || r > 50) return false;
+      const entry = Number(item.points[0].price);
+      const stop = Number(item.points[2].price);
+      if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0) return false;
+      const dir = item.type === "long_pos" ? 1 : -1;
+      const risk = Math.abs(entry - stop);
+      if (risk > 1e-6) {
+        const nextTarget = Math.max(0.001, entry + dir * risk * r);
+        item.points[1].price = Number(nextTarget.toFixed(4));
+      }
+      item.rrRatio = Number(r.toFixed(2));
+      return true;
+    }
+
     setRiskConfig(cfg, silent) {
       if (!cfg || typeof cfg !== "object") return;
       const cap = Number(cfg.capital);
       const pct = Number(cfg.riskPct);
+      const amt = Number(cfg.riskAmount);
+      const rr = Number(cfg.rrRatio);
       if (Number.isFinite(cap) && cap > 0) this.riskConfig.capital = cap;
       if (Number.isFinite(pct) && pct > 0 && pct <= 100) this.riskConfig.riskPct = pct;
+      if (cfg.riskMode === "amount" || cfg.riskMode === "pct") this.riskConfig.riskMode = cfg.riskMode;
+      if (Number.isFinite(amt) && amt >= 1 && amt <= 100000000) this.riskConfig.riskAmount = Number(amt.toFixed(2));
+      if (Number.isFinite(rr) && rr >= 0.1 && rr <= 50) this.riskConfig.rrRatio = Number(rr.toFixed(2));
       if (!silent) {
         const sel = this.getSelected();
         if (sel && (sel.type === "long_pos" || sel.type === "short_pos")) {
           sel.capital = this.riskConfig.capital;
           sel.riskPct = this.riskConfig.riskPct;
+          sel.riskMode = this.riskConfig.riskMode;
+          sel.riskAmount = this.riskConfig.riskAmount;
+          if (cfg.applyRR && Number.isFinite(rr) && rr >= 0.1 && rr <= 50) {
+            this._pushUndo();
+            this._applyPositionRR(sel, rr);
+          }
           this._saveToStorage();
+          this._emitState();
         }
       }
       this.requestRender();
@@ -774,7 +804,7 @@
       const item = this.drawings.splice(idx, 1)[0];
       this.drawings.splice(target, 0, item);
       if (!skipRemember && item.type) {
-        const nonStyleKeys = { locked: 1, hidden: 1, pointPrices: 1, labelText: 1, capital: 1, riskPct: 1 };
+        const nonStyleKeys = { locked: 1, hidden: 1, pointPrices: 1, labelText: 1, capital: 1, riskPct: 1, riskMode: 1, riskAmount: 1, rrRatio: 1 };
         const patchKeys = Object.keys(patch);
         let hasStyleEdit = false;
         for (let i = 0; i < patchKeys.length; i += 1) {
@@ -1066,6 +1096,20 @@
         const rp = Number(patch.riskPct);
         if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) item.riskPct = Number(rp.toFixed(2));
       }
+      if (patch.riskMode === "amount" || patch.riskMode === "pct") {
+        item.riskMode = patch.riskMode;
+      }
+      if (patch.riskAmount !== undefined) {
+        const ra = Number(patch.riskAmount);
+        if (Number.isFinite(ra) && ra >= 1 && ra <= 100000000) item.riskAmount = Number(ra.toFixed(2));
+      }
+      if (patch.rrRatio !== undefined) {
+        if (patch.rrRatio === null) {
+          item.rrRatio = null;
+        } else {
+          this._applyPositionRR(item, patch.rrRatio);
+        }
+      }
       if (Array.isArray(patch.pointPrices)) {
         for (let i = 0; i < patch.pointPrices.length && i < item.points.length; i += 1) {
           const pv = Number(patch.pointPrices[i]);
@@ -1314,6 +1358,17 @@
           }
         }
         clean.fibLevelColors = safeFibCols;
+      }
+      if (clean.riskMode !== undefined && clean.riskMode !== "amount" && clean.riskMode !== "pct") delete clean.riskMode;
+      if (clean.riskAmount !== undefined) {
+        const ra = Number(clean.riskAmount);
+        if (Number.isFinite(ra) && ra >= 1 && ra <= 100000000) clean.riskAmount = Number(ra.toFixed(2));
+        else delete clean.riskAmount;
+      }
+      if (clean.rrRatio !== undefined && clean.rrRatio !== null) {
+        const rr = Number(clean.rrRatio);
+        if (Number.isFinite(rr) && rr >= 0.1 && rr <= 50) clean.rrRatio = Number(rr.toFixed(2));
+        else delete clean.rrRatio;
       }
       return clean;
     }
@@ -1941,8 +1996,20 @@
                   for (let i = 0; i < item.points.length; i += 1) {
                     item.points[i] = self._anchorPoint(self.dragState.origPts[i].logical + dl, self.dragState.origPts[i].price + dp);
                   }
-                } else if (hIdx === 1 || hIdx === 2) {
-                  item.points[hIdx].price = curPt.price;
+                } else if (hIdx === 1) {
+                  item.points[1].price = curPt.price;
+                  item.rrRatio = null;
+                } else if (hIdx === 2) {
+                  item.points[2].price = curPt.price;
+                  if (typeof item.rrRatio === "number" && Number.isFinite(item.rrRatio) && item.rrRatio >= 0.1) {
+                    const entryP = Number(item.points[0].price);
+                    const stopP = Number(item.points[2].price);
+                    const dirP = item.type === "long_pos" ? 1 : -1;
+                    const validSide = dirP === 1 ? (stopP < entryP) : (stopP > entryP);
+                    if (validSide) {
+                      self._applyPositionRR(item, item.rrRatio);
+                    }
+                  }
                 } else if (hIdx === 3) {
                   const baseLog = self._resolveLogical(item.points[0]);
                   item.points[3] = self._anchorPoint(Math.max(baseLog + 3, curPt.logical), item.points[3].price);
@@ -2079,13 +2146,17 @@
         return;
       }
 
-      // Risk/Reward Long & Short position: 1 click places entry + default 2:1 R/R box immediately draggable
+      // Risk/Reward Long & Short position: 1 click places entry + configured R/R box immediately draggable
       if (tool === "long_pos" || tool === "short_pos") {
         const step = Math.max(pt.price * 0.03, 0.05);
         const dir = tool === "long_pos" ? 1 : -1;
+        const rr = (typeof this.riskConfig.rrRatio === "number" && Number.isFinite(this.riskConfig.rrRatio) && this.riskConfig.rrRatio >= 0.1)
+          ? this.riskConfig.rrRatio
+          : 2.0;
         const entry = pt.price;
-        const target = entry + dir * step * 2.0;
         const stop = Math.max(0.001, entry - dir * step);
+        const risk = Math.abs(entry - stop);
+        const target = Math.max(0.001, entry + dir * risk * rr);
         const rightLog = pt.logical + 16;
         this._pushUndo();
         const d = this._buildNewDrawing(tool, [
@@ -2097,6 +2168,9 @@
           lineStyle: "solid",
           capital: this.riskConfig.capital,
           riskPct: this.riskConfig.riskPct,
+          riskMode: this.riskConfig.riskMode || "amount",
+          riskAmount: this.riskConfig.riskAmount || 1000,
+          rrRatio: rr,
         });
         this.drawings.push(d);
         this.selectedId = d.id;
@@ -3835,13 +3909,18 @@
         if (showLabel) {
           const reward = Math.abs(target - entry);
           const risk = Math.abs(entry - stop);
-          const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
+          const rrVal = risk > 1e-6 ? (reward / risk) : null;
+          const rr = rrVal !== null ? (Math.abs(rrVal - Math.round(rrVal)) < 0.01 ? String(Math.round(rrVal)) : rrVal.toFixed(2)) : "—";
           const rewPct = entry > 0 ? ((reward / entry) * 100).toFixed(2) : "0.00";
           const riskPctMove = entry > 0 ? ((risk / entry) * 100).toFixed(2) : "0.00";
 
+          const riskMode = (d.riskMode === "amount" || d.riskMode === "pct") ? d.riskMode : (this.riskConfig.riskMode || "amount");
           const cap = (typeof d.capital === "number" && Number.isFinite(d.capital) && d.capital > 0) ? d.capital : this.riskConfig.capital;
           const rPct = (typeof d.riskPct === "number" && Number.isFinite(d.riskPct) && d.riskPct > 0) ? d.riskPct : this.riskConfig.riskPct;
-          const riskAmt = cap * (rPct / 100);
+          const rAmtCfg = (typeof d.riskAmount === "number" && Number.isFinite(d.riskAmount) && d.riskAmount > 0)
+            ? d.riskAmount
+            : (this.riskConfig.riskAmount || (cap * (rPct / 100)));
+          const riskAmt = riskMode === "amount" ? rAmtCfg : (cap * (rPct / 100));
           const rawQty = risk > 1e-6 ? (riskAmt / risk) : 0;
           const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
           const posVal = qty * entry;
@@ -3849,20 +3928,25 @@
           const estLoss = qty * risk;
 
           const isAr = this.getLang() !== "en";
+          const isShort = d.type === "short_pos";
           const tpLbl = isAr
             ? ("هدف " + fmtPrice(target) + " (+" + rewPct + "%) · ربح " + fmtMoney(estProfit))
             : ("TP " + fmtPrice(target) + " (+" + rewPct + "%) | +" + fmtMoney(estProfit));
           const slLbl = isAr
-            ? ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + rPct + "% (" + fmtMoney(estLoss) + ")")
-            : ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk " + rPct + "% (-" + fmtMoney(estLoss) + ")");
+            ? (riskMode === "amount"
+              ? ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + fmtMoney(estLoss))
+              : ("وقف " + fmtPrice(stop) + " (-" + riskPctMove + "%) · مخاطرة " + rPct + "% (" + fmtMoney(estLoss) + ")"))
+            : (riskMode === "amount"
+              ? ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk -" + fmtMoney(estLoss))
+              : ("SL " + fmtPrice(stop) + " (-" + riskPctMove + "%) | Risk " + rPct + "% (-" + fmtMoney(estLoss) + ")"));
           const enLbl = isAr
-            ? ("دخول " + fmtPrice(entry) + " · " + fmtQty(qty) + " سهم (" + fmtMoney(posVal) + ") · R:R " + rr)
-            : ("R:R " + rr + " | Entry " + fmtPrice(entry) + " | " + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
+            ? ("دخول " + fmtPrice(entry) + " · " + (isShort ? "بع " : "اشترِ ") + fmtQty(qty) + " سهم (" + fmtMoney(posVal) + ") · 1:" + rr)
+            : ("1:" + rr + " | Entry " + fmtPrice(entry) + " | " + (isShort ? "Sell " : "Buy ") + fmtQty(qty) + " sh (" + fmtMoney(posVal) + ")");
 
           const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
           this._drawTag(ctx, tagX, yTarget + (yTarget < yEntry ? -10 : 10), tpLbl, profCol, "#ffffff", fs - 1, tagOpts);
           this._drawTag(ctx, tagX, yStop + (yStop > yEntry ? 10 : -10), slLbl, stpCol, "#ffffff", fs - 1, tagOpts);
-          this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#374151", "#ffffff", fs - 1, tagOpts);
+          this._drawTag(ctx, tagX, yEntry, enLbl, dark ? "#2a3140" : "#000000", "#ffffff", fs - 1, tagOpts);
         }
 
         if (isSelected) this._drawHandles(ctx, pts, col);

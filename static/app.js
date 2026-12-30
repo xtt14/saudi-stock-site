@@ -125,6 +125,9 @@
     showBottomBar: true,
     riskCapital: 100000,
     riskPct: 1,
+    riskMode: "amount",
+    riskAmount: 1000,
+    defaultRR: 2,
     favTools: DEFAULT_FAV_TOOLS.slice(),
     drawTemplates: [],
   };
@@ -621,6 +624,13 @@
     dsHideOne: document.getElementById("ds-hide-one"),
     dsCoordsList: document.getElementById("ds-coords-list"),
     dsPosRiskBox: document.getElementById("ds-pos-risk-box"),
+    dsRrPills: document.getElementById("ds-rr-pills"),
+    dsRrInput: document.getElementById("ds-rr-input"),
+    dsRiskModePills: document.getElementById("ds-risk-mode-pills"),
+    dsRiskAmtRow: document.getElementById("ds-risk-amt-row"),
+    dsRiskAmount: document.getElementById("ds-risk-amount"),
+    dsRiskCapRow: document.getElementById("ds-risk-cap-row"),
+    dsRiskPctRow: document.getElementById("ds-risk-pct-row"),
     dsRiskCap: document.getElementById("ds-risk-cap"),
     dsRiskPct: document.getElementById("ds-risk-pct"),
     shortcutsBackdrop: document.getElementById("shortcuts-modal-backdrop"),
@@ -755,8 +765,15 @@
     drawWidth: document.getElementById("draw-width"),
     drawLineStyle: document.getElementById("draw-linestyle"),
     drawRiskWrap: document.getElementById("draw-risk-wrap"),
+    drawRrPills: document.getElementById("draw-rr-pills"),
+    drawRrInput: document.getElementById("draw-rr-input"),
+    drawRiskModePills: document.getElementById("draw-risk-mode-pills"),
+    drawRiskAmtField: document.getElementById("draw-risk-amt-field"),
+    drawRiskAmount: document.getElementById("draw-risk-amount"),
+    drawRiskPctFields: document.getElementById("draw-risk-pct-fields"),
     drawRiskCapital: document.getElementById("draw-risk-capital"),
     drawRiskPct: document.getElementById("draw-risk-pct"),
+    drawRiskQtyPill: document.getElementById("draw-risk-qty-pill"),
     drawDeleteSel: document.getElementById("draw-delete-sel"),
     drawDone: document.getElementById("draw-done"),
     textModal: document.getElementById("text-modal"),
@@ -1922,6 +1939,15 @@
     if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) out.riskCapital = Math.round(cap);
     const rp = Number(src.riskPct);
     if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) out.riskPct = Number(rp.toFixed(2));
+    if (src.riskMode === "amount" || src.riskMode === "pct") out.riskMode = src.riskMode;
+    const ra = Number(src.riskAmount);
+    if (Number.isFinite(ra) && ra >= 1 && ra <= 100000000) {
+      out.riskAmount = Number(ra.toFixed(2));
+    } else {
+      out.riskAmount = Math.max(1, Math.round(out.riskCapital * (out.riskPct / 100)));
+    }
+    const drr = Number(src.defaultRR);
+    if (Number.isFinite(drr) && drr >= 0.1 && drr <= 50) out.defaultRR = Number(drr.toFixed(2));
 
     if (Array.isArray(src.favTools)) {
       const cleanTools = [];
@@ -3337,9 +3363,64 @@
       labelPos: src.defaultLabelPos,
       fillOpacity: src.defaultZoneFillOpacity,
     });
-    dm.setRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct }, true);
+    dm.setRiskConfig(buildRiskConfigPayload(), true);
     if (src.activeTemplate) dm.setActiveTemplate(src.activeTemplate, true);
     dm.setTool(src.activeTool, true);
+  }
+
+  function buildRiskConfigPayload(extra) {
+    const cs = state.chartSettings;
+    return Object.assign({
+      capital: cs.riskCapital,
+      riskPct: cs.riskPct,
+      riskMode: cs.riskMode === "pct" ? "pct" : "amount",
+      riskAmount: typeof cs.riskAmount === "number" && Number.isFinite(cs.riskAmount) ? cs.riskAmount : 1000,
+      rrRatio: typeof cs.defaultRR === "number" && Number.isFinite(cs.defaultRR) ? cs.defaultRR : 2,
+    }, extra || {});
+  }
+
+  function computePositionSizing(drawing) {
+    if (!drawing || !Array.isArray(drawing.points) || drawing.points.length < 3) return null;
+    const cs = state.chartSettings;
+    const entry = Number(drawing.points[0].price);
+    const target = Number(drawing.points[1].price);
+    const stop = Number(drawing.points[2].price);
+    if (!Number.isFinite(entry) || !Number.isFinite(target) || !Number.isFinite(stop)) return null;
+    const reward = Math.abs(target - entry);
+    const risk = Math.abs(entry - stop);
+    const rrNum = risk > 1e-6 ? (reward / risk) : null;
+    const rrLabel = rrNum !== null ? String(Number(rrNum.toFixed(2))) : "—";
+    const riskMode = (drawing.riskMode === "amount" || drawing.riskMode === "pct")
+      ? drawing.riskMode
+      : (cs.riskMode === "pct" ? "pct" : "amount");
+    const capital = typeof drawing.capital === "number" ? drawing.capital : cs.riskCapital;
+    const riskPct = typeof drawing.riskPct === "number" ? drawing.riskPct : cs.riskPct;
+    const riskAmount = typeof drawing.riskAmount === "number" ? drawing.riskAmount : (cs.riskAmount || 1000);
+    const riskAmt = riskMode === "amount" ? riskAmount : (capital * (riskPct / 100));
+    const rawQty = risk > 1e-6 ? (riskAmt / risk) : 0;
+    const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
+    const posVal = qty * entry;
+    const estProfit = qty * reward;
+    const estLoss = qty * risk;
+    return {
+      entry: entry,
+      target: target,
+      stop: stop,
+      reward: reward,
+      risk: risk,
+      rr: rrNum,
+      rrLabel: rrLabel,
+      riskMode: riskMode,
+      capital: capital,
+      riskPct: riskPct,
+      riskAmount: riskAmount,
+      riskAmt: riskAmt,
+      qty: qty,
+      posVal: posVal,
+      estProfit: estProfit,
+      estLoss: estLoss,
+      isShort: drawing.type === "short_pos",
+    };
   }
 
   function handleDrawingStateChange(paneIdx, ds) {
@@ -3615,10 +3696,57 @@
       if (els.drawRiskWrap) {
         els.drawRiskWrap.classList.toggle("hidden", !isPosTool);
         if (isPosTool) {
-          const cap = ds.selected && typeof ds.selected.capital === "number" ? ds.selected.capital : state.chartSettings.riskCapital;
-          const rp = ds.selected && typeof ds.selected.riskPct === "number" ? ds.selected.riskPct : state.chartSettings.riskPct;
+          const posSel = (ds.selected && (ds.selected.type === "long_pos" || ds.selected.type === "short_pos")) ? ds.selected : null;
+          const mode = (posSel && (posSel.riskMode === "amount" || posSel.riskMode === "pct"))
+            ? posSel.riskMode
+            : (state.chartSettings.riskMode === "pct" ? "pct" : "amount");
+          const cap = posSel && typeof posSel.capital === "number" ? posSel.capital : state.chartSettings.riskCapital;
+          const rp = posSel && typeof posSel.riskPct === "number" ? posSel.riskPct : state.chartSettings.riskPct;
+          const rAmt = posSel && typeof posSel.riskAmount === "number" ? posSel.riskAmount : (state.chartSettings.riskAmount || 1000);
+
+          if (els.drawRiskModePills) {
+            const mBtns = els.drawRiskModePills.querySelectorAll("button[data-risk-mode]");
+            for (let i = 0; i < mBtns.length; i += 1) {
+              mBtns[i].classList.toggle("active", mBtns[i].dataset.riskMode === mode);
+            }
+          }
+          if (els.drawRiskAmtField) els.drawRiskAmtField.classList.toggle("hidden", mode !== "amount");
+          if (els.drawRiskPctFields) els.drawRiskPctFields.classList.toggle("hidden", mode !== "pct");
+          if (els.drawRiskAmount && document.activeElement !== els.drawRiskAmount) els.drawRiskAmount.value = String(rAmt);
           if (els.drawRiskCapital && document.activeElement !== els.drawRiskCapital) els.drawRiskCapital.value = String(cap);
           if (els.drawRiskPct && document.activeElement !== els.drawRiskPct) els.drawRiskPct.value = String(rp);
+
+          const sizing = posSel ? computePositionSizing(posSel) : null;
+          const curRR = (sizing && sizing.rr !== null)
+            ? sizing.rr
+            : (typeof state.chartSettings.defaultRR === "number" ? state.chartSettings.defaultRR : 2);
+
+          if (els.drawRrPills) {
+            const rrBtns = els.drawRrPills.querySelectorAll("button[data-rr]");
+            for (let i = 0; i < rrBtns.length; i += 1) {
+              const btnRr = Number(rrBtns[i].dataset.rr);
+              rrBtns[i].classList.toggle("active", Number.isFinite(btnRr) && Math.abs(btnRr - curRR) < 0.02);
+            }
+          }
+          if (els.drawRrInput && document.activeElement !== els.drawRrInput) {
+            els.drawRrInput.value = Number.isFinite(curRR) ? String(Number(curRR.toFixed(2))) : "";
+          }
+
+          if (els.drawRiskQtyPill) {
+            if (sizing && sizing.risk > 1e-6) {
+              const actLbl = sizing.isShort ? (t.sellQtyShort || "بع") : (t.buyQtyShort || "اشترِ");
+              const unitLbl = t.sharesUnit || "سهم";
+              const qtyStr = sizing.qty >= 1 ? sizing.qty.toLocaleString("en-US") : String(sizing.qty);
+              els.drawRiskQtyPill.textContent = actLbl + " " + qtyStr + " " + unitLbl;
+              els.drawRiskQtyPill.classList.toggle("is-short", sizing.isShort);
+              els.drawRiskQtyPill.classList.remove("hidden");
+              els.drawRiskQtyPill.title = (t.posCostShort || "قيمة الصفقة") + ": " + Math.round(sizing.posVal).toLocaleString("en-US") +
+                "  |  " + (t.dsRiskAmtShort || "المخاطرة") + ": " + Math.round(sizing.estLoss).toLocaleString("en-US") +
+                "  |  " + (t.posProfitShort || "الربح المتوقع") + ": +" + Math.round(sizing.estProfit).toLocaleString("en-US");
+            } else {
+              els.drawRiskQtyPill.classList.add("hidden");
+            }
+          }
         }
       }
 
@@ -3971,19 +4099,28 @@
 
   function renderDsPositionSummary(drawing) {
     const sumEl = document.getElementById("ds-pos-summary");
-    if (!sumEl || !drawing || !Array.isArray(drawing.points) || drawing.points.length < 3) return;
-    const entry = Number(drawing.points[0].price);
-    const target = Number(drawing.points[1].price);
-    const stop = Number(drawing.points[2].price);
-    const reward = Math.abs(target - entry);
-    const risk = Math.abs(entry - stop);
-    const rr = risk > 1e-6 ? (reward / risk).toFixed(2) : "—";
-    const cap = typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital;
-    const rPct = typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct;
-    const riskAmt = cap * (rPct / 100);
-    const qty = risk > 1e-6 ? Math.floor(riskAmt / risk) : 0;
+    const sizing = computePositionSizing(drawing);
+    if (!sizing) return;
+    if (els.dsRrPills) {
+      const rrBtns = els.dsRrPills.querySelectorAll("button[data-ds-rr]");
+      for (let i = 0; i < rrBtns.length; i += 1) {
+        const bVal = Number(rrBtns[i].dataset.dsRr);
+        rrBtns[i].classList.toggle("active", sizing.rr !== null && Number.isFinite(bVal) && Math.abs(bVal - sizing.rr) < 0.02);
+      }
+    }
+    if (els.dsRrInput && document.activeElement !== els.dsRrInput) {
+      els.dsRrInput.value = sizing.rr !== null ? String(Number(sizing.rr.toFixed(2))) : "";
+    }
+    if (!sumEl) return;
     const t = tr();
-    sumEl.textContent = "R:R " + rr + "  ·  " + (t.dsQtyShort || "الكمية") + ": " + qty.toLocaleString("en-US") + "  ·  " + (t.dsRiskAmtShort || "المخاطرة") + ": " + Math.round(riskAmt).toLocaleString("en-US");
+    const actLbl = sizing.isShort ? (t.sellQtyShort || "بع") : (t.buyQtyShort || "اشترِ");
+    const unitLbl = t.sharesUnit || "سهم";
+    const qtyStr = sizing.qty >= 1 ? sizing.qty.toLocaleString("en-US") : String(sizing.qty);
+    sumEl.textContent = "1:" + sizing.rrLabel +
+      "  ·  " + actLbl + " " + qtyStr + " " + unitLbl +
+      "  ·  " + (t.posCostShort || "قيمة الصفقة") + ": " + Math.round(sizing.posVal).toLocaleString("en-US") +
+      "  ·  " + (t.dsRiskAmtShort || "المخاطرة") + ": " + Math.round(sizing.estLoss).toLocaleString("en-US") +
+      "  ·  " + (t.posProfitShort || "الربح المتوقع") + ": +" + Math.round(sizing.estProfit).toLocaleString("en-US");
   }
 
   function renderDsCoordsList(drawing) {
@@ -4019,7 +4156,9 @@
           if (!cur || !dm || !Number.isFinite(nv) || nv <= 0) return;
           const prices = cur.points.map(function (p) { return p.price; });
           prices[ptIdx] = nv;
-          dm.updateDrawingById(cur.id, { pointPrices: prices }, true);
+          const patch = { pointPrices: prices };
+          if (isPos && ptIdx === 1) patch.rrRatio = null;
+          dm.updateDrawingById(cur.id, patch, true);
           if (isPos) renderDsPositionSummary(getEditingDrawing());
         });
       })(i);
@@ -4066,8 +4205,27 @@
     if (els.dsPosRiskBox) {
       els.dsPosRiskBox.classList.toggle("hidden", !isPos);
       if (isPos) {
-        if (els.dsRiskCap) els.dsRiskCap.value = String(typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital);
-        if (els.dsRiskPct) els.dsRiskPct.value = String(typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct);
+        const mode = (drawing.riskMode === "amount" || drawing.riskMode === "pct")
+          ? drawing.riskMode
+          : (state.chartSettings.riskMode === "pct" ? "pct" : "amount");
+        if (els.dsRiskModePills) {
+          const mBtns = els.dsRiskModePills.querySelectorAll("button[data-ds-risk-mode]");
+          for (let k = 0; k < mBtns.length; k += 1) {
+            mBtns[k].classList.toggle("active", mBtns[k].dataset.dsRiskMode === mode);
+          }
+        }
+        if (els.dsRiskAmtRow) els.dsRiskAmtRow.classList.toggle("hidden", mode !== "amount");
+        if (els.dsRiskCapRow) els.dsRiskCapRow.classList.toggle("hidden", mode !== "pct");
+        if (els.dsRiskPctRow) els.dsRiskPctRow.classList.toggle("hidden", mode !== "pct");
+        if (els.dsRiskAmount && document.activeElement !== els.dsRiskAmount) {
+          els.dsRiskAmount.value = String(typeof drawing.riskAmount === "number" ? drawing.riskAmount : (state.chartSettings.riskAmount || 1000));
+        }
+        if (els.dsRiskCap && document.activeElement !== els.dsRiskCap) {
+          els.dsRiskCap.value = String(typeof drawing.capital === "number" ? drawing.capital : state.chartSettings.riskCapital);
+        }
+        if (els.dsRiskPct && document.activeElement !== els.dsRiskPct) {
+          els.dsRiskPct.value = String(typeof drawing.riskPct === "number" ? drawing.riskPct : state.chartSettings.riskPct);
+        }
         renderDsPositionSummary(drawing);
       }
     }
@@ -4832,7 +4990,7 @@
       applyThemeToMcSubCharts(opts, cs);
     }
     if (state.drawingManager) {
-      broadcastDrawRiskConfig({ capital: cs.riskCapital, riskPct: cs.riskPct });
+      broadcastDrawRiskConfig(buildRiskConfigPayload());
       broadcastGlobalDrawConfig();
       state.drawingManager.requestRender();
     }
@@ -5492,10 +5650,7 @@
           }
         },
       });
-      state.drawingManager.setRiskConfig({
-        capital: state.chartSettings.riskCapital,
-        riskPct: state.chartSettings.riskPct,
-      });
+      state.drawingManager.setRiskConfig(buildRiskConfigPayload(), true);
       broadcastGlobalDrawConfig();
     }
 
@@ -8963,22 +9118,19 @@
       openJournalModal(null);
       return;
     }
-    const entry = Number(sel.points[0].price);
-    const target = Number(sel.points[1].price);
-    const stop = Number(sel.points[2].price);
-    const cap = typeof sel.capital === "number" ? sel.capital : state.chartSettings.riskCapital;
-    const rp = typeof sel.riskPct === "number" ? sel.riskPct : state.chartSettings.riskPct;
-    const risk = Math.abs(entry - stop);
-    const rawQty = risk > 1e-6 ? ((cap * (rp / 100)) / risk) : 0;
-    const qty = (entry >= 1000 && rawQty < 1) ? Number(rawQty.toFixed(4)) : Math.floor(rawQty);
+    const sizing = computePositionSizing(sel);
+    if (!sizing) {
+      openJournalModal(null);
+      return;
+    }
     openJournalModal({
       symbol: getActivePaneSymbol(),
-      dir: sel.type === "short_pos" ? "short" : "long",
+      dir: sizing.isShort ? "short" : "long",
       status: "open",
-      entry: Number(entry.toFixed(3)),
-      target: Number(target.toFixed(3)),
-      stop: Number(stop.toFixed(3)),
-      qty: qty,
+      entry: Number(sizing.entry.toFixed(3)),
+      target: Number(sizing.target.toFixed(3)),
+      stop: Number(sizing.stop.toFixed(3)),
+      qty: sizing.qty,
       pnl: 0,
       note: "",
     });
@@ -10738,13 +10890,84 @@
     }
 
     // Tab 3: Coordinates & Position Risk
+    const applyDsRR = function (rawVal, skipUndo) {
+      const rr = Number(rawVal);
+      if (!Number.isFinite(rr) || rr < 0.1 || rr > 50) return;
+      const cleanRr = Number(rr.toFixed(2));
+      state.chartSettings.defaultRR = cleanRr;
+      saveChartSettings(false);
+      const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+      if (dm && state.editingDrawingId) {
+        dm.updateDrawingById(state.editingDrawingId, { rrRatio: cleanRr }, Boolean(skipUndo));
+        const updated = getEditingDrawing();
+        if (updated) renderDsCoordsList(updated);
+      }
+    };
+    if (els.dsRrPills) {
+      els.dsRrPills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-rr]");
+        if (!btn) return;
+        applyDsRR(btn.dataset.dsRr, false);
+      });
+    }
+    if (els.dsRrInput) {
+      els.dsRrInput.addEventListener("input", function () {
+        applyDsRR(els.dsRrInput.value, true);
+      });
+    }
+    if (els.dsRiskModePills) {
+      els.dsRiskModePills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-ds-risk-mode]");
+        if (!btn) return;
+        const mode = btn.dataset.dsRiskMode === "pct" ? "pct" : "amount";
+        state.chartSettings.riskMode = mode;
+        saveChartSettings(false);
+        const mBtns = els.dsRiskModePills.querySelectorAll("button[data-ds-risk-mode]");
+        for (let k = 0; k < mBtns.length; k += 1) {
+          mBtns[k].classList.toggle("active", mBtns[k].dataset.dsRiskMode === mode);
+        }
+        if (els.dsRiskAmtRow) els.dsRiskAmtRow.classList.toggle("hidden", mode !== "amount");
+        if (els.dsRiskCapRow) els.dsRiskCapRow.classList.toggle("hidden", mode !== "pct");
+        if (els.dsRiskPctRow) els.dsRiskPctRow.classList.toggle("hidden", mode !== "pct");
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) {
+          dm.updateDrawingById(state.editingDrawingId, { riskMode: mode }, true);
+          const updated = getEditingDrawing();
+          if (updated) renderDsPositionSummary(updated);
+        }
+      });
+    }
+    if (els.dsRiskAmount) {
+      els.dsRiskAmount.addEventListener("input", function () {
+        const ra = Number(els.dsRiskAmount.value);
+        if (!Number.isFinite(ra) || ra < 1 || ra > 100000000) return;
+        state.chartSettings.riskAmount = Number(ra.toFixed(2));
+        saveChartSettings(false);
+        const dm = getDrawingManagerByIdx(state.editingDrawingPaneIdx);
+        if (dm && state.editingDrawingId) {
+          dm.updateDrawingById(state.editingDrawingId, { riskAmount: state.chartSettings.riskAmount }, true);
+          const updated = getEditingDrawing();
+          if (updated) renderDsPositionSummary(updated);
+        }
+      });
+    }
     bindDs(els.dsRiskCap, "input", function () {
+      const cap = Number(els.dsRiskCap.value);
+      if (Number.isFinite(cap) && cap >= 100 && cap <= 100000000) {
+        state.chartSettings.riskCapital = Math.round(cap);
+        saveChartSettings(false);
+      }
       setTimeout(function () { const d = getEditingDrawing(); if (d) renderDsPositionSummary(d); }, 0);
-      return { capital: Number(els.dsRiskCap.value) };
+      return { capital: cap };
     });
     bindDs(els.dsRiskPct, "input", function () {
+      const rp = Number(els.dsRiskPct.value);
+      if (Number.isFinite(rp) && rp >= 0.1 && rp <= 50) {
+        state.chartSettings.riskPct = Number(rp.toFixed(2));
+        saveChartSettings(false);
+      }
       setTimeout(function () { const d = getEditingDrawing(); if (d) renderDsPositionSummary(d); }, 0);
-      return { riskPct: Number(els.dsRiskPct.value) };
+      return { riskPct: rp };
     });
 
     // Tab 4: Visibility, Locking & Layer Order (Z-Order)
@@ -12085,13 +12308,60 @@
       const dm = getActiveDrawingManager();
       if (dm) dm.finishDraft(false);
     });
+    const applyFloatingRR = function (rawVal) {
+      const rr = Number(rawVal);
+      if (!Number.isFinite(rr) || rr < 0.1 || rr > 50) return;
+      const cleanRr = Number(rr.toFixed(2));
+      state.chartSettings.defaultRR = cleanRr;
+      saveChartSettings(false);
+      broadcastDrawRiskConfig(buildRiskConfigPayload({ rrRatio: cleanRr, applyRR: true }));
+      const active = getActiveDrawingManager();
+      if (active) syncDrawingUI(active.getStateSnapshot());
+    };
+    if (els.drawRrPills) {
+      els.drawRrPills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-rr]");
+        if (!btn) return;
+        applyFloatingRR(btn.dataset.rr);
+      });
+    }
+    if (els.drawRrInput) {
+      els.drawRrInput.addEventListener("input", function () {
+        applyFloatingRR(els.drawRrInput.value);
+      });
+    }
+    if (els.drawRiskModePills) {
+      els.drawRiskModePills.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("button[data-risk-mode]");
+        if (!btn) return;
+        const mode = btn.dataset.riskMode === "pct" ? "pct" : "amount";
+        state.chartSettings.riskMode = mode;
+        saveChartSettings(false);
+        broadcastDrawRiskConfig(buildRiskConfigPayload({ riskMode: mode }));
+        const active = getActiveDrawingManager();
+        if (active) syncDrawingUI(active.getStateSnapshot());
+      });
+    }
+    if (els.drawRiskAmount) {
+      els.drawRiskAmount.addEventListener("input", function () {
+        const ra = Number(els.drawRiskAmount.value);
+        if (!Number.isFinite(ra) || ra < 1 || ra > 100000000) return;
+        state.chartSettings.riskAmount = Number(ra.toFixed(2));
+        saveChartSettings(false);
+        broadcastDrawRiskConfig(buildRiskConfigPayload({ riskAmount: state.chartSettings.riskAmount }));
+        const active = getActiveDrawingManager();
+        if (active) syncDrawingUI(active.getStateSnapshot());
+      });
+    }
     if (els.drawRiskCapital) {
       els.drawRiskCapital.addEventListener("input", function () {
         const cap = Number(els.drawRiskCapital.value);
         if (!Number.isFinite(cap) || cap < 100 || cap > 100000000) return;
         state.chartSettings.riskCapital = Math.round(cap);
         saveChartSettings(false);
-        broadcastDrawRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct });
+        broadcastDrawRiskConfig(buildRiskConfigPayload({ capital: state.chartSettings.riskCapital }));
+        const active = getActiveDrawingManager();
+        if (active) syncDrawingUI(active.getStateSnapshot());
       });
     }
     if (els.drawRiskPct) {
@@ -12100,7 +12370,9 @@
         if (!Number.isFinite(rp) || rp < 0.1 || rp > 50) return;
         state.chartSettings.riskPct = Number(rp.toFixed(2));
         saveChartSettings(false);
-        broadcastDrawRiskConfig({ capital: state.chartSettings.riskCapital, riskPct: state.chartSettings.riskPct });
+        broadcastDrawRiskConfig(buildRiskConfigPayload({ riskPct: state.chartSettings.riskPct }));
+        const active = getActiveDrawingManager();
+        if (active) syncDrawingUI(active.getStateSnapshot());
       });
     }
 
