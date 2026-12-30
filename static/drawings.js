@@ -23,8 +23,8 @@
     ellipse: { ar: "دائرة / بيضاوي", points: 2 },
     fib: { ar: "تصحيح فيبوناتشي", points: 2 },
     fib_ext: { ar: "امتداد فيبوناتشي", points: 3 },
-    long_pos: { ar: "صفقة شراء (R:R)", points: 1 },
-    short_pos: { ar: "صفقة بيع (R:R)", points: 1 },
+    long_pos: { ar: "صفقة شراء (R:R)", points: 2 },
+    short_pos: { ar: "صفقة بيع (R:R)", points: 2 },
     price_range: { ar: "نطاق السعر", points: 2 },
     date_range: { ar: "نطاق الزمن", points: 2 },
     date_price_range: { ar: "نطاق السعر والزمن", points: 2 },
@@ -2146,23 +2146,51 @@
         return;
       }
 
-      // Risk/Reward Long & Short position: 1 click places entry + configured R/R box immediately draggable
+      // Risk/Reward Long & Short position: 2-click flow (Click 1 = Entry, Click 2 = Stop/Exit -> calculates Target & Qty)
       if (tool === "long_pos" || tool === "short_pos") {
-        const step = Math.max(pt.price * 0.03, 0.05);
-        const dir = tool === "long_pos" ? 1 : -1;
         const rr = (typeof this.riskConfig.rrRatio === "number" && Number.isFinite(this.riskConfig.rrRatio) && this.riskConfig.rrRatio >= 0.1)
           ? this.riskConfig.rrRatio
           : 2.0;
-        const entry = pt.price;
-        const stop = Math.max(0.001, entry - dir * step);
-        const risk = Math.abs(entry - stop);
-        const target = Math.max(0.001, entry + dir * risk * rr);
-        const rightLog = pt.logical + 16;
+        if (!this.draft || this.draft.type !== tool) {
+          this.draft = this._buildNewDrawing(tool, [this._anchorPoint(pt.logical, pt.price)], {
+            lineStyle: "solid",
+            capital: this.riskConfig.capital,
+            riskPct: this.riskConfig.riskPct,
+            riskMode: this.riskConfig.riskMode || "amount",
+            riskAmount: this.riskConfig.riskAmount || 1000,
+            rrRatio: rr,
+          });
+          this._emitState();
+          this.requestRender();
+          return;
+        }
+        const entryPt = this.draft.points[0];
+        const entry = Number(entryPt.price);
+        const secondPrice = Number(pt.price);
+        if (!Number.isFinite(entry) || !Number.isFinite(secondPrice) || secondPrice <= 0 || Math.abs(secondPrice - entry) < 1e-6) {
+          return;
+        }
+        const dir = tool === "long_pos" ? 1 : -1;
+        const isStopClick = dir === 1 ? (secondPrice < entry) : (secondPrice > entry);
+        let stop;
+        let target;
+        if (isStopClick) {
+          stop = Math.max(0.001, secondPrice);
+          const risk = Math.abs(entry - stop);
+          target = Math.max(0.001, entry + dir * risk * rr);
+        } else {
+          target = Math.max(0.001, secondPrice);
+          const reward = Math.abs(target - entry);
+          const risk = reward / rr;
+          stop = Math.max(0.001, entry - dir * risk);
+        }
+        const rightLog = pt.logical > entryPt.logical + 6 ? pt.logical : (entryPt.logical + 16);
+        this.draft = null;
         this._pushUndo();
         const d = this._buildNewDrawing(tool, [
-          this._anchorPoint(pt.logical, entry),
-          this._anchorPoint(pt.logical, target),
-          this._anchorPoint(pt.logical, stop),
+          entryPt,
+          this._anchorPoint(entryPt.logical, Number(target.toFixed(4))),
+          this._anchorPoint(entryPt.logical, Number(stop.toFixed(4))),
           this._anchorPoint(rightLog, entry),
         ], {
           lineStyle: "solid",
@@ -2170,7 +2198,7 @@
           riskPct: this.riskConfig.riskPct,
           riskMode: this.riskConfig.riskMode || "amount",
           riskAmount: this.riskConfig.riskAmount || 1000,
-          rrRatio: rr,
+          rrRatio: Number(rr.toFixed(2)),
         });
         this.drawings.push(d);
         this.selectedId = d.id;
@@ -2263,7 +2291,8 @@
       if (!this.draft) return;
       const d = this.draft;
       this.draft = null;
-      if (!cancel && d.points.length >= 2) {
+      const minPts = (d.type === "long_pos" || d.type === "short_pos") ? 3 : 2;
+      if (!cancel && d.points.length >= minPts) {
         this._pushUndo();
         this.drawings.push(d);
         this.selectedId = d.id;
@@ -3859,6 +3888,63 @@
           }
         }
         if (isSelected) this._drawHandles(ctx, pts, col);
+      } else if ((d.type === "long_pos" || d.type === "short_pos") && isDraft && pts.length >= 1 && pts.length < 3) {
+        const entry = d.points[0].price;
+        const x1 = pts[0].x;
+        const yEntry = pts[0].y;
+        const hasHover = pts.length >= 2 && d.points.length >= 2;
+        const x2 = hasHover && Math.abs(pts[1].x - x1) > 40 ? pts[1].x : (x1 + 140);
+        const left = Math.min(x1, x2);
+        const width = Math.max(120, Math.abs(x2 - x1));
+        const profCol = d.profitColor || "#089981";
+        const stpCol = d.stopColor || "#f23645";
+        const entCol = dark ? "#d1d4dc" : "#000000";
+        const isAr = this.getLang() !== "en";
+        const isLong = d.type === "long_pos";
+
+        if (hasHover) {
+          const curPrice = d.points[1].price;
+          const yCur = pts[1].y;
+          const isStopSide = isLong ? (curPrice <= entry) : (curPrice >= entry);
+          const zoneCol = isStopSide ? stpCol : profCol;
+          const topY = Math.min(yEntry, yCur);
+          const h = Math.abs(yCur - yEntry);
+          ctx.fillStyle = hexToRgba(zoneCol, 0.14);
+          ctx.fillRect(left, topY, width, h);
+
+          ctx.strokeStyle = zoneCol;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(left, yCur);
+          ctx.lineTo(left + width, yCur);
+          ctx.moveTo(x1, yEntry);
+          ctx.lineTo(x1, yCur);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const pctMove = entry > 0 ? ((Math.abs(curPrice - entry) / entry) * 100).toFixed(2) : "0.00";
+          const curLbl = isAr
+            ? ((isStopSide ? "وقف / خروج " : "هدف / خروج ") + fmtPrice(curPrice) + " (" + (isStopSide ? "-" : "+") + pctMove + "%) — اضغط للحساب")
+            : ((isStopSide ? "Stop / Exit " : "Target / Exit ") + fmtPrice(curPrice) + " (" + (isStopSide ? "-" : "+") + pctMove + "%) — Click to calculate");
+          const tagX = Math.max(4, Math.min(bounds.plotW - 260, left + 4));
+          this._drawTag(ctx, tagX, yCur + (yCur >= yEntry ? 12 : -12), curLbl, zoneCol, "#ffffff", fs - 1, tagOpts);
+        }
+
+        ctx.strokeStyle = entCol;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(left, yEntry);
+        ctx.lineTo(left + width, yEntry);
+        ctx.stroke();
+
+        const entryTagX = Math.max(4, Math.min(bounds.plotW - 240, left + 4));
+        const entryHint = hasHover
+          ? ((isAr ? "دخول " : "Entry ") + fmtPrice(entry))
+          : (isAr ? ("دخول " + fmtPrice(entry) + " — حدد نقطة الخروج / الوقف") : ("Entry " + fmtPrice(entry) + " — Pick Exit / Stop"));
+        this._drawTag(ctx, entryTagX, yEntry, entryHint, dark ? "#2a3140" : "#000000", "#ffffff", fs - 1, tagOpts);
+        this._drawHandles(ctx, [pts[0]], entCol);
       } else if ((d.type === "long_pos" || d.type === "short_pos") && pts.length >= 3) {
         const entry = d.points[0].price;
         const target = d.points[1].price;
