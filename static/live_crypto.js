@@ -435,12 +435,253 @@
   }
 
   const SAUDI_SYM_RE = /^\d{4,6}$/;
+  const SAUDI_HIGHER_TFS = { "1wk": true, "1mo": true, "3M": true, "6M": true, "12M": true };
+
+  function roundSaudiPrice(v) {
+    return Number(Number(v).toFixed(4));
+  }
+
+  function sanitizeSaudiDailyCandles(rawCandles) {
+    if (!Array.isArray(rawCandles) || rawCandles.length < 6) {
+      return Array.isArray(rawCandles) ? rawCandles.map(function (c) { return Object.assign({}, c); }) : [];
+    }
+    const bars = rawCandles.map(function (c) { return Object.assign({}, c); });
+    const n = bars.length;
+
+    // Pass 1: Repair 1..3-day unadjusted split/capital-action teleports
+    // (e.g., TradingView TADAWUL:6040 on 2020-03-23 and 2022-01-12 where single daily bars
+    // dropped ~5.12x and teleported right back the next session).
+    for (let runLen = 1; runLen <= 3; runLen += 1) {
+      let i = 1;
+      while (i < n - runLen) {
+        const prevC = bars[i - 1].close;
+        const curO = bars[i].open;
+        const endC = bars[i + runLen - 1].close;
+        const nextO = bars[i + runLen].open;
+        if (prevC > 0 && curO > 0 && endC > 0 && nextO > 0) {
+          const j1 = curO / prevC;
+          const j2 = nextO / endC;
+          const span = nextO / prevC;
+          const lj1 = Math.log(j1);
+          const lj2 = Math.log(j2);
+          if (
+            (j1 >= 1.18 || j1 <= 0.85) &&
+            (j2 >= 1.18 || j2 <= 0.85) &&
+            lj1 * lj2 < 0 &&
+            Math.abs(Math.log(span)) < (0.14 + 0.05 * (runLen - 1))
+          ) {
+            const fac = Math.sqrt((1 / j1) * j2);
+            for (let k = i; k < i + runLen; k += 1) {
+              const b = bars[k];
+              b.open = roundSaudiPrice(b.open * fac);
+              b.high = roundSaudiPrice(b.high * fac);
+              b.low = roundSaudiPrice(b.low * fac);
+              b.close = roundSaudiPrice(b.close * fac);
+              if (b.volume > 0) b.volume = Math.round(b.volume / fac);
+            }
+            i += runLen;
+            continue;
+          }
+        }
+        i += 1;
+      }
+    }
+
+    // Pass 2 & 3 (skip first 5 IPO sessions where open-limit bands can apply)
+    for (let i = 5; i < n - 1; i += 1) {
+      const b = bars[i];
+      const prevC = bars[i - 1].close;
+      const nextO = bars[i + 1].open;
+      if (!(prevC > 0) || !(nextO > 0) || !(b.open > 0) || !(b.close > 0)) continue;
+
+      // Pass 2a: Single-field unadjusted Open on ex-split day (e.g., 4280 2010-02-13, 4300 2009-07-08)
+      const openJump = b.open / prevC;
+      const closeSpan = b.close / prevC;
+      const nextSpan = nextO / b.close;
+      if (
+        (openJump >= 1.25 || openJump <= 0.78) &&
+        Math.abs(Math.log(closeSpan)) < 0.22 &&
+        Math.abs(Math.log(nextSpan)) < 0.16
+      ) {
+        const oldO = b.open;
+        b.open = prevC;
+        const bodyMin = Math.min(b.open, b.close);
+        const bodyMax = Math.max(b.open, b.close);
+        if (oldO < prevC && (Math.abs(b.low - oldO) / oldO < 0.03 || b.low < bodyMin * 0.75)) {
+          b.low = bodyMin;
+        }
+        if (oldO > prevC && (Math.abs(b.high - oldO) / oldO < 0.03 || b.high > bodyMax * 1.30)) {
+          b.high = bodyMax;
+        }
+      }
+
+      // Pass 2b: Single-field unadjusted Close on ex-split day (e.g., 6050 2011-09-17)
+      const cVsO = b.close / b.open;
+      const nextVsC = nextO / b.close;
+      const openVsPrev = b.open / prevC;
+      const nextVsOpen = nextO / b.open;
+      if (
+        (cVsO >= 1.25 || cVsO <= 0.78) &&
+        (nextVsC >= 1.25 || nextVsC <= 0.78) &&
+        Math.log(cVsO) * Math.log(nextVsC) < 0 &&
+        Math.abs(Math.log(openVsPrev)) < 0.16 &&
+        Math.abs(Math.log(nextVsOpen)) < 0.28
+      ) {
+        const oldC = b.close;
+        b.close = roundSaudiPrice((b.open + nextO) * 0.5);
+        const bodyMin2 = Math.min(b.open, b.close);
+        const bodyMax2 = Math.max(b.open, b.close);
+        if (oldC < b.open && (Math.abs(b.low - oldC) / oldC < 0.03 || b.low < bodyMin2 * 0.75)) {
+          b.low = bodyMin2;
+        }
+        if (oldC > b.open && (Math.abs(b.high - oldC) / oldC < 0.03 || b.high > bodyMax2 * 1.30)) {
+          b.high = bodyMax2;
+        }
+      }
+
+      // Pass 3: Isolated corrupted daily Low/High wick (impossible under Tadawul ±10% daily limit)
+      const ocMin = Math.min(b.open, b.close);
+      const ocMax = Math.max(b.open, b.close);
+      if (b.low < ocMin * 0.72 && b.low < prevC * 0.72 && b.low < nextO * 0.72) {
+        b.low = ocMin;
+      }
+      if (b.high > ocMax * 1.35 && b.high > prevC * 1.35 && b.high > nextO * 1.35) {
+        b.high = ocMax;
+      }
+      b.high = Math.max(b.high, b.open, b.close);
+      b.low = Math.min(b.low, b.open, b.close);
+    }
+    return bars;
+  }
+
+  function sanitizeSaudiCoarseCandles(rawCandles) {
+    if (!Array.isArray(rawCandles) || rawCandles.length < 7) {
+      return Array.isArray(rawCandles) ? rawCandles.map(function (c) { return Object.assign({}, c); }) : [];
+    }
+    const bars = rawCandles.map(function (c) { return Object.assign({}, c); });
+    const n = bars.length;
+    const medianOf = function (arr) {
+      if (!arr.length) return 0;
+      const s = arr.slice().sort(function (a, b) { return a - b; });
+      return s[Math.floor(s.length / 2)];
+    };
+    for (let i = 1; i < n - 1; i += 1) {
+      const b = bars[i];
+      const prevWin = [];
+      const nextWin = [];
+      for (let j = Math.max(0, i - 3); j < i; j += 1) prevWin.push(bars[j].close);
+      for (let j = i + 1; j <= Math.min(n - 1, i + 3); j += 1) nextWin.push(bars[j].close);
+      const prevMed = medianOf(prevWin);
+      const nextMed = medianOf(nextWin);
+      if (!(prevMed > 0) || !(nextMed > 0)) continue;
+      const ctxRatio = prevMed / nextMed;
+      if (ctxRatio < 0.55 || ctxRatio > 1.85) continue;
+      const anchor = (prevMed + nextMed) * 0.5;
+      const ocMin = Math.min(b.open, b.close);
+      const ocMax = Math.max(b.open, b.close);
+      if (b.low < ocMin * 0.55 && b.low < anchor * 0.55) {
+        b.low = ocMin;
+      }
+      if (b.high > ocMax * 1.75 && b.high > anchor * 1.75) {
+        b.high = ocMax;
+      }
+      b.high = Math.max(b.high, b.open, b.close);
+      b.low = Math.min(b.low, b.open, b.close);
+    }
+    return bars;
+  }
+
+  function getSaudiBucketKey(dateStr, tf) {
+    const s = String(dateStr || "").slice(0, 10);
+    if (tf === "1mo") return s.slice(0, 7) + "-01";
+    if (tf === "12M") return s.slice(0, 4) + "-01-01";
+    if (tf === "6M") {
+      const m6 = Number(s.slice(5, 7)) || 1;
+      return s.slice(0, 4) + (m6 <= 6 ? "-01-01" : "-07-01");
+    }
+    if (tf === "3M") {
+      const m3 = Number(s.slice(5, 7)) || 1;
+      const qm = Math.floor((m3 - 1) / 3) * 3 + 1;
+      return s.slice(0, 4) + "-" + String(qm).padStart(2, "0") + "-01";
+    }
+    if (tf === "1wk") {
+      const dt = new Date(s + "T00:00:00Z");
+      if (!Number.isFinite(dt.getTime())) return s;
+      // Tadawul switched from Sat-Wed to Sun-Thu on 2013-06-30
+      const dow = dt.getUTCDay();
+      const offset = s < "2013-06-29" ? ((dow + 1) % 7) : dow;
+      dt.setUTCDate(dt.getUTCDate() - offset);
+      return dt.toISOString().slice(0, 10);
+    }
+    return s;
+  }
+
+  function resampleSaudiDaily(dailyCandles, tf) {
+    if (!Array.isArray(dailyCandles) || !dailyCandles.length) return [];
+    const out = [];
+    for (let i = 0; i < dailyCandles.length; i += 1) {
+      const c = dailyCandles[i];
+      const key = getSaudiBucketKey(c.time, tf);
+      if (out.length && out[out.length - 1].time === key) {
+        const prev = out[out.length - 1];
+        if (c.high > prev.high) prev.high = c.high;
+        if (c.low < prev.low) prev.low = c.low;
+        prev.close = c.close;
+        prev.volume += c.volume || 0;
+      } else {
+        out.push({
+          time: key,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume || 0,
+        });
+      }
+    }
+    return out;
+  }
+
+  function parseSaudiBarsResponse(data) {
+    if (!data || !data.ok || !Array.isArray(data.bars) || !data.bars.length) {
+      throw new Error("Empty Saudi bars");
+    }
+    const candles = [];
+    for (let i = 0; i < data.bars.length; i += 1) {
+      const r = data.bars[i];
+      if (!Array.isArray(r) || r.length < 5) continue;
+      const bar = {
+        time: r[0],
+        open: Number(r[1]),
+        high: Number(r[2]),
+        low: Number(r[3]),
+        close: Number(r[4]),
+        volume: Number(r[5]) || 0,
+      };
+      if (!(bar.open > 0) || !(bar.high > 0) || !(bar.low > 0) || !(bar.close > 0) || bar.high < bar.low) continue;
+      if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.intradayOpen && data.intraday && i === data.bars.length - 1)) continue;
+      candles.push(bar);
+    }
+    if (!candles.length) throw new Error("No valid Saudi bars");
+    return {
+      candles: candles,
+      source: data.source || "yahoo",
+      fullHistory: Boolean(data.fullHistory),
+      isIntraday: Boolean(data.intraday),
+      marketOpen: Boolean(data.intraday ? data.intradayOpen : data.marketOpen),
+      intradayOpen: Boolean(data.intradayOpen),
+      preFactor: Number(data.preFactor) || 1,
+      latest: data.latest || null,
+    };
+  }
 
   class LiveSaudiFeed {
     constructor() {
       this.timer = null;
       this.abortCtrl = null;
       this.activeToken = 0;
+      this._dailyCache = new Map();
+      this._dailyInflight = new Map();
     }
 
     supports(symbol, market) {
@@ -464,45 +705,110 @@
       }
     }
 
-    async fetchKlines(symbol, tf) {
-      const sym = String(symbol || "").trim();
-      if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
-      const interval = (hasOwn.call(US_INTRADAY_SEC, tf) || tf === "1d" || tf === "1wk" || tf === "1mo" || tf === "3M" || tf === "6M" || tf === "12M") ? tf : "1d";
+    async _fetchRawTf(sym, interval) {
       const url = getUsApiBase() + "/api/saudi/bars?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(interval) + "&v=9";
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error("Saudi Live HTTP " + resp.status);
       const data = await resp.json();
-      if (!data || !data.ok || !Array.isArray(data.bars) || !data.bars.length) {
-        throw new Error("Empty Saudi bars");
+      return parseSaudiBarsResponse(data);
+    }
+
+    async _fetchCleanDaily(sym) {
+      const now = Date.now();
+      const cached = this._dailyCache.get(sym);
+      if (cached && now - cached.ts < cached.ttl) {
+        return cached.res;
       }
-      const candles = [];
-      for (let i = 0; i < data.bars.length; i += 1) {
-        const r = data.bars[i];
-        if (!Array.isArray(r) || r.length < 5) continue;
-        const bar = {
-          time: r[0],
-          open: Number(r[1]),
-          high: Number(r[2]),
-          low: Number(r[3]),
-          close: Number(r[4]),
-          volume: Number(r[5]) || 0,
-        };
-        if (!(bar.open > 0) || !(bar.high > 0) || !(bar.low > 0) || !(bar.close > 0) || bar.high < bar.low) continue;
-        if (Math.abs(bar.high - bar.low) <= 1e-6 && !(bar.volume > 0) && !(data.intradayOpen && data.intraday && i === data.bars.length - 1)) continue;
-        candles.push(bar);
+      if (this._dailyInflight.has(sym)) {
+        return this._dailyInflight.get(sym);
       }
-      if (!candles.length) throw new Error("No valid Saudi bars");
-      return {
-        candles: candles,
-        source: data.source || "yahoo",
-        fullHistory: Boolean(data.fullHistory),
-        isIntraday: Boolean(data.intraday),
-        marketOpen: Boolean(data.intraday ? data.intradayOpen : data.marketOpen),
-        intradayOpen: Boolean(data.intradayOpen),
-        preFactor: Number(data.preFactor) || 1,
-        latest: data.latest || null,
+      const self = this;
+      const promise = this._fetchRawTf(sym, "1d").then(function (parsed) {
+        parsed.candles = sanitizeSaudiDailyCandles(parsed.candles);
+        const ttl = parsed.marketOpen ? 20000 : 300000;
+        self._dailyCache.set(sym, { ts: Date.now(), ttl: ttl, res: parsed });
+        if (self._dailyCache.size > 40) {
+          const oldest = self._dailyCache.keys().next().value;
+          if (oldest) self._dailyCache.delete(oldest);
+        }
+        return parsed;
+      }).finally(function () {
+        self._dailyInflight.delete(sym);
+      });
+      this._dailyInflight.set(sym, promise);
+      return promise;
+    }
+
+    async fetchKlines(symbol, tf) {
+      const sym = String(symbol || "").trim();
+      if (!SAUDI_SYM_RE.test(sym)) throw new Error("Unsupported Saudi symbol");
+      const interval = (hasOwn.call(US_INTRADAY_SEC, tf) || tf === "1d" || hasOwn.call(SAUDI_HIGHER_TFS, tf)) ? tf : "1d";
+
+      if (hasOwn.call(US_INTRADAY_SEC, interval)) {
+        const intra = await this._fetchRawTf(sym, interval);
+        return Object.assign({}, intra, { interval: interval });
+      }
+
+      if (interval === "1d") {
+        const daily = await this._fetchCleanDaily(sym);
+        return Object.assign({}, daily, {
+          candles: daily.candles.map(function (c) { return Object.assign({}, c); }),
+          interval: "1d",
+        });
+      }
+
+      // Higher Saudi timeframes (1wk / 1mo / 3M / 6M / 12M):
+      // Resample directly from sanitized Daily bars (20 yrs back to ~2006) so corrupted
+      // split-day wicks (e.g., 6040 2020-03 & 2022-01) never contaminate Weekly/Monthly charts.
+      const daily = await this._fetchCleanDaily(sym);
+      let resampled = resampleSaudiDaily(daily.candles, interval);
+
+      // For pre-2006 legacy stocks where daily hits the 5,000-bar cap, seamlessly prepend
+      // sanitized pre-2006 bars from the coarse feed so zero historical years are lost.
+      if (daily.candles.length >= 4850 && resampled.length >= 3) {
+        try {
+          const rawCoarse = await this._fetchRawTf(sym, interval);
+          const cleanTail = sanitizeSaudiCoarseCandles(rawCoarse.candles);
+          const seamKey = resampled[1].time;
+          const earlier = [];
+          for (let i = 0; i < cleanTail.length; i += 1) {
+            const b = cleanTail[i];
+            const bKey = getSaudiBucketKey(b.time, interval);
+            if (!(bKey < seamKey)) continue;
+            if (earlier.length && earlier[earlier.length - 1].time === bKey) {
+              const prev = earlier[earlier.length - 1];
+              if (b.high > prev.high) prev.high = b.high;
+              if (b.low < prev.low) prev.low = b.low;
+              prev.close = b.close;
+              prev.volume += b.volume || 0;
+            } else if (!earlier.length || bKey > earlier[earlier.length - 1].time) {
+              earlier.push({
+                time: bKey,
+                open: b.open,
+                high: b.high,
+                low: b.low,
+                close: b.close,
+                volume: b.volume || 0,
+              });
+            }
+          }
+          if (earlier.length) {
+            const lastEarly = earlier[earlier.length - 1];
+            const firstNew = resampled[1];
+            const seamRatio = lastEarly.close > 0 ? (firstNew.open / lastEarly.close) : 0;
+            if (seamRatio > 0.5 && seamRatio < 2.0) {
+              resampled = earlier.concat(resampled.slice(1));
+            }
+          }
+        } catch (_) {}
+      }
+
+      return Object.assign({}, daily, {
+        candles: resampled,
+        fullHistory: true,
+        isIntraday: false,
         interval: interval,
-      };
+      });
     }
 
     subscribe(symbol, tf, callbacks, initialLastBar) {
