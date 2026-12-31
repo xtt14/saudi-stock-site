@@ -255,18 +255,75 @@
       this.dragState = null; // { mode: 'handle'|'move', id, handleIdx, startPt, origPts }
       this.alertDragState = null; // { id, origPrice, price, condition, alert }
       this.rafId = null;
+      this._rendering = false;
+      this._paneCellEl = null;
+      this._chartHpr = 0;
+      this._chartVpr = 0;
+      this._syncPrimitive = null;
+      this._primitiveAttached = false;
+      this._requestPrimitiveUpdate = null;
 
       this.canvas = document.createElement("canvas");
       this.canvas.className = "draw-canvas" + (this.readOnly ? " read-only" : "");
       this.container.appendChild(this.canvas);
       this.ctx = this.canvas.getContext("2d");
 
+      this._initSyncPrimitive();
       this._bindChartSync();
       if (!this.readOnly) {
         this._bindPointerEvents();
       }
       this.resize();
       this._updateInteractivity();
+    }
+
+    _initSyncPrimitive() {
+      const self = this;
+      const renderer = {
+        draw: function (target) {
+          if (target && typeof target.useBitmapCoordinateSpace === "function") {
+            target.useBitmapCoordinateSpace(function (scope) {
+              self._chartHpr = scope.horizontalPixelRatio || (window.devicePixelRatio || 1);
+              self._chartVpr = scope.verticalPixelRatio || self._chartHpr;
+              if (self.strategyOverlay) {
+                self._drawStrategyOverlayBitmap(scope);
+              }
+            });
+          }
+          if (!self._rendering) {
+            if (self.rafId !== null) {
+              window.cancelAnimationFrame(self.rafId);
+              self.rafId = null;
+            }
+            self.render();
+          }
+        },
+      };
+      const views = [{
+        zOrder: function () { return "top"; },
+        renderer: function () { return renderer; },
+      }];
+      this._syncPrimitive = {
+        attached: function (param) {
+          self._requestPrimitiveUpdate = param && typeof param.requestUpdate === "function" ? param.requestUpdate : null;
+        },
+        detached: function () {
+          self._requestPrimitiveUpdate = null;
+        },
+        paneViews: function () { return views; },
+      };
+      this._attachSyncPrimitive(this.series);
+    }
+
+    _attachSyncPrimitive(seriesObj) {
+      this._primitiveAttached = false;
+      if (!seriesObj || !this._syncPrimitive || typeof seriesObj.attachPrimitive !== "function") return;
+      try {
+        seriesObj.attachPrimitive(this._syncPrimitive);
+        this._primitiveAttached = true;
+      } catch (_) {
+        this._primitiveAttached = false;
+      }
     }
 
     _bindChartSync() {
@@ -277,7 +334,7 @@
       this.chart.subscribeCrosshairMove(schedule);
       this.container.addEventListener("wheel", schedule, { passive: true });
       this.container.addEventListener("pointermove", function () {
-        if (self.drawings.length || self.draft || self.autoZones.length || self.autoTouchpoints.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length || self.highLowLines) {
+        if (self.drawings.length || self.draft || self.autoZones.length || self.autoTouchpoints.length || self.priceAlerts.length || self.vpvrEnabled || self.ichimokuCloud.length || self.highLowLines || self.strategyOverlay) {
           self.requestRender();
         }
       }, { passive: true });
@@ -291,9 +348,11 @@
     }
 
     resize() {
-      const w = Math.max(1, this.container.clientWidth);
-      const h = Math.max(1, this.container.clientHeight);
-      const dpr = window.devicePixelRatio || 1;
+      this._paneCellEl = null;
+      const rect = this.container.getBoundingClientRect();
+      const w = Math.max(1, rect.width || this.container.clientWidth || 1);
+      const h = Math.max(1, rect.height || this.container.clientHeight || 1);
+      const dpr = Math.min(4, window.devicePixelRatio || 1);
       this.width = w;
       this.height = h;
       this.dpr = dpr;
@@ -304,7 +363,15 @@
 
     setSeries(newSeries) {
       if (!newSeries) return;
+      if (this.series && this.series !== newSeries && this._syncPrimitive && typeof this.series.detachPrimitive === "function") {
+        try { this.series.detachPrimitive(this._syncPrimitive); } catch (_) {}
+      }
       this.series = newSeries;
+      this._paneCellEl = null;
+      this._attachSyncPrimitive(newSeries);
+      if (this._requestPrimitiveUpdate) {
+        try { this._requestPrimitiveUpdate(); } catch (_) {}
+      }
       this.requestRender();
     }
 
@@ -480,12 +547,15 @@
 
     setStrategyOverlay(data) {
       this.strategyOverlay = data && typeof data === "object" ? data : null;
+      if (this._requestPrimitiveUpdate) {
+        try { this._requestPrimitiveUpdate(); } catch (_) {}
+      }
       this.requestRender();
     }
 
     hitTestAlertAtClient(clientX, clientY) {
-      const rect = this.container.getBoundingClientRect();
-      return this._hitTestAlert(clientX - rect.left, clientY - rect.top);
+      const pos = this._clientToPaneXY(clientX, clientY);
+      return this._hitTestAlert(pos.x, pos.y);
     }
 
     _hitTestAlert(mx, my) {
@@ -888,10 +958,8 @@
     }
 
     hitTestAtClient(clientX, clientY) {
-      const rect = this.container.getBoundingClientRect();
-      const mx = clientX - rect.left;
-      const my = clientY - rect.top;
-      return this._hitTest(mx, my);
+      const pos = this._clientToPaneXY(clientX, clientY);
+      return this._hitTest(pos.x, pos.y);
     }
 
     deleteById(id) {
@@ -1633,36 +1701,107 @@
       return true;
     }
 
-    _getPlotBounds() {
-      const psWidth = this.chart.priceScale("right").width() || 56;
-      const tsHeight = this.chart.timeScale().height() || 26;
+    _getPaneMetrics() {
+      const contRect = this.container.getBoundingClientRect();
+      const cw = Math.max(1, contRect.width || this.container.clientWidth || this.width || 1);
+      const ch = Math.max(1, contRect.height || this.container.clientHeight || this.height || 1);
+      let offsetX = 0;
+      let offsetY = 0;
+      let plotW = 0;
+      let plotH = 0;
+      let paneEl = this._paneCellEl;
+      if (!paneEl || !paneEl.isConnected) {
+        paneEl = this.container.querySelector(".tv-lightweight-charts table tr:first-child td:nth-child(2)");
+        this._paneCellEl = paneEl || null;
+      }
+      if (paneEl) {
+        const pr = paneEl.getBoundingClientRect();
+        if (pr.width > 10 && pr.height > 10) {
+          offsetX = pr.left - contRect.left;
+          offsetY = pr.top - contRect.top;
+          plotW = pr.width;
+          plotH = pr.height;
+        }
+      }
+      if (plotW <= 10 || plotH <= 10) {
+        const leftPsW = (this.chart && this.chart.priceScale && this.chart.priceScale("left").width()) || 0;
+        const rightPsW = (this.chart && this.chart.priceScale && this.chart.priceScale("right").width()) || 56;
+        const tsHeight = (this.chart && this.chart.timeScale && this.chart.timeScale().height()) || 26;
+        offsetX = leftPsW;
+        offsetY = 0;
+        plotW = Math.max(40, cw - leftPsW - rightPsW);
+        plotH = Math.max(40, ch - tsHeight);
+      }
       return {
-        plotW: Math.max(40, this.width - psWidth),
-        plotH: Math.max(40, this.height - tsHeight),
+        contRect: contRect,
+        cw: cw,
+        ch: ch,
+        offsetX: offsetX,
+        offsetY: offsetY,
+        plotW: plotW,
+        plotH: plotH,
       };
     }
 
+    _getPlotBounds() {
+      const m = this._getPaneMetrics();
+      return {
+        plotW: m.plotW,
+        plotH: m.plotH,
+        offsetX: m.offsetX,
+        offsetY: m.offsetY,
+      };
+    }
+
+    _clientToPaneXY(clientX, clientY) {
+      const m = this._getPaneMetrics();
+      return {
+        x: clientX - m.contRect.left - m.offsetX,
+        y: clientY - m.contRect.top - m.offsetY,
+        bounds: m,
+      };
+    }
+
+    _alignBarX(x) {
+      if (x === null || !Number.isFinite(x)) return null;
+      const hpr = this._chartHpr || this.dpr || (window.devicePixelRatio || 1);
+      const halfPix = (Math.max(1, Math.floor(hpr)) % 2) * 0.5;
+      return (Math.round(x * hpr) + halfPix) / hpr;
+    }
+
     _screenToPoint(clientX, clientY, allowMagnet) {
-      const rect = this.container.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-      const bounds = this._getPlotBounds();
+      const pos = this._clientToPaneXY(clientX, clientY);
+      const x = pos.x;
+      const y = pos.y;
+      const bounds = pos.bounds;
       if (x < 0 || y < 0 || x > bounds.plotW || y > bounds.plotH) {
         return null;
       }
 
-      const logical = this.chart.timeScale().coordinateToLogical(x);
+      const ts = this.chart.timeScale();
+      const intLogical = ts.coordinateToLogical(x);
       let price = this.series.coordinateToPrice(y);
-      if (logical === null || price === null || !Number.isFinite(logical) || !Number.isFinite(price)) {
+      if (intLogical === null || price === null || !Number.isFinite(intLogical) || !Number.isFinite(price)) {
         return null;
       }
 
-      let snappedLogical = logical;
+      let exactLogical = intLogical;
+      const x0 = ts.logicalToCoordinate(intLogical);
+      const x1 = ts.logicalToCoordinate(intLogical + 1);
+      if (x0 !== null && x1 !== null && Math.abs(x1 - x0) > 1e-6) {
+        const ax0 = this._alignBarX(x0);
+        const ax1 = this._alignBarX(x1);
+        if (ax0 !== null && ax1 !== null && Math.abs(ax1 - ax0) > 1e-6) {
+          exactLogical = intLogical + (x - ax0) / (ax1 - ax0);
+        }
+      }
+
+      let snappedLogical = exactLogical;
       let snappedPrice = price;
       const magMode = this.magnet ? (this.magnetMode === "off" ? "weak" : this.magnetMode) : "off";
 
       if (allowMagnet && magMode !== "off" && this.candles.length) {
-        const idx = Math.round(logical);
+        const idx = Math.round(exactLogical);
         if (idx >= 0 && idx < this.candles.length) {
           const c = this.candles[idx];
           const candidates = [c.high, c.low, c.open, c.close];
@@ -1694,10 +1833,12 @@
       const frac = logIdx - base;
       const x0 = this.chart.timeScale().logicalToCoordinate(base);
       if (x0 === null || !Number.isFinite(x0)) return null;
-      if (Math.abs(frac) < 1e-6) return x0;
+      const ax0 = this._alignBarX(x0);
+      if (Math.abs(frac) < 1e-6) return ax0;
       const x1 = this.chart.timeScale().logicalToCoordinate(base + 1);
-      if (x1 === null || !Number.isFinite(x1)) return x0;
-      return x0 + (x1 - x0) * frac;
+      if (x1 === null || !Number.isFinite(x1)) return ax0;
+      const ax1 = this._alignBarX(x1);
+      return ax0 + (ax1 - ax0) * frac;
     }
 
     _pointToScreen(pt) {
@@ -1910,9 +2051,9 @@
         if (self.onFocus) self.onFocus();
 
         if (self.activeTool === "cursor") {
-          const rect = self.container.getBoundingClientRect();
-          const mx = ev.clientX - rect.left;
-          const my = ev.clientY - rect.top;
+          const pos = self._clientToPaneXY(ev.clientX, ev.clientY);
+          const mx = pos.x;
+          const my = pos.y;
 
           // Check draggable price alert lines first (works even if drawings are locked)
           const hitAlert = self._hitTestAlert(mx, my);
@@ -1968,9 +2109,8 @@
 
       window.addEventListener("pointermove", function (ev) {
         if (self.alertDragState) {
-          const rect = self.container.getBoundingClientRect();
-          const bounds = self._getPlotBounds();
-          const my = Math.max(4, Math.min(bounds.plotH - 4, ev.clientY - rect.top));
+          const pos = self._clientToPaneXY(ev.clientX, ev.clientY);
+          const my = Math.max(4, Math.min(pos.bounds.plotH - 4, pos.y));
           const nextPrice = self.series ? self.series.coordinateToPrice(my) : null;
           if (typeof nextPrice === "number" && Number.isFinite(nextPrice) && nextPrice > 0) {
             self.alertDragState.price = nextPrice;
@@ -2054,10 +2194,8 @@
           }
           self.requestRender();
         } else if (self.priceAlerts.length) {
-          const rect = self.container.getBoundingClientRect();
-          const mx = ev.clientX - rect.left;
-          const my = ev.clientY - rect.top;
-          const overAlert = self._hitTestAlert(mx, my);
+          const pos = self._clientToPaneXY(ev.clientX, ev.clientY);
+          const overAlert = self._hitTestAlert(pos.x, pos.y);
           self.container.style.cursor = overAlert ? "ns-resize" : "";
         }
       });
@@ -2329,89 +2467,107 @@
 
     render() {
       const ctx = this.ctx;
-      if (!ctx) return;
-      const curDpr = Math.min(4, window.devicePixelRatio || 1);
-      if (Math.abs(curDpr - this.dpr) > 0.01 && this.width > 0 && this.height > 0) {
-        this.dpr = curDpr;
-        this.canvas.width = Math.round(this.width * curDpr);
-        this.canvas.height = Math.round(this.height * curDpr);
-      }
-      ctx.save();
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.direction = "ltr";
-      ctx.textAlign = "left";
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      ctx.clearRect(0, 0, this.width, this.height);
-
-      const bounds = this._getPlotBounds();
-      ctx.beginPath();
-      ctx.rect(0, 0, bounds.plotW, bounds.plotH);
-      ctx.clip();
-
-      if (this.ichimokuCloud.length) {
-        this._drawIchimokuCloud(ctx, bounds);
-      }
-
-      if (this.strategyOverlay) {
-        this._drawStrategyOverlay(ctx, bounds);
-      }
-
-      if (this.vpvrEnabled) {
-        this._drawVolumeProfile(ctx, bounds);
-      }
-
-      if (this.highLowLines) {
-        this._drawHighLowLines(ctx, bounds);
-      }
-
-      if (this.autoZones.length) {
-        this._drawAutoZones(ctx, bounds);
-      }
-
-      if (this.autoTouchpoints.length) {
-        this._drawAutoTouchpoints(ctx, bounds);
-      }
-
-      if (!this.hidden) {
-        for (let i = 0; i < this.drawings.length; i += 1) {
-          this._drawItem(ctx, this.drawings[i], this.drawings[i].id === this.selectedId, bounds, false);
+      if (!ctx || this._rendering) return;
+      this._rendering = true;
+      try {
+        const m = this._getPaneMetrics();
+        const curDpr = Math.min(4, window.devicePixelRatio || 1);
+        const targetW = Math.max(1, Math.round(m.cw * curDpr));
+        const targetH = Math.max(1, Math.round(m.ch * curDpr));
+        if (this.canvas.width !== targetW || this.canvas.height !== targetH || Math.abs(curDpr - this.dpr) > 0.01) {
+          this.dpr = curDpr;
+          this.width = m.cw;
+          this.height = m.ch;
+          this.canvas.width = targetW;
+          this.canvas.height = targetH;
+        } else {
+          this.width = m.cw;
+          this.height = m.ch;
         }
-      }
 
-      if (this.priceAlerts.length) {
-        this._drawPriceAlerts(ctx, bounds);
-      }
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-      if (this.draft) {
-        const preview = Object.assign({}, this.draft, {
-          points: this.draft.points.slice(),
-        });
-        if (this.hoverPt && this.draft.type !== "brush") {
-          preview.points.push({
-            logical: this.hoverPt.logical,
-            price: this.hoverPt.price,
-            time: this.hoverPt.time,
+        const sx = this.canvas.width / m.cw;
+        const sy = this.canvas.height / m.ch;
+        ctx.setTransform(sx, 0, 0, sy, m.offsetX * sx, m.offsetY * sy);
+        ctx.direction = "ltr";
+        ctx.textAlign = "left";
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+
+        const bounds = { plotW: m.plotW, plotH: m.plotH, offsetX: m.offsetX, offsetY: m.offsetY };
+        ctx.beginPath();
+        ctx.rect(0, 0, bounds.plotW, bounds.plotH);
+        ctx.clip();
+
+        if (this.ichimokuCloud.length) {
+          this._drawIchimokuCloud(ctx, bounds);
+        }
+
+        if (this.strategyOverlay && !this._primitiveAttached) {
+          this._drawStrategyOverlay(ctx, bounds);
+        }
+
+        if (this.vpvrEnabled) {
+          this._drawVolumeProfile(ctx, bounds);
+        }
+
+        if (this.highLowLines) {
+          this._drawHighLowLines(ctx, bounds);
+        }
+
+        if (this.autoZones.length) {
+          this._drawAutoZones(ctx, bounds);
+        }
+
+        if (this.autoTouchpoints.length) {
+          this._drawAutoTouchpoints(ctx, bounds);
+        }
+
+        if (!this.hidden) {
+          for (let i = 0; i < this.drawings.length; i += 1) {
+            this._drawItem(ctx, this.drawings[i], this.drawings[i].id === this.selectedId, bounds, false);
+          }
+        }
+
+        if (this.priceAlerts.length) {
+          this._drawPriceAlerts(ctx, bounds);
+        }
+
+        if (this.draft) {
+          const preview = Object.assign({}, this.draft, {
+            points: this.draft.points.slice(),
           });
+          if (this.hoverPt && this.draft.type !== "brush") {
+            preview.points.push({
+              logical: this.hoverPt.logical,
+              price: this.hoverPt.price,
+              time: this.hoverPt.time,
+            });
+          }
+          this._drawItem(ctx, preview, true, bounds, true);
         }
-        this._drawItem(ctx, preview, true, bounds, true);
-      }
 
-      // Magnet snap indicator dot while hovering with an active drawing tool
-      if (this.activeTool !== "cursor" && this.hoverPt) {
-        const sp = this._pointToScreen(this.hoverPt);
-        if (sp) {
-          ctx.beginPath();
-          ctx.arc(sp.x, sp.y, Math.max(3.5, (this.handleSize || 5) - 0.5), 0, Math.PI * 2);
-          ctx.fillStyle = this.defaultColor;
-          ctx.fill();
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = "#ffffff";
-          ctx.stroke();
+        // Magnet / cursor indicator dot while hovering with an active drawing tool
+        if (this.activeTool !== "cursor" && this.hoverPt) {
+          const sp = this._pointToScreen(this.hoverPt);
+          if (sp) {
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, Math.max(3, (this.handleSize || 5) - 1), 0, Math.PI * 2);
+            ctx.fillStyle = this.defaultColor;
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = "#ffffff";
+            ctx.stroke();
+          }
         }
-      }
 
-      ctx.restore();
+        ctx.restore();
+      } finally {
+        this._rendering = false;
+      }
     }
 
     _drawHighLowLines(ctx, bounds) {
@@ -2819,6 +2975,119 @@
       return grad;
     }
 
+    _drawStrategyOverlayBitmap(scope) {
+      const ov = this.strategyOverlay;
+      if (!ov || !scope || !scope.context || !this.chart || !this.series) return;
+      const ctx = scope.context;
+      const hpr = scope.horizontalPixelRatio || 1;
+      const vpr = scope.verticalPixelRatio || hpr;
+      const pxScale = (hpr + vpr) * 0.5;
+      const halfPix = (Math.max(1, Math.floor(hpr)) % 2) * 0.5;
+      const bw = (scope.bitmapSize && scope.bitmapSize.width) || (scope.mediaSize ? Math.round(scope.mediaSize.width * hpr) : 2400);
+      const bh = (scope.bitmapSize && scope.bitmapSize.height) || (scope.mediaSize ? Math.round(scope.mediaSize.height * vpr) : 1400);
+      const ts = this.chart.timeScale();
+      const showMa = ov.showMa !== false;
+      const showBase = ov.showBase !== false;
+      const maColor = ov.maColor || "#089981";
+      const maStyle = ov.maStyle || "line";
+      const maWidth = Math.max(0.75, Math.min(6, Number(ov.maWidth) || 1));
+      const baseColor = ov.baseColor || "#ff0000";
+      const baseStyle = ov.baseStyle || "circles";
+      const baseSize = Math.max(1, Math.min(8, Number(ov.baseSize) || 2.5));
+
+      if (showMa && Array.isArray(ov.ema) && ov.ema.length) {
+        const screenPts = [];
+        const padX = 30 * hpr;
+        for (let i = 0; i < ov.ema.length; i += 1) {
+          const p = ov.ema[i];
+          const rx = ts.timeToCoordinate(p.time);
+          const ry = this.series.priceToCoordinate(p.value);
+          if (rx === null || ry === null || !Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+          const x = Math.round(rx * hpr) + halfPix;
+          const y = Math.round(ry * vpr);
+          if (x < -padX || x > bw + padX) continue;
+          screenPts.push({ x: x, y: y });
+        }
+        if (screenPts.length) {
+          ctx.save();
+          if (maStyle === "circles") {
+            ctx.fillStyle = maColor;
+            const maDotR = Math.max(1.2, maWidth * 1.15) * pxScale;
+            for (let i = 0; i < screenPts.length; i += 1) {
+              ctx.beginPath();
+              ctx.arc(screenPts[i].x, screenPts[i].y, maDotR, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            if (maStyle === "area" && screenPts.length >= 2) {
+              const grad = ctx.createLinearGradient(0, 0, 0, bh);
+              grad.addColorStop(0, hexToRgba(maColor, 0.24));
+              grad.addColorStop(1, hexToRgba(maColor, 0.01));
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(screenPts[0].x, bh);
+              for (let i = 0; i < screenPts.length; i += 1) ctx.lineTo(screenPts[i].x, screenPts[i].y);
+              ctx.lineTo(screenPts[screenPts.length - 1].x, bh);
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.strokeStyle = maColor;
+            ctx.lineWidth = Math.max(1, maWidth * pxScale);
+            ctx.lineJoin = "round";
+            ctx.lineCap = "round";
+            if (maStyle === "dotted") {
+              ctx.setLineDash([Math.max(1.5, maWidth * 1.4) * pxScale, Math.max(3, maWidth * 2.8) * pxScale]);
+            } else if (maStyle === "dashed") {
+              ctx.setLineDash([Math.max(5, maWidth * 4.5) * pxScale, Math.max(3.5, maWidth * 3) * pxScale]);
+            } else if (maStyle === "large_dashed") {
+              ctx.setLineDash([Math.max(10, maWidth * 8) * pxScale, Math.max(5, maWidth * 4) * pxScale]);
+            } else {
+              ctx.setLineDash([]);
+            }
+            ctx.beginPath();
+            ctx.moveTo(screenPts[0].x, screenPts[0].y);
+            for (let i = 1; i < screenPts.length; i += 1) ctx.lineTo(screenPts[i].x, screenPts[i].y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.restore();
+        }
+      }
+
+      if (showBase && Array.isArray(ov.basePoints) && ov.basePoints.length) {
+        const barSpacing = (ts.options && ts.options().barSpacing) || 8;
+        const halfDash = Math.max(2, Math.min(8, barSpacing * 0.34 + (baseSize - 2) * 0.4)) * hpr;
+        const dotR = baseSize * pxScale;
+        const padX = 16 * hpr;
+        const padY = 16 * vpr;
+        ctx.save();
+        ctx.fillStyle = baseColor;
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = Math.max(1, baseSize * 0.85 * pxScale);
+        ctx.lineCap = "round";
+        for (let i = 0; i < ov.basePoints.length; i += 1) {
+          const bp = ov.basePoints[i];
+          const rx = ts.timeToCoordinate(bp.time);
+          const ry = this.series.priceToCoordinate(bp.value);
+          if (rx === null || ry === null || !Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+          const x = Math.round(rx * hpr) + halfPix;
+          const y = Math.round(ry * vpr);
+          if (x < -padX || x > bw + padX || y < -padY || y > bh + padY) continue;
+          if (baseStyle === "line") {
+            ctx.beginPath();
+            ctx.moveTo(x - halfDash, y);
+            ctx.lineTo(x + halfDash, y);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, dotR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
     _drawStrategyOverlay(ctx, bounds) {
       const ov = this.strategyOverlay;
       if (!ov || !this.chart || !this.series) return;
@@ -2837,9 +3106,10 @@
         const screenPts = [];
         for (let i = 0; i < ov.ema.length; i += 1) {
           const p = ov.ema[i];
-          const x = ts.timeToCoordinate(p.time);
+          const rx = ts.timeToCoordinate(p.time);
           const y = this.series.priceToCoordinate(p.value);
-          if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (rx === null || y === null || !Number.isFinite(rx) || !Number.isFinite(y)) continue;
+          const x = this._alignBarX(rx);
           if (x < -30 || x > bounds.plotW + 30) continue;
           screenPts.push({ x: x, y: y });
         }
@@ -2898,9 +3168,10 @@
         ctx.lineWidth = Math.max(1, baseSize * 0.85);
         for (let i = 0; i < ov.basePoints.length; i += 1) {
           const bp = ov.basePoints[i];
-          const x = ts.timeToCoordinate(bp.time);
+          const rx = ts.timeToCoordinate(bp.time);
           const y = this.series.priceToCoordinate(bp.value);
-          if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (rx === null || y === null || !Number.isFinite(rx) || !Number.isFinite(y)) continue;
+          const x = this._alignBarX(rx);
           if (x < -16 || x > bounds.plotW + 16 || y < -16 || y > bounds.plotH + 16) continue;
           if (baseStyle === "line") {
             ctx.beginPath();
