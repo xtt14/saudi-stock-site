@@ -9391,3 +9391,1244 @@ html[dir="ltr"] .fin-sec-row.is-current td:first-child {
     max-height: 94vh;
   }
 }
+
+/* ==========================================================================
+   MOBILE & TABLET RESPONSIVE ARCHITECTURE (Zero Desktop Regression > 960px)
+   Placed last in cascade so density/theme rules never override mobile layout.
+   ========================================================================== */
+
+/* Transparent on desktop (>960px) so .toolbar-primary flex flow is bit-for-bit unchanged */
+.toolbar-brand-search,
+.toolbar-controls {
+  display: contents;
+}
+
+/* Restore Screener menu item text inside #tools-dd-menu (overriding legacy <=1440px topbar rule) */
+#tools-dd-menu .screener-btn-lbl {
+  display: inline !important;
+}
+
+/* Translucent Mobile Bottom-Sheet Backdrop */
+.mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  background: rgba(4, 8, 16, 0.56);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: zgFadeIn 150ms ease;
+}
+
+[data-theme="light"] .mobile-sheet-backdrop {
+  background: rgba(15, 23, 42, 0.34);
+}
+
+@keyframes zgFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes zgMobileSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 960px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /* Modern slim scrollbars without legacy arrow triangles */
+  *::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  *::-webkit-scrollbar-button {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--border-strong) 80%, transparent);
+    border-radius: 99px;
+  }
+
+  .app-layout {
+    height: auto !important;
+    min-height: 100dvh;
+    overflow: visible !important;
+    padding: max(6px, env(safe-area-inset-top)) 6px max(14px, env(safe-area-inset-bottom)) !important;
+    gap: 6px !important;
+  }
+
+  /* --- 1. Clean 2-Row Mobile Topbar (Overrides desktop height: 44px & density modes) --- */
+  .topbar,
+  html[data-ui-density="compact"] .topbar,
+  html[data-ui-density="spacious"] .topbar,
+  body.crypto-mode .topbar {
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    flex-wrap: wrap !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    border-radius: 12px !important;
+    overflow: visible !important;
+    position: relative;
+    z-index: 30;
+  }
+
+  .topbar .sep {
+    display: none !important;
+  }
+
+  .toolbar-primary {
+    display: contents !important;
+  }
+
+  /* Row 1: Brand + Search (start) | Utility Actions (end) */
+  .toolbar-brand-search {
+    display: flex !important;
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding-block: 7px;
+    padding-inline-start: 8px;
+    padding-inline-end: 4px;
+  }
+
+  .toolbar-end {
+    display: flex !important;
+    order: 2;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 3px;
+    padding-block: 7px;
+    padding-inline-start: 4px;
+    padding-inline-end: 8px;
+  }
+
+  .topbar .brand-btn {
+    height: 34px;
+    padding: 0 5px;
+    gap: 6px;
+    flex-shrink: 0;
+    border-radius: 8px;
+  }
+
+  .topbar .brand-mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .topbar .topbar-search-bar {
+    flex: 1 1 0;
+    min-width: 0 !important;
+    max-width: none !important;
+    width: 100%;
+    height: 34px;
+    padding: 0 9px;
+    gap: 6px;
+    border-radius: 9px;
+    font-size: 12.5px;
+  }
+
+  .topbar .topbar-search-kbd {
+    display: none !important;
+  }
+
+  .toolbar-end .icon-only-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-end .lang-chip-btn {
+    height: 32px;
+    min-width: 32px;
+    padding: 0 7px;
+    font-size: 11.5px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-end .account-trigger-btn {
+    height: 32px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 8px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  /* Row 2: Mode Switch + Timeframes + Chart Style + Tools (100% Reachable, Never Clipped) */
+  .toolbar-controls {
+    display: flex !important;
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 6px 8px;
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .toolbar-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toolbar-controls > * {
+    flex-shrink: 0;
+  }
+
+  .toolbar-controls .mode-switch-group {
+    padding: 2px;
+    border-radius: 8px;
+    gap: 2px;
+  }
+
+  .toolbar-controls .mode-switch-btn {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+    gap: 4px;
+    border-radius: 6px;
+  }
+
+  .toolbar-controls .mode-switch-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .toolbar-controls .tf-combo .seg-group {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .toolbar-controls .seg-btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+
+  .toolbar-controls .seg-caret {
+    padding: 0 5px;
+  }
+
+  #style-dd-btn,
+  #layout-dd-btn {
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 8px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+  }
+
+  .tools-hub-anchor {
+    margin-inline-start: auto;
+  }
+
+  #tools-dd-btn {
+    height: 32px;
+    padding: 0 10px;
+    gap: 5px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  /* --- 2. Main Split & Full-Width Horizontal Drawing Toolbar (Fixes 46px Square Bug!) --- */
+  .main-split {
+    flex-direction: column !important;
+    gap: 6px !important;
+    overflow: visible !important;
+  }
+
+  .draw-toolbar,
+  html[data-ui-density="compact"] .draw-toolbar,
+  html[data-ui-density="spacious"] .draw-toolbar {
+    order: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 44px !important;
+    margin: 0 !important;
+    padding: 0 8px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 4px !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    background: var(--surface) !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .draw-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .draw-toolbar .tool-slot {
+    flex: 0 0 auto;
+    width: 38px;
+    height: 36px;
+  }
+
+  .draw-toolbar .tool-btn,
+  html[data-ui-density="compact"] .draw-toolbar .tool-btn {
+    width: 35px !important;
+    height: 34px !important;
+    border-radius: 8px;
+  }
+
+  .draw-toolbar .tool-caret-btn {
+    width: 15px;
+    height: 15px;
+    bottom: 0;
+    inset-inline-end: 0;
+    opacity: 0.92;
+  }
+
+  .draw-toolbar .dt-sep {
+    width: 1px !important;
+    height: 22px !important;
+    margin: 0 4px !important;
+    flex-shrink: 0;
+  }
+
+  /* --- 3. Chart Stage, Responsive Height & Fixed Bottom Bar (No Clipping!) --- */
+  .chart-stage {
+    order: 1;
+    width: 100%;
+    border-radius: 12px !important;
+    overflow: hidden;
+  }
+
+  .main-chart-wrap {
+    height: clamp(360px, 50dvh, 470px) !important;
+  }
+
+  .mc-pane {
+    height: 300px !important;
+  }
+
+  body.chart-fullscreen .app-layout {
+    padding: 0 !important;
+    gap: 0 !important;
+    height: 100dvh !important;
+  }
+
+  body.chart-fullscreen .chart-stage {
+    border-radius: 0 !important;
+    border: none !important;
+    height: 100dvh !important;
+  }
+
+  body.chart-fullscreen .main-chart-wrap {
+    height: 100dvh !important;
+  }
+
+  .fs-exit-btn {
+    top: max(10px, env(safe-area-inset-top)) !important;
+    padding: 7px 12px !important;
+    font-size: 12px !important;
+  }
+
+  /* Clean 2-Row Grid Bottom Bar — Fixes % Log Auto hidden behind watchlist */
+  .chart-bottom-bar {
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 6px 8px !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 8px !important;
+  }
+
+  .chart-bottom-bar .range-group {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  }
+
+  .chart-bottom-bar .range-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chart-bottom-bar .range-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+
+  .chart-bottom-bar .history-span {
+    grid-column: 1;
+    font-size: 10.5px;
+    min-width: 0;
+  }
+
+  .chart-bottom-bar .scale-group {
+    grid-column: 2;
+    justify-self: end;
+    gap: 3px;
+  }
+
+  .chart-bottom-bar .scale-group .range-btn {
+    height: 24px;
+    padding: 0 7px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+  }
+
+  .chart-bottom-bar .scale-group .range-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  /* --- 4. Watchlist & Details Pane --- */
+  .right-sidebar {
+    order: 2;
+    width: 100% !important;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px !important;
+    border: none !important;
+  }
+
+  .watchlist-pane,
+  .details-pane {
+    border-radius: 12px !important;
+  }
+
+  .pane-head {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+
+  .market-dd-anchor {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .market-dd-trigger {
+    max-width: 100%;
+    padding: 3px 4px;
+    margin-inline-start: 0;
+  }
+
+  .pane-title {
+    font-size: 13px !important;
+  }
+
+  .pane-head-end {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .wl-tabs {
+    padding: 6px 8px !important;
+    gap: 4px !important;
+  }
+
+  .wl-tab {
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+    flex: 0 0 auto !important;
+  }
+
+  .search-wrap {
+    padding: 7px 10px !important;
+  }
+
+  .search-input {
+    height: 36px !important;
+    border-radius: 9px !important;
+  }
+
+  .table-scroll {
+    max-height: 410px !important;
+    contain: none !important;
+    overscroll-behavior-y: contain;
+  }
+
+  .wl-table thead th {
+    height: 32px !important;
+    padding: 6px 7px !important;
+    font-size: 11.5px !important;
+  }
+
+  .wl-table tbody tr.wl-sector-row td {
+    top: 32px !important;
+    padding: 6px 9px !important;
+  }
+
+  .wl-table tbody td {
+    padding: 9px 7px !important;
+  }
+
+  .details-pane,
+  html[data-ui-density="compact"] .details-pane,
+  html[data-ui-density="spacious"] .details-pane {
+    padding: 12px !important;
+  }
+
+  .dt-fin-extra {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    line-height: 1.5;
+  }
+
+  /* --- 5. Full-Page Financials Stage on Mobile/Tablet --- */
+  .financials-stage {
+    order: 1;
+    height: auto !important;
+    overflow: visible !important;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+
+  .fin-page {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .fin-header {
+    padding: 12px !important;
+    gap: 10px !important;
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .fin-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 6px !important;
+  }
+
+  .fin-header-actions button:not(.primary-btn) {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: 8px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    color: var(--text-strong);
+  }
+
+  .fin-header-actions .primary-btn {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+
+  .fin-subnav {
+    padding: 0 10px !important;
+    gap: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .fin-subnav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fin-subtab {
+    padding: 10px 11px !important;
+    font-size: 12.5px !important;
+    flex-shrink: 0;
+  }
+
+  .fin-scroll-area {
+    overflow: visible !important;
+    padding: 12px 12px 24px !important;
+  }
+
+  .fin-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 10px;
+  }
+}
+
+/* ==========================================================================
+   MOBILE BOTTOM SHEETS, FLOATING BARS & MODALS (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* Prevent .topbar stacking context (z-index: 30) from trapping fixed bottom sheets behind #mobile-sheet-backdrop (z-index: 84) */
+  .topbar,
+  html[data-ui-density="compact"] .topbar,
+  html[data-ui-density="spacious"] .topbar,
+  body.crypto-mode .topbar {
+    z-index: auto !important;
+  }
+
+  body.mobile-sheet-open {
+    overscroll-behavior: contain;
+  }
+
+  /* Convert ALL dropdown menus, flyouts, object tree & popovers into crisp native Bottom Sheets */
+  .topbar .dd-menu,
+  .pane-head .dd-menu,
+  #dt-wl-add-menu,
+  #account-menu,
+  #draw-flyout,
+  #obj-tree-popover,
+  #ind-quick-popover {
+    position: fixed !important;
+    top: auto !important;
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
+    left: 8px !important;
+    right: 8px !important;
+    inset-inline-start: 8px !important;
+    inset-inline-end: 8px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: 74dvh !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    transform: none !important;
+    z-index: 90 !important;
+    border-radius: 16px !important;
+    padding: 10px 10px calc(12px + env(safe-area-inset-bottom)) !important;
+    box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.48) !important;
+    animation: zgMobileSheetIn 180ms cubic-bezier(0.2, 0.85, 0.25, 1) !important;
+  }
+
+  [data-theme="light"] .topbar .dd-menu,
+  [data-theme="light"] .pane-head .dd-menu,
+  [data-theme="light"] #dt-wl-add-menu,
+  [data-theme="light"] #account-menu,
+  [data-theme="light"] #draw-flyout,
+  [data-theme="light"] #obj-tree-popover,
+  [data-theme="light"] #ind-quick-popover {
+    box-shadow: 0 -10px 36px rgba(15, 23, 42, 0.22) !important;
+  }
+
+  .topbar .dd-menu::before,
+  .pane-head .dd-menu::before,
+  #dt-wl-add-menu::before,
+  #account-menu::before,
+  #draw-flyout::before,
+  #obj-tree-popover::before,
+  #ind-quick-popover::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--border-strong);
+    margin: 0 auto 10px;
+    flex-shrink: 0;
+    opacity: 0.72;
+  }
+
+  .dd-menu .dd-item,
+  #draw-flyout .dd-item {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 13px;
+    border-radius: 9px;
+  }
+
+  #account-menu .acc-item {
+    min-height: 42px;
+    padding: 9px 12px;
+    font-size: 13.5px;
+    border-radius: 9px;
+  }
+
+  .ind-menu .ind-row {
+    min-height: 40px;
+  }
+
+  /* Docked Single-Row Scrollable Drawing Properties Bar (Never covers candles or clips) */
+  .draw-props,
+  .draw-props.is-moved,
+  body:has(#fav-draw-bar.hidden) .draw-props:not(.is-moved),
+  body.hide-fav-bar .draw-props:not(.is-moved) {
+    position: absolute !important;
+    top: 6px !important;
+    left: 6px !important;
+    right: 6px !important;
+    bottom: auto !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: none !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 5px 8px !important;
+    gap: 6px !important;
+    border-radius: 10px !important;
+    touch-action: pan-x !important;
+  }
+
+  .dp-drag-handle {
+    display: none !important;
+  }
+
+  /* Keep Done & Delete always 1-tap reachable at start of mobile draw-props bar */
+  #draw-done {
+    order: -3;
+    flex-shrink: 0;
+  }
+
+  #draw-delete-sel {
+    order: -2;
+    flex-shrink: 0;
+  }
+
+  #draw-tool-label {
+    order: -1;
+    flex-shrink: 0;
+  }
+
+  .draw-props .draw-risk-wrap,
+  .draw-props .draw-sel-actions,
+  .draw-props .dp-rr-group {
+    flex-wrap: nowrap !important;
+    flex-shrink: 0;
+  }
+
+  /* Floating Replay Bar & Text Note Modal */
+  .replay-bar {
+    top: 6px !important;
+    left: 6px !important;
+    right: 6px !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: none !important;
+    padding: 7px 9px !important;
+  }
+
+  .text-modal {
+    left: 8px !important;
+    right: 8px !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: none !important;
+    flex-wrap: wrap;
+    padding: 10px !important;
+  }
+
+  .text-modal-input {
+    flex: 1 0 100%;
+    min-width: 0;
+    font-size: 16px !important;
+  }
+
+  /* --- All Modals & Settings Studios --- */
+  .modal-backdrop {
+    padding: 8px !important;
+    align-items: center;
+  }
+
+  .settings-backdrop {
+    background: rgba(4, 8, 16, 0.52) !important;
+    backdrop-filter: blur(2px) !important;
+    -webkit-backdrop-filter: blur(2px) !important;
+    pointer-events: auto !important;
+    padding: 8px !important;
+  }
+
+  [data-theme="light"] .settings-backdrop {
+    background: rgba(15, 23, 42, 0.34) !important;
+  }
+
+  .settings-modal-pro,
+  .settings-modal-pro.is-dragged,
+  .ds-modal-pro {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: min(88dvh, 660px) !important;
+    max-height: 90dvh !important;
+    border-radius: 16px !important;
+  }
+
+  .settings-drag-dots {
+    display: none !important;
+  }
+
+  .settings-shell {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto minmax(0, 1fr) !important;
+  }
+
+  .settings-nav {
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none !important;
+    border-inline-end: none !important;
+    border-bottom: 1px solid var(--border) !important;
+    padding: 8px 10px !important;
+    gap: 5px !important;
+  }
+
+  .settings-nav::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  .settings-nav-btn {
+    width: auto !important;
+    flex-shrink: 0 !important;
+    padding: 7px 11px !important;
+    font-size: 12.5px !important;
+    gap: 6px !important;
+    border-radius: 8px !important;
+  }
+
+  .settings-modal-pro .cs-body {
+    padding: 12px 14px 18px !important;
+    overscroll-behavior: contain;
+  }
+
+  .settings-modal-pro .cs-row {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .cs-style-grid {
+    gap: 7px !important;
+  }
+
+  .cs-style-pill {
+    padding: 10px 4px !important;
+    min-height: 62px;
+    line-height: 1.3;
+  }
+
+  .cs-presets-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .ds-tabs-bar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 5px 8px;
+    gap: 3px;
+  }
+
+  .ds-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ds-tab-btn {
+    flex-shrink: 0;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+
+  .ds-inline-ctrls,
+  .ds-tpl-save-row,
+  .ds-foot-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ds-tf-chips {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .patterns-modal,
+  .screener-modal,
+  .journal-modal,
+  .alerts-modal,
+  .season-modal,
+  .shortcuts-modal,
+  .compact-modal,
+  .quick-search-modal,
+  .owner-stats-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 90dvh !important;
+    border-radius: 16px !important;
+  }
+
+  .pm-head {
+    padding: 12px 14px !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+  }
+
+  .pm-head > div:first-child {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .pm-title {
+    font-size: 1rem !important;
+  }
+
+  .pm-sub {
+    font-size: 0.8rem !important;
+    line-height: 1.4;
+  }
+
+  /* Screener & Heatmap Mobile Ergonomics */
+  .screener-modal .pm-head .toolbar-group {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .screener-modal .pm-head .seg-group {
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .screener-modal .pm-head .seg-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .scr-toolbar {
+    padding: 10px 12px !important;
+    gap: 7px !important;
+  }
+
+  .scr-toolbar #scr-market {
+    flex: 0 0 auto;
+    height: 36px;
+  }
+
+  .scr-toolbar .scr-search {
+    flex: 1 1 140px !important;
+    width: auto !important;
+    height: 36px;
+  }
+
+  .scr-chips {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .scr-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .scr-chip {
+    flex-shrink: 0;
+    height: 30px;
+  }
+
+  #scr-scan-btn {
+    width: 100%;
+    justify-content: center;
+    height: 36px;
+  }
+
+  .scr-body {
+    padding: 10px 12px !important;
+    max-height: none !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .scr-heatmap-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .hm-tile {
+    min-height: 68px !important;
+    padding: 8px 5px !important;
+  }
+
+  .fscr-filters {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .fscr-search {
+    width: 100% !important;
+    flex: 1 0 100%;
+  }
+
+  .fscr-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .owner-stats-modal .oa-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .owner-stats-modal .oa-head-controls {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .quick-search-modal {
+    max-height: 82dvh !important;
+  }
+
+  .qs-list {
+    max-height: 64dvh !important;
+    overscroll-behavior: contain;
+  }
+
+  .qs-item {
+    min-height: 44px;
+    padding: 9px 10px !important;
+  }
+}
+
+/* ==========================================================================
+   PHONES (<= 640px) — Compact Precision, Zero Clutter, No iOS Auto-Zoom
+   ========================================================================== */
+@media (max-width: 640px) {
+  /* Hide desktop-only sidebar/layout/fullscreen buttons from cramped phone header
+     (Watchlist stays visible below chart; Fullscreen stays in Tools menu) */
+  #sidebar-toggle-btn,
+  #fullscreen-btn {
+    display: none !important;
+  }
+
+  .right-sidebar.collapsed {
+    display: flex !important;
+  }
+
+  /* Multi-chart 2/3/4 split isn't practical on narrow phones (still on tablets & desktop) */
+  .layout-dd-anchor {
+    display: none !important;
+  }
+
+  /* Keep phone timeframe bar sleek (Daily / Weekly / Monthly / ▾); all intraday & HTF options are 1 tap inside the Timeframes sheet */
+  .toolbar-controls .seg-intra {
+    display: none !important;
+  }
+
+  body.crypto-mode .toolbar-controls button[data-tf="1wk"].seg-btn,
+  body.crypto-mode .toolbar-controls .seg-mo-btn {
+    display: inline-flex !important;
+  }
+
+  #style-dd-label,
+  #style-dd-btn .caret-svg,
+  #tools-dd-btn .caret-svg {
+    display: none !important;
+  }
+
+  #style-dd-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+
+  /* Prevent iOS Safari input auto-zoom while preserving clean layout */
+  .qs-input,
+  .search-input,
+  .field-input,
+  .scr-search,
+  .fscr-search {
+    font-size: 16px !important;
+  }
+
+  .qs-foot {
+    display: none !important;
+  }
+
+  /* Compact, non-intrusive Chart Legend on phone screens */
+  .chart-legend {
+    top: 6px !important;
+    left: 8px !important;
+    right: 64px !important;
+    gap: 1px !important;
+  }
+
+  .chart-headline {
+    font-size: 0.9rem !important;
+    line-height: 1.25;
+  }
+
+  .chart-ohlc {
+    font-size: 0.74rem !important;
+    line-height: 1.3;
+  }
+
+  .chart-ind-legend {
+    font-size: 0.72rem !important;
+    gap: 4px !important;
+  }
+
+  .pm-cards {
+    grid-template-columns: 1fr !important;
+  }
+
+  .shortcuts-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .season-kpis,
+  .season-months-grid,
+  .season-years-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .wl-table thead th:nth-child(1) { width: 28%; }
+  .wl-table thead th:nth-child(2) { width: 32%; }
+  .wl-table thead th:nth-child(3) { width: 20%; }
+  .wl-table thead th:nth-child(4) { width: 20%; }
+}
+
+/* ==========================================================================
+   NARROW PHONES (<= 480px) — Maximize Search & Control Breathing Room
+   ========================================================================== */
+@media (max-width: 480px) {
+  .topbar .brand-name {
+    display: none !important;
+  }
+
+  .topbar .brand-btn {
+    padding: 0 3px;
+  }
+
+  .toolbar-controls {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+
+  .toolbar-controls .mode-switch-btn {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .toolbar-controls .mode-switch-btn svg {
+    display: none;
+  }
+
+  .toolbar-controls .seg-btn {
+    height: 26px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  .toolbar-controls .seg-caret {
+    padding: 0 3px;
+  }
+
+  #style-dd-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  #tools-dd-btn {
+    height: 28px;
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 11px;
+  }
+
+  #tools-dd-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .pane-head #wl-group-sector-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .pane-head .count-pill {
+    padding: 1px 6px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .toolbar-controls {
+    gap: 3px;
+    padding: 5px 5px;
+  }
+
+  .toolbar-controls .mode-switch-btn {
+    padding: 0 5px;
+    font-size: 10.5px;
+  }
+
+  .toolbar-controls .seg-btn {
+    padding: 0 4.5px;
+    font-size: 10.5px;
+  }
+
+  #tools-dd-btn {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+}
+

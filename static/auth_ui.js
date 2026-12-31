@@ -573,6 +573,10 @@
       if (ev.target === el.authModalBackdrop) closeAuthModal();
     });
 
+    function syncAccountSheet() {
+      try { window.dispatchEvent(new Event("zg:sheet-sync")); } catch (_) {}
+    }
+
     // Account button & popover
     el.accountBtn.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -581,17 +585,20 @@
         return;
       }
       el.accountMenu.classList.toggle("hidden");
+      syncAccountSheet();
     });
 
     document.addEventListener("click", function (ev) {
       if (!el.accountMenu.classList.contains("hidden") && !ev.target.closest("#account-menu") && !ev.target.closest("#account-btn")) {
         el.accountMenu.classList.add("hidden");
+        syncAccountSheet();
       }
     });
 
     el.accAlertsBtn.addEventListener("click", function () { openAlertsModal(null); });
     el.accSignoutBtn.addEventListener("click", async function () {
       el.accountMenu.classList.add("hidden");
+      syncAccountSheet();
       try {
         await cloud.signOut();
       } catch (_) {}
@@ -609,6 +616,7 @@
 
     el.accInstallBtn.addEventListener("click", async function () {
       el.accountMenu.classList.add("hidden");
+      syncAccountSheet();
       const promptEv = uiState.deferredInstallPrompt;
       if (!promptEv) return;
       uiState.deferredInstallPrompt = null;

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#131722">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=65" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=39">
+  <link rel="preload" href="static/dist/app.min.js?v=66" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=41">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -92,23 +92,26 @@
   <div id="app-layout" class="app-layout">
     <header class="topbar">
       <div class="toolbar-group toolbar-primary">
-        <button id="brand-home-btn" type="button" class="brand-btn" title="الواجهة الرئيسية">
-          <img src="static/icon.svg" alt="" class="brand-mark" width="22" height="22">
-          <span id="brand-name" class="brand-name">بلا جشع</span>
-        </button>
+        <div class="toolbar-group toolbar-brand-search">
+          <button id="brand-home-btn" type="button" class="brand-btn" title="الواجهة الرئيسية">
+            <img src="static/icon.svg" alt="" class="brand-mark" width="22" height="22">
+            <span id="brand-name" class="brand-name">بلا جشع</span>
+          </button>
 
-        <span class="sep" aria-hidden="true"></span>
+          <span class="sep sep-brand" aria-hidden="true"></span>
 
-        <!-- Topbar Symbol Search Bar (/) -->
-        <button id="quick-search-btn" type="button" class="topbar-search-bar" title="بحث سريع في جميع الأسهم (/)" aria-label="Quick Search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
-          <span class="topbar-search-ph" data-i18n="topbarSearchPh">ابحث عن سهم أو رمز...</span>
-          <kbd class="topbar-search-kbd">/</kbd>
-        </button>
+          <!-- Topbar Symbol Search Bar (/) -->
+          <button id="quick-search-btn" type="button" class="topbar-search-bar" title="بحث سريع في جميع الأسهم (/)" aria-label="Quick Search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+            <span class="topbar-search-ph" data-i18n="topbarSearchPh">ابحث عن سهم أو رمز...</span>
+            <kbd class="topbar-search-kbd">/</kbd>
+          </button>
 
-        <span class="sep" aria-hidden="true"></span>
+          <span class="sep sep-search" aria-hidden="true"></span>
+        </div>
 
-        <!-- Workspace Mode Switcher: Chart vs Full Financials -->
+        <div class="toolbar-group toolbar-controls">
+          <!-- Workspace Mode Switcher: Chart vs Full Financials -->
         <div class="mode-switch-group" role="tablist" aria-label="Workspace Mode">
           <button id="mode-chart-btn" type="button" class="mode-switch-btn active" data-mode="chart" role="tab" aria-selected="true" title="الشارت والتحليل الفني">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M8 16v5"/><rect x="5.5" y="6" width="5" height="10" rx="1"/><path d="M16 4v4M16 15v5"/><rect x="13.5" y="8" width="5" height="7" rx="1"/></svg>
@@ -217,7 +220,7 @@
         </div>
 
         <!-- Multi-Chart Split Layout Dropdown -->
-        <div class="popover-anchor">
+        <div class="popover-anchor layout-dd-anchor">
           <button id="layout-dd-btn" type="button" class="icon-text-btn" title="تقسيم الشاشة لأكثر من شارت" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.2"/><path d="M12 4v16"/></svg>
             <span id="layout-dd-label" data-i18n="layoutBtn">تقسيم</span>
@@ -454,6 +457,7 @@
               <button type="button" class="dd-pill" data-cmp-sym="1120">1120</button>
             </div>
           </div>
+        </div>
         </div>
       </div>
 
@@ -2733,9 +2737,11 @@
     </div>
   </div>
 
+  <div id="mobile-sheet-backdrop" class="mobile-sheet-backdrop hidden" aria-hidden="true"></div>
+
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=65"></script>
+  <script defer src="static/dist/app.min.js?v=66"></script>
 </body>
 </html>

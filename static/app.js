@@ -583,6 +583,8 @@
     objTreePopover: document.getElementById("obj-tree-popover"),
     objTreeClose: document.getElementById("obj-tree-close"),
     objTreeList: document.getElementById("obj-tree-list"),
+    mobileSheetBackdrop: document.getElementById("mobile-sheet-backdrop"),
+    accountMenu: document.getElementById("account-menu"),
     dsBackdrop: document.getElementById("draw-settings-backdrop"),
     dsModalTitle: document.getElementById("ds-modal-title"),
     dsCloseBtn: document.getElementById("ds-close-btn"),
@@ -2309,6 +2311,59 @@
     }
   }
 
+  function isMobileSheetViewport() {
+    return (window.innerWidth || 1200) <= 768;
+  }
+
+  function syncMobileSheetBackdrop() {
+    if (!els.mobileSheetBackdrop) return;
+    if (!isMobileSheetViewport()) {
+      els.mobileSheetBackdrop.classList.add("hidden");
+      document.body.classList.remove("mobile-sheet-open");
+      return;
+    }
+    const indPop = document.getElementById("ind-quick-popover");
+    const menus = [
+      els.tfDdMenu,
+      els.compareDdMenu,
+      els.styleDdMenu,
+      els.indicatorsMenu,
+      els.patternsDdMenu,
+      els.layoutDdMenu,
+      els.toolsDdMenu,
+      els.marketDdMenu,
+      els.dtWlAddMenu,
+      els.drawFlyout,
+      els.objTreePopover,
+      els.accountMenu,
+      indPop,
+    ];
+    let anyOpen = false;
+    for (let i = 0; i < menus.length; i += 1) {
+      if (menus[i] && !menus[i].classList.contains("hidden")) {
+        anyOpen = true;
+        break;
+      }
+    }
+    els.mobileSheetBackdrop.classList.toggle("hidden", !anyOpen);
+    document.body.classList.toggle("mobile-sheet-open", anyOpen);
+  }
+
+  function clampDropdownToViewport(menuEl) {
+    if (!menuEl) return;
+    menuEl.style.transform = "";
+    if (isMobileSheetViewport()) return;
+    const rect = menuEl.getBoundingClientRect();
+    const vw = window.innerWidth || 1200;
+    const margin = 8;
+    let dx = 0;
+    if (rect.left < margin) dx = margin - rect.left;
+    else if (rect.right > vw - margin) dx = (vw - margin) - rect.right;
+    if (dx !== 0) {
+      menuEl.style.transform = "translateX(" + Math.round(dx) + "px)";
+    }
+  }
+
   function closeAllDropdowns(exceptMenu) {
     const menus = [
       els.tfDdMenu,
@@ -2325,8 +2380,12 @@
     ];
     for (let i = 0; i < menus.length; i += 1) {
       const m = menus[i];
-      if (m && m !== exceptMenu) m.classList.add("hidden");
+      if (m && m !== exceptMenu) {
+        m.classList.add("hidden");
+        m.style.transform = "";
+      }
     }
+    if (!exceptMenu && els.accountMenu) els.accountMenu.classList.add("hidden");
     if (exceptMenu !== els.drawFlyout) state.activeFlyoutGroup = null;
     const triggers = [
       [els.tfDdBtn, els.tfDdMenu],
@@ -2343,6 +2402,7 @@
       const m = triggers[i][1];
       if (btn && m) btn.setAttribute("aria-expanded", String(!m.classList.contains("hidden")));
     }
+    syncMobileSheetBackdrop();
   }
 
   function toggleDropdown(menuEl, triggerEl) {
@@ -2352,9 +2412,11 @@
     if (willOpen) {
       menuEl.classList.remove("hidden");
       if (triggerEl) triggerEl.setAttribute("aria-expanded", "true");
+      clampDropdownToViewport(menuEl);
     } else if (triggerEl) {
       triggerEl.setAttribute("aria-expanded", "false");
     }
+    syncMobileSheetBackdrop();
   }
 
   function updateHistorySpan(candles) {
@@ -2812,13 +2874,19 @@
     }
 
     els.drawFlyout.classList.remove("hidden");
-    const rect = anchorEl.getBoundingClientRect();
-    const fh = els.drawFlyout.offsetHeight || 220;
-    const fw = els.drawFlyout.offsetWidth || 235;
-    const top = Math.max(50, Math.min(window.innerHeight - fh - 12, rect.top));
-    const left = rect.right + 8 + fw <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - fw - 8);
-    els.drawFlyout.style.top = top + "px";
-    els.drawFlyout.style.left = left + "px";
+    if (isMobileSheetViewport()) {
+      els.drawFlyout.style.top = "";
+      els.drawFlyout.style.left = "";
+    } else {
+      const rect = anchorEl.getBoundingClientRect();
+      const fh = els.drawFlyout.offsetHeight || 220;
+      const fw = els.drawFlyout.offsetWidth || 235;
+      const top = Math.max(50, Math.min(window.innerHeight - fh - 12, rect.top));
+      const left = rect.right + 8 + fw <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - fw - 8);
+      els.drawFlyout.style.top = top + "px";
+      els.drawFlyout.style.left = left + "px";
+    }
+    syncMobileSheetBackdrop();
   }
 
   const FAV_BAR_POS_KEY = "zg_fav_bar_pos_v1";
@@ -3173,7 +3241,7 @@
     if (!els.drawProps || els.drawProps.classList.contains("hidden")) return;
     const stage = els.chartStage || els.drawProps.parentElement;
     if (!stage) return;
-    if (!state.drawPropsPos) {
+    if (!state.drawPropsPos || isMobileSheetViewport()) {
       els.drawProps.classList.remove("is-moved");
       els.drawProps.style.left = "";
       els.drawProps.style.top = "";
@@ -4538,11 +4606,17 @@
     if (!willOpen) return;
     renderObjectTree();
     els.objTreePopover.classList.remove("hidden");
-    const rect = anchorEl ? anchorEl.getBoundingClientRect() : { top: 120, right: 52, left: 52 };
-    const top = Math.max(54, Math.min(window.innerHeight - 360, rect.top - 80));
-    const left = rect.right + 8 + 280 <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - 288);
-    els.objTreePopover.style.top = top + "px";
-    els.objTreePopover.style.left = left + "px";
+    if (isMobileSheetViewport()) {
+      els.objTreePopover.style.top = "";
+      els.objTreePopover.style.left = "";
+    } else {
+      const rect = anchorEl ? anchorEl.getBoundingClientRect() : { top: 120, right: 52, left: 52 };
+      const top = Math.max(54, Math.min(window.innerHeight - 360, rect.top - 80));
+      const left = rect.right + 8 + 280 <= window.innerWidth ? rect.right + 8 : Math.max(8, rect.left - 288);
+      els.objTreePopover.style.top = top + "px";
+      els.objTreePopover.style.left = left + "px";
+    }
+    syncMobileSheetBackdrop();
   }
 
   function renderShortcutsGrid() {
@@ -7143,6 +7217,7 @@
     state.indPopoverKey = "";
     const openPills = document.querySelectorAll(".ind-legend-pill.is-open");
     for (let i = 0; i < openPills.length; i += 1) openPills[i].classList.remove("is-open");
+    syncMobileSheetBackdrop();
   }
 
   function openIndicatorPopover(indKey, anchorEl, titleText) {
@@ -7161,7 +7236,10 @@
     pop.classList.remove("hidden");
     const pill = anchorEl && anchorEl.closest ? anchorEl.closest(".ind-legend-pill") : null;
     if (pill) pill.classList.add("is-open");
-    if (anchorEl && anchorEl.getBoundingClientRect) {
+    if (isMobileSheetViewport()) {
+      pop.style.left = "";
+      pop.style.top = "";
+    } else if (anchorEl && anchorEl.getBoundingClientRect) {
       const rect = anchorEl.getBoundingClientRect();
       const pw = pop.offsetWidth || 315;
       const ph = pop.offsetHeight || 280;
@@ -7173,6 +7251,7 @@
       pop.style.left = Math.round(left) + "px";
       pop.style.top = Math.round(top) + "px";
     }
+    syncMobileSheetBackdrop();
   }
 
   function buildIndLegendPill(indKey, labelText, valText, dotColor, allowHide) {
@@ -11951,6 +12030,18 @@
       ev.stopPropagation();
       toggleDropdown(els.indicatorsMenu, els.indicatorsBtn);
     });
+
+    if (els.mobileSheetBackdrop) {
+      els.mobileSheetBackdrop.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeAllDropdowns(null);
+        closeIndicatorPopover();
+        closeChartContextMenu();
+      });
+    }
+    window.addEventListener("zg:sheet-sync", syncMobileSheetBackdrop);
+    window.addEventListener("resize", syncMobileSheetBackdrop);
 
     document.addEventListener("click", function (ev) {
       if (!ev.target.closest(".popover-anchor") && !ev.target.closest("#draw-flyout") && !ev.target.closest("#obj-tree-popover") && !ev.target.closest("#draw-toolbar") && !ev.target.closest("#zg-color-popover")) {
