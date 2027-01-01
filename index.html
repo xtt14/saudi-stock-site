@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=66" as="script">
+  <link rel="preload" href="static/dist/app.min.js?v=67" as="script">
   <link rel="stylesheet" href="static/dist/style.min.css?v=41">
 </head>
 <body>
@@ -40,7 +40,7 @@
       <div class="landing-hero-compact">
         <img src="static/icon.svg" alt="" class="landing-logo" width="44" height="44">
         <h1 class="landing-title" data-i18n="landingTitle">بلا جشع</h1>
-        <p class="landing-sub" data-i18n="landingSub">موقع لتسهيل عليك التحليل وفتح المميزات المدفوعة</p>
+        <p class="landing-sub" data-i18n="landingSub">شارتات وتحليل فني ومالي وتنبيهات مجانية بالكامل، بدون اشتراكات.</p>
       </div>
 
       <section class="auth-card landing-auth-card" aria-label="Account Authentication">
@@ -659,6 +659,7 @@
             <span id="dt-change" class="dt-change num">—</span>
             <span id="dt-meta" class="dt-meta">—</span>
           </div>
+          <div id="quote-session" class="dt-meta" style="margin-bottom:8px" hidden></div>
 
           <div id="dt-fin-box" class="dt-fin-box hidden" aria-label="Financial Metrics">
             <div class="dt-fin-grid">
@@ -2742,6 +2743,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=66"></script>
+  <script defer src="static/dist/app.min.js?v=67"></script>
 </body>
 </html>

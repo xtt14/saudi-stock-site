@@ -279,7 +279,7 @@
       // Login Screen
       landingKicker: "",
       landingTitle: "بلا جشع",
-      landingSub: "موقع لتسهيل عليك التحليل وفتح المميزات المدفوعة",
+      landingSub: "شارتات وتحليل فني ومالي وتنبيهات مجانية بالكامل، بدون اشتراكات.",
       guestContinueBtn: "الدخول بدون حساب",
       guestHint: "",
       homeTooltip: "شاشة الدخول",
@@ -1078,7 +1078,7 @@
       // Login Screen
       landingKicker: "",
       landingTitle: "ZeroGreed",
-      landingSub: "A charting site to simplify your analysis and unlock paid features.",
+      landingSub: "Free charts, technical and financial analysis, and alerts. No subscriptions.",
       guestContinueBtn: "Continue without account",
       guestHint: "",
       homeTooltip: "Sign In",

@@ -2555,6 +2555,11 @@
         ui.active = false;
       },
       isActive: function () { return ui.active; },
+      onQuoteChanged: function () {
+        if (!ui.active || !ui.raw || ui.loading || document.activeElement?.matches("input, textarea")) return;
+        recomputeAnalysis();
+        render();
+      },
       onSymbolChanged: function (item) {
         if (ui.active && item) loadSymbol(item, false);
       },

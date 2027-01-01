@@ -795,6 +795,7 @@
         bodySlot.appendChild(disc);
       }
 
+      ui.updateTable = renderTableOnly;
       renderTableOnly();
       box.appendChild(wrap);
     }
@@ -803,7 +804,15 @@
       open: function (market) {
         const mkt = market === "us" ? "us" : "saudi";
         if (!ui.rows.length || ui.market !== mkt) loadMarket(mkt, false);
-        else render();
+        else {
+          if (ui.raw) ui.rows = enrichMarketRows(ui.raw.rows || [], ctx.getSymbols(), mkt);
+          render();
+        }
+      },
+      onQuotesChanged: function () {
+        if (!ui.raw || ui.loading || !ui.updateTable) return;
+        ui.rows = enrichMarketRows(ui.raw.rows || [], ctx.getSymbols(), ui.market);
+        ui.updateTable();
       },
       refresh: function () { loadMarket(ui.market, true); },
       render: render,

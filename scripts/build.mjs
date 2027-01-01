@@ -17,6 +17,7 @@ const DIST_DIR = path.join(ROOT, "static", "dist");
 const JS_ORDER = [
   "static/i18n.js",
   "static/modules/cache.js",
+  "static/modules/quotes.js",
   "static/modules/chart_engine.js",
   "static/modules/formatters.js",
   "static/modules/financial_engine.js",
@@ -54,10 +55,9 @@ fs.writeFileSync(JS_TMP, parts.join("\n"), "utf8");
 
 // 2. Minify JS & CSS via esbuild (target ES2020 for modern fast browsers)
 execFileSync(
-  "npx",
+  process.env.ESBUILD_BINARY_PATH || "npx",
   [
-    "--yes",
-    "esbuild@0.25",
+    ...(process.env.ESBUILD_BINARY_PATH ? [] : ["--yes", "esbuild@0.25"]),
     JS_TMP,
     "--minify",
     "--target=es2020",
@@ -69,10 +69,9 @@ execFileSync(
 fs.unlinkSync(JS_TMP);
 
 execFileSync(
-  "npx",
+  process.env.ESBUILD_BINARY_PATH || "npx",
   [
-    "--yes",
-    "esbuild@0.25",
+    ...(process.env.ESBUILD_BINARY_PATH ? [] : ["--yes", "esbuild@0.25"]),
     CSS_SRC,
     "--minify",
     "--charset=utf8",

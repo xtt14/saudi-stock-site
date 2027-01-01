@@ -3,6 +3,7 @@
 
   const SAFE_CHART_KEY = /^[A-Za-z0-9._-]{1,32}$/;
   const SAFE_SYM = /^[A-Za-z0-9._-]{1,20}$/;
+  const quoteBook = window.ZGQuotes.createBook();
   const THEME_KEY = "tv_patterns_theme";
   const LANG_KEY = "tv_patterns_lang";
   const FAVS_KEY = "tv_patterns_favs";
@@ -726,6 +727,7 @@
     dtName: document.getElementById("dt-name"),
     dtStatus: document.getElementById("dt-status"),
     dtPrice: document.getElementById("dt-price"),
+    quoteSession: document.getElementById("quote-session"),
     dtChange: document.getElementById("dt-change"),
     dtMeta: document.getElementById("dt-meta"),
     dtFinBox: document.getElementById("dt-fin-box"),
@@ -7872,6 +7874,109 @@
     }
   }
 
+  function quoteLabel(q) {
+    const en = state.lang === "en";
+    const names = { tradingview: "TradingView", yahoo: "Yahoo Finance", binance: "Binance",
+      consolidated: en ? "US chart" : "الشارت الأمريكي", history: en ? "Saved close" : "إغلاق محفوظ" };
+    const source = names[q.source] || (en ? "Chart" : "الشارت");
+    return (en ? "Daily change" : "التغيّر اليومي") + " · " + q.day + " · " + source;
+  }
+
+  function showDailyQuote(item) {
+    const q = quoteBook.get(item.s);
+    els.dtPrice.textContent = fmtNum(q ? q.lp : item.lp);
+    const cp = q ? q.cp : item.cp;
+    els.dtChange.textContent = fmtPct(cp);
+    els.dtChange.className = "dt-change num " + (cp > 0 ? "c-up" : cp < 0 ? "c-down" : "c-neutral");
+    els.quoteSession.hidden = false;
+    els.quoteSession.textContent = q ? quoteLabel(q) :
+      (state.lang === "en" ? "Saved price · session unverified" : "سعر محفوظ · تاريخ الجلسة غير مؤكد");
+  }
+
+  let quoteFrame = 0;
+  function syncQuotes() {
+    if (quoteFrame) return;
+    quoteFrame = requestAnimationFrame(function () {
+      quoteFrame = 0;
+      const selected = state.selectedItem;
+      const oldPrice = selected && selected.lp;
+      state.allSymbolItems.forEach(quoteBook.apply);
+      state.patternItems.forEach(quoteBook.apply);
+      state.filtered.forEach(quoteBook.apply);
+      if (selected) {
+        quoteBook.apply(selected);
+        showDailyQuote(selected);
+        if (oldPrice !== selected.lp && state.finController) state.finController.onQuoteChanged();
+      }
+      updateMarketBreadth(state.filtered);
+      // Keep the user's scroll position and focus when updating live prices.
+      let group = null, sum = 0, count = 0;
+      function finishGroup() {
+        if (!group || !count) return;
+        const avg = sum / count;
+        group.textContent = fmtPct(avg);
+        group.className = "wl-sector-chg num " + (avg > 0.005 ? "c-up" : avg < -0.005 ? "c-down" : "c-neutral");
+      }
+      for (const row of els.tbody.rows) {
+        if (row.dataset.sectorKey) {
+          finishGroup();
+          group = row.querySelector(".wl-sector-chg");
+          sum = count = 0;
+          continue;
+        }
+        const item = state.filtered[Number(row.dataset.idx)];
+        if (!item || row.cells.length !== 4) continue;
+        if (Number.isFinite(item.cp)) { sum += item.cp; count++; }
+        const q = quoteBook.get(item.s);
+        if (!q) continue;
+        row.cells[2].textContent = fmtNum(q.lp);
+        row.cells[2].title = quoteLabel(q);
+        row.cells[3].textContent = fmtPct(q.cp);
+        row.cells[3].className = "num " + (q.cp > 0 ? "c-up" : q.cp < 0 ? "c-down" : "c-neutral");
+      }
+      finishGroup();
+      if (els.quickSearchBackdrop && !els.quickSearchBackdrop.classList.contains("hidden")) renderQuickSearchResults();
+      if (els.screenerBackdrop && !els.screenerBackdrop.classList.contains("hidden")) {
+        if (state.screener.view === "fundamental") state.fundScreenerCtrl?.onQuotesChanged();
+        else renderScreenerContent();
+      }
+    });
+  }
+
+  let fetchingQuotes = false;
+  async function refreshQuotes() {
+    if (document.hidden || fetchingQuotes) return;
+    fetchingQuotes = true;
+    const base = String(window.ZEROGREED_CONFIG?.liveUsApiUrl || "https://zerogreed-alerts.zerogreed.workers.dev").replace(/\/+$/, "");
+    try {
+      await Promise.all(["saudi", "us"].map(async function (market) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(function () { ctrl.abort(); }, 15000);
+        try {
+          const response = await fetch(base + "/api/quotes?market=" + market, { signal: ctrl.signal });
+          if (!response.ok) return;
+          const data = await response.json();
+          if (!data.ok || !Array.isArray(data.items) || data.market !== market) return;
+          let changed = false;
+          for (const q of data.items) {
+            if (state.symbolByCode.get(q.s)?.m === market && quoteBook.accept(q, "batch")) changed = true;
+          }
+          if (changed) {
+            syncQuotes();
+            const item = state.selectedItem;
+            const latest = state.currentCandles?.at(-1);
+            if (item && item.m === market && getActiveMainTf() === "1d" && !state.replay.active &&
+                state.workspaceMode === "chart" && latest && quoteBook.get(item.s)?.day > latest.time) {
+              renderChart(item);
+            }
+          }
+        } catch (_) {
+          // Keep the last dated quote during a network outage.
+        } finally { clearTimeout(timer); }
+      }));
+    } finally { fetchingQuotes = false; }
+  }
+
   function updateDetails(item) {
     const t = tr();
     const isFree = Boolean(item.isFreeAsset);
@@ -7888,9 +7993,7 @@
     els.dtName.title = displayName;
     els.dtName.dir = "auto";
 
-    els.dtPrice.textContent = fmtNum(item.lp);
-    els.dtChange.textContent = fmtPct(item.cp);
-    els.dtChange.className = "dt-change num " + (item.cp > 0 ? "c-up" : item.cp < 0 ? "c-down" : "c-neutral");
+    showDailyQuote(item);
     renderDetailFinancials(item);
 
     if (isFree) {
@@ -9319,10 +9422,12 @@
     let isIntraday = false;
     let usingBinance = false;
     let initialMarketOpen = false;
+    let quoteSource = "history";
 
     if (useLiveForTf) {
       try {
         const res = await activeLiveFeed.fetchKlines(item.s, liveFetchTf);
+        quoteSource = res.source || (activeLiveFeed === state.liveFeed ? "binance" : "chart");
         candles = res.candles;
         isIntraday = !macroSpanMain && res.isIntraday;
         usingBinance = !macroSpanMain || activeLiveFeed !== state.liveFeed;
@@ -9376,16 +9481,32 @@
 
     if (!candles.length) {
       try {
-        const fallbackKey = MACRO_TF_MONTHS[activeTf] ? (item.s + "_" + activeTf) : item.ck;
+        // Do not label daily candles as intraday if the requested feed is unavailable.
+        if (CRYPTO_INTRADAY_TFS.has(activeTf)) throw new Error("Intraday unavailable");
+        const fallbackKey = item.s + "_" + activeTf;
         candles = await fetchCandles(fallbackKey);
       } catch (_) {
-        els.chartOhlc.textContent = "—";
+        if (renderToken !== state.renderSeq || state.selectedId !== item.id) return;
+        state.currentCandles = [];
+        state.candleSeries.setData([]);
+        if (state.volumeSeries) state.volumeSeries.setData([]);
+        clearIndicatorOverlays();
+        updateHistorySpan([]);
+        els.chartOhlc.textContent = state.lang === "en" ? "Timeframe unavailable. Try again." : "تعذّر تحميل هذا الفاصل. أعد المحاولة.";
         return;
       }
     }
 
     if (renderToken !== state.renderSeq || state.selectedId !== item.id) return;
     clearPatternOverlays();
+    if (activeTf === "1d" && candles.length) {
+      const before = candles;
+      candles = quoteBook.reconcile(item.s, candles, !usingBinance);
+      if (candles === before) {
+        const quote = window.ZGQuotes.dailyQuote(item.s, candles, quoteSource);
+        if (quoteBook.accept(quote, usingBinance ? "chart" : "history")) syncQuotes();
+      }
+    }
     state.currentCandles = candles;
     const curOpts = chartThemeOptions();
     state.chart.applyOptions({
@@ -9435,13 +9556,7 @@
     }
     els.chartOhlc.textContent = ohlcText;
 
-    if (usingBinance && candles.length >= 2) {
-      const prevC = candles[candles.length - 2].close;
-      const pct = prevC > 0 ? ((lastBar.close - prevC) / prevC) * 100 : 0;
-      els.dtPrice.textContent = fmtNum(lastBar.close);
-      els.dtChange.textContent = fmtPct(pct);
-      els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
-    }
+    showDailyQuote(item);
 
     // Always auto-fit the price axis cleanly when loading a new symbol/timeframe so the chart never disappears off-screen
     try { state.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (_) {}
@@ -9630,7 +9745,9 @@
             } catch (_) {}
           }
 
-          els.dtPrice.textContent = fmtNum(bar.close);
+          if (activeTf === "1d" && quoteBook.accept(window.ZGQuotes.dailyQuote(item.s, arr, quoteSource), "chart")) {
+            syncQuotes();
+          }
           const csL = state.chartSettings;
           let liveOhlc = "O " + fmtNum(bar.open) + "   H " + fmtNum(bar.high) + "   L " + fmtNum(bar.low) + "   C " + fmtNum(bar.close);
           if (arr.length >= 2) {
@@ -9638,8 +9755,6 @@
             if (prev > 0) {
               const diff = bar.close - prev;
               const pct = (diff / prev) * 100;
-              els.dtChange.textContent = fmtPct(pct);
-              els.dtChange.className = "dt-change num " + (pct > 0 ? "c-up" : pct < 0 ? "c-down" : "c-neutral");
               if (csL.showBarChange !== false) {
                 const sg = diff >= 0 ? "+" : "";
                 liveOhlc += "   " + sg + fmtNum(diff) + " (" + sg + pct.toFixed(2) + "%)";
@@ -10180,6 +10295,7 @@
       els.dtSymbol.textContent = "—";
       els.dtName.textContent = state.wlTab === "favs" ? t.noFavs : t.noMatches;
       els.dtPrice.textContent = "—";
+      els.quoteSession.hidden = true;
       els.dtChange.textContent = "—";
       els.dtMeta.textContent = "—";
       els.dtSummary.textContent = "";
@@ -10267,6 +10383,7 @@
     const tdPrice = document.createElement("td");
     tdPrice.className = "num";
     tdPrice.textContent = fmtNum(it.lp);
+    if (quoteBook.get(it.s)) tdPrice.title = quoteLabel(quoteBook.get(it.s));
     row.appendChild(tdPrice);
 
     const tdChg = document.createElement("td");
@@ -12974,11 +13091,14 @@
       state.symbolByCode.clear();
       for (let i = 0; i < sItems.length; i += 1) {
         const it = sItems[i];
+        quoteBook.accept(it, "export");
+        quoteBook.apply(it);
         it._q = (it.s + " " + it.n + " " + (it.ne || "") + " " + it.ml + " " + (it.sec || "") + " " + (it.sece || "")).toLowerCase();
         state.symbolByCode.set(it.s, it);
       }
       for (let i = 0; i < pItems.length; i += 1) {
         const it = pItems[i];
+        quoteBook.apply(it);
         const symRef = state.symbolByCode.get(it.s);
         if (symRef) {
           if (symRef.n) it.n = symRef.n;
@@ -13071,6 +13191,9 @@
       latestP = results[0];
       latestS = results[1];
       hydrateMarketData(latestP, latestS, false);
+      refreshQuotes();
+      setInterval(refreshQuotes, 60000);
+      document.addEventListener("visibilitychange", refreshQuotes);
     } catch (_) {
       els.metaSummary.textContent = "—";
       clearNode(els.tbody);
