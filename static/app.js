@@ -10277,7 +10277,12 @@
     }
 
     state.filtered = finalList;
-    els.watchlistCount.textContent = finalList.length + " " + t.stockUnit;
+    const uniqueSymbols = new Set(finalList.map(item => item.s)).size;
+    els.watchlistCount.classList.toggle("pattern-total", isPatternMode);
+    els.watchlistCount.textContent = isPatternMode
+      ? (state.lang === "ar" ? finalList.length + " نمط · " + uniqueSymbols + " سهم"
+        : finalList.length + " patterns · " + uniqueSymbols + " symbols")
+      : uniqueSymbols + " " + t.stockUnit;
     updateMarketBreadth(finalList);
     renderWatchlist();
 
@@ -12757,7 +12762,7 @@
           KeyV: "vline",
           KeyJ: "hray",
           KeyC: "channel",
-          KeyF: "fib",
+          KeyI: "fib",
           KeyE: "fib_ext",
           KeyL: "long_pos",
           KeyS: "short_pos",

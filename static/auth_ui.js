@@ -157,7 +157,38 @@
       });
     }
 
+    let previewRequested = false;
+    async function showPreview() {
+      const card = document.getElementById("guest-preview");
+      if (!card || previewRequested) return;
+      previewRequested = true;
+      try {
+        const base = window.ZEROGREED_CONFIG.liveUsApiUrl;
+        const response = await fetch(base + "/api/saudi/bars?symbol=1120&tf=1d");
+        if (!response.ok) return;
+        const bars = (await response.json()).bars.slice(-30);
+        if (bars.length !== 30 || !bars.every(b => b.slice(1,5).every(Number.isFinite))) return;
+        const high = Math.max(...bars.map(b => b[2]));
+        const low = Math.min(...bars.map(b => b[3]));
+        const y = n => 82 - (n-low) * 76 / (high-low || 1);
+        const chart = document.getElementById("preview-bars");
+        bars.forEach((b, i) => {
+          const x = 6 + i * 338 / 29;
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", "M" + x + " " + y(b[2]) + "V" + y(b[3]) +
+            " M" + (x-3) + " " + Math.min(y(b[1]), y(b[4])) + "h6v" +
+            Math.max(1, Math.abs(y(b[4]) - y(b[1]))) + "h-6Z");
+          path.style.fill = path.style.stroke = b[4] >= b[1] ? "var(--up)" : "var(--down)";
+          chart.appendChild(path);
+        });
+        document.getElementById("preview-day").textContent = bars[29][0];
+        document.getElementById("preview-quote").textContent = bars[29][4].toFixed(2);
+        card.classList.remove("hidden");
+      } catch (_) { previewRequested = false; }
+    }
+
     function showLanding() {
+      showPreview();
       uiState.inLanding = true;
       el.accountMenu.classList.add("hidden");
       el.landingView.classList.remove("hidden");

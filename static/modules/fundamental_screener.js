@@ -439,6 +439,13 @@
       // 2) Custom Filters Toolbar
       const filtersBar = el("div", "fscr-filters");
 
+      function field(control, caption, cls) {
+        const label = el("label", "fscr-field " + cls);
+        label.appendChild(el("span", "fscr-caption", caption));
+        label.appendChild(control);
+        filtersBar.appendChild(label);
+      }
+
       // Market selector
       const mktSel = document.createElement("select");
       mktSel.className = "ctrl-select";
@@ -454,7 +461,7 @@
         ui.sector = "all";
         loadMarket(mktSel.value, false);
       });
-      filtersBar.appendChild(mktSel);
+      field(mktSel, mktSel.getAttribute("aria-label"), "fscr-pick");
 
       // Sector selector
       const secSel = document.createElement("select");
@@ -479,7 +486,7 @@
         secSel.appendChild(o);
       });
       secSel.addEventListener("change", function () { ui.sector = secSel.value; render(); });
-      filtersBar.appendChild(secSel);
+      field(secSel, secSel.getAttribute("aria-label"), "fscr-pick");
 
       // Search box
       const srch = document.createElement("input");
@@ -488,7 +495,7 @@
       srch.placeholder = L("ابحث بالرمز أو الاسم...", "Search ticker or name...");
       srch.value = ui.search;
       srch.addEventListener("input", function () { ui.search = srch.value; renderTableOnly(); });
-      filtersBar.appendChild(srch);
+      field(srch, L("البحث", "Search"), "fscr-query");
 
       // Numeric quick filter inputs
       const addNumInput = function (prop, placeholder, widthCls) {
@@ -496,10 +503,11 @@
         inp.type = "number";
         inp.step = "any";
         inp.className = "field-input compact-input num fscr-num-inp " + (widthCls || "");
-        inp.placeholder = placeholder;
+        inp.placeholder = "—";
+        inp.inputMode = "decimal";
         inp.value = ui[prop];
         inp.addEventListener("input", function () { ui[prop] = inp.value; renderTableOnly(); });
-        filtersBar.appendChild(inp);
+        field(inp, placeholder, "fscr-number");
       };
       addNumInput("maxPe", L("أقصى P/E", "Max P/E"));
       addNumInput("maxPb", L("أقصى P/B", "Max P/B"));

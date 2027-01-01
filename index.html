@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap">
   <link rel="preload" href="static/vendor/lightweight-charts.min.js?v=5.4.0" as="script">
-  <link rel="preload" href="static/dist/app.min.js?v=67" as="script">
-  <link rel="stylesheet" href="static/dist/style.min.css?v=41">
+  <link rel="preload" href="static/dist/app.min.js?v=68" as="script">
+  <link rel="stylesheet" href="static/dist/style.min.css?v=42">
 </head>
 <body>
   <!-- Clean Minimal Login Screen -->
@@ -41,6 +41,13 @@
         <img src="static/icon.svg" alt="" class="landing-logo" width="44" height="44">
         <h1 class="landing-title" data-i18n="landingTitle">بلا جشع</h1>
         <p class="landing-sub" data-i18n="landingSub">شارتات وتحليل فني ومالي وتنبيهات مجانية بالكامل، بدون اشتراكات.</p>
+        <figure id="guest-preview" class="guest-preview hidden">
+          <figcaption><strong data-i18n="previewName">الراجحي · 1120</strong><bdi id="preview-quote"></bdi></figcaption>
+          <svg viewBox="0 0 350 88" aria-hidden="true" id="preview-bars"></svg>
+          <figcaption><span data-i18n="previewPeriod">آخر 30 جلسة · ريال</span><bdi id="preview-day"></bdi></figcaption>
+        </figure>
+        <button id="btn-guest-continue" type="button" class="primary-btn full-width-btn" data-i18n="guestContinueBtn">جرّب الشارت بدون حساب</button>
+        <p class="landing-note" data-i18n="accountHint">سجّل مجانًا لمزامنة قوائم المتابعة وتفعيل التنبيهات.</p>
       </div>
 
       <section class="auth-card landing-auth-card" aria-label="Account Authentication">
@@ -80,11 +87,14 @@
             <button id="landing-forgot-btn" type="button" class="text-link-btn" data-i18n="authForgotBtn">نسيت كلمة المرور؟</button>
           </form>
 
-          <div class="landing-guest-box">
-            <button id="btn-guest-continue" type="button" class="primary-outline-btn full-width-btn" data-i18n="guestContinueBtn">الدخول بدون حساب</button>
-          </div>
+
         </div>
       </section>
+      <div class="guest-guide">
+        <details><summary data-i18n="privacyHeading">الخصوصية</summary><p data-i18n="privacyBody"></p></details>
+        <details><summary data-i18n="usageHeading">شروط الاستخدام</summary><p data-i18n="usageBody"></p></details>
+        <details><summary data-i18n="helpHeading">المساعدة</summary><p data-i18n="helpBody"></p></details>
+      </div>
     </main>
   </div>
 
@@ -2743,6 +2753,6 @@
   <script defer src="static/vendor/lightweight-charts.min.js?v=5.4.0"></script>
   <script defer src="static/vendor/firebase-sdk.js?v=1"></script>
   <script defer src="static/firebase-config.js?v=4"></script>
-  <script defer src="static/dist/app.min.js?v=67"></script>
+  <script defer src="static/dist/app.min.js?v=68"></script>
 </body>
 </html>
